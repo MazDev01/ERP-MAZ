@@ -1844,3 +1844,39 @@ table.sheet tr.bad td { background: var(--destructive-soft); }
   body.print-sum .pr-sum thead th { background: #f1f3f6 !important; }
   body.print-sum .pr-sum tr { break-inside: avoid; }
 }
+
+/* ── ช่วงหน้าเพิ่งขึ้นแต่ยังกดไม่ติด (รอบที่ 162) ──────────────────
+   วัดได้ราว 0.8–0.9 วินาทีบนคอม และนานกว่านั้นบนมือถือ/เน็ตช้า
+   ก่อนหน้านี้ผู้ใช้กดปุ่มแล้วเงียบ เข้าใจว่าระบบค้าง จึงให้สัญญาณว่ากำลังเตรียมอยู่ */
+.hydrate-bar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 90;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--primary), transparent);
+  background-size: 45% 100%;
+  background-repeat: no-repeat;
+  animation: hydrate-slide 0.9s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes hydrate-slide {
+  0% { background-position: -45% 0; }
+  100% { background-position: 145% 0; }
+}
+
+/* เคอร์เซอร์บอกว่ายังกดไม่ได้ — ไม่ปิดการกด เพราะเบราว์เซอร์จะเล่นคลิกซ้ำให้เองเมื่อพร้อม */
+[data-hydrating] button,
+[data-hydrating] a,
+[data-hydrating] [role="button"] {
+  cursor: progress;
+}
+
+/* คนที่ตั้งค่าลดการเคลื่อนไหวไว้ ให้เห็นเป็นแถบนิ่ง ๆ แทน */
+@media (prefers-reduced-motion: reduce) {
+  .hydrate-bar {
+    animation: none;
+    background: var(--primary);
+    opacity: 0.5;
+  }
+}

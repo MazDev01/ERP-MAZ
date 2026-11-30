@@ -277,7 +277,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return <Fragment key={settingsKey}>{children}</Fragment>;
 
   return (
-    <div className="flex min-h-dvh">
+    /*
+     * data-hydrating = หน้าวาดเสร็จแล้วแต่ตัวจับการกดยังไม่ติด (ประมาณ 1 วินาทีบนคอม นานกว่านั้นบนมือถือ)
+     * ช่วงนี้ผู้ใช้กดปุ่มแล้วเงียบ ดูเหมือนระบบค้าง (ผู้ใช้แจ้ง 30 พ.ย. 2569)
+     * จึงขึ้นแถบบางด้านบนและเปลี่ยนเคอร์เซอร์เป็น "กำลังทำงาน" ให้รู้ว่าต้องรอแค่ครู่เดียว
+     */
+    <div className="flex min-h-dvh" {...(hydrated ? {} : { "data-hydrating": "1" })}>
+      {!hydrated && <span className="hydrate-bar" role="status" aria-label="กำลังเตรียมหน้า" />}
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-[70] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-white"
