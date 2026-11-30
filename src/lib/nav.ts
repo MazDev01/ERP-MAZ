@@ -636,13 +636,19 @@ function matchIn(items: NavItem[], pathname: string) {
 const MOVED: Record<string, string> = { "/admin/roles": "/admin/settings" };
 
 /** หน้าที่ทุกบทบาทเปิดได้ นอกจากเมนูของตัวเอง */
-/* /notify-test = หน้าทดสอบแจ้งเตือนบนมือถือ เปิดได้ทุกบทบาทโดยไม่ต้องอยู่ในเมนู (ชุดทดสอบ 2 ต.ค. 2569) */
-const SHARED_PAGES = ["/profile", "/notifications", "/notify-test", "/my-reviews"];
+const SHARED_PAGES = ["/profile", "/notifications", "/my-reviews"];
 
 /** หน้านอกเมนูที่เป็นของบทบาทใดบทบาทหนึ่ง */
 const EXTRA_OWNER: Record<string, Role | Role[]> = {
   /* GM ใช้เมนูชุดเดียวกับ PM จึงเปิดหน้าจัดคิวงานได้ด้วย */
   "/pm/plan": ["pm", "gm", "ps"],
+  /*
+   * หน้าทดสอบแจ้งเตือน — เดิมเปิดได้ทุกบทบาท (ชุดทดสอบ 2 ต.ค. 2569)
+   * เป็นหน้าของช่างระบบ มีบันทึกการทำงานของตัวแจ้งเตือนและปุ่มส่งทดสอบ
+   * จำกัดให้ฝ่ายบุคคลกับผู้บริหารตั้งแต่รอบที่ 161 ก่อนเปิดใช้จริง
+   * พนักงานทุกคนยังเปิดแจ้งเตือนและกดส่งทดสอบได้ที่หน้า /install เหมือนเดิม
+   */
+  "/notify-test": ["hr", "ceo"],
   "/hr/payroll": "hr",
   "/hr/payslip": "hr",
   "/hr/cycles": "hr",
