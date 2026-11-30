@@ -82,6 +82,15 @@ export function LeavePage() {
     const i = year ? periods.findIndex((p) => p.startsWith(year)) : -1;
     return i >= 0 ? i : Math.max(0, periods.indexOf(currentPeriod()));
   });
+  /* เหตุผลเดียวกับหน้าโอที — ข้อมูลมาทีหลัง ลิงก์ ?find= จึงต้องเลื่อนรอบปีให้ตอนเจอใบ */
+  const [jumpedFor, setJumpedFor] = useState("");
+  if (found && jumpedFor !== findId) {
+    setJumpedFor(findId);
+    const foundYear = String(leaveYearOf(found.date));
+    const at = leavePeriods().findIndex((x) => x.startsWith(foundYear));
+    if (at >= 0) setPeriodIndex(at);
+  }
+
   const [tab, setTab] = useState<"all" | LeaveStatus>("all");
   const [page, setPage] = useState(1);
   /* หน้าบันทึกเวลาส่งลิงก์ ?new=1&date=... มาเปิดฟอร์มพร้อมวันที่ให้เลย */

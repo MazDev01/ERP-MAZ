@@ -73,6 +73,19 @@ export function OtPage() {
     const now = bkkNow();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
+  /*
+   * ข้อมูลมาจากฐานข้อมูลทีหลังรอบวาดแรก ตอนตั้งค่า view ครั้งแรกจึงยังไม่เจอใบที่ลิงก์ชี้มา
+   * ลิงก์ ?find= จากแจ้งเตือนเลยเปิดมาที่เดือนปัจจุบันเสมอ ผู้ใช้หาใบไม่เจอ
+   * (เจอตอนไล่ทดลองใช้งาน 30 พ.ย. 2569) — เจอใบเมื่อไรค่อยเลื่อนไปเดือนของใบนั้น
+   */
+  const [jumpedFor, setJumpedFor] = useState("");
+  if (found && jumpedFor !== findId) {
+    /* ปรับค่าระหว่างวาด (วิธีที่ React แนะนำ) ไม่ใช่ใน effect — วาดรอบเดียวจบ ไม่กระพริบ */
+    setJumpedFor(findId);
+    const [fy, fm] = found.date.split("-").map(Number);
+    setView(new Date(fy, fm - 1, 1));
+  }
+
   const [tab, setTab] = useState<"all" | OtStatus>("all");
   const [page, setPage] = useState(1);
   /* หน้าบันทึกเวลาส่งลิงก์ ?new=1&date=... มาเปิดฟอร์มพร้อมวันที่ให้เลย */
