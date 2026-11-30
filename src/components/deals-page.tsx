@@ -10,6 +10,7 @@
  * (ซ่อนแค่ data-cxl) และเลขใบเสนอราคาพาไปหน้าเอกสารของ CEO เอง
  */
 
+import { useProfile } from "@/lib/profile-data";
 import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
 import { useFindParam } from "@/lib/deep-link";
@@ -19,7 +20,6 @@ import { dealPaid, useAcc } from "@/lib/acc-store";
 import { billingOf, dealTrack } from "@/lib/flow";
 import { usePm } from "@/lib/pm-store";
 import { baht, initials, thaiDate, todayIso } from "@/lib/format";
-import { USERS } from "@/lib/mock-data";
 import { useRole } from "@/lib/role";
 import { contractsOf, useContracts } from "@/lib/contract-store";
 import { BanIcon, CalendarIcon, FileIcon, PaperclipIcon } from "./icons";
@@ -625,7 +625,8 @@ function ContractDialog({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const role = useRole();
+  /* ชื่อคนที่ล็อกอินอยู่จริง (รอบที่ 163) */
+  const me = useProfile();
   const [no, setNo] = useState("");
   const [signed, setSigned] = useState("");
   const [name, setName] = useState("");
@@ -644,7 +645,8 @@ function ContractDialog({
       kind: u ? "link" : "pdf",
       name: u || n,
       url: u,
-      by: USERS[role].name,
+      /* คนที่ล็อกอินอยู่จริง ไม่ใช่ชื่อตายตัวของบทบาท (แก้รอบที่ 163) */
+      by: me.name,
       at: today,
     });
     onDone();

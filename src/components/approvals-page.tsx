@@ -52,7 +52,6 @@ import {
   useAllLeave,
   type AwaySpan,
 } from "@/lib/leave-store";
-import { USERS } from "@/lib/mock-data";
 import { type OtRecord } from "@/lib/ot-data";
 import { approveOt, rejectOt, undoOtDecision, useAllOt } from "@/lib/ot-store";
 import { approvesFor, roleLabel, useApprovalRoute, type Role } from "@/lib/role";
@@ -1089,7 +1088,8 @@ function who(role: Role, owner?: string) {
   return {
     src: "role" as const,
     role,
-    name: owner?.trim() || USERS[role].name,
+    /* ไม่รู้ชื่อผู้ขอ ให้บอกเป็นบทบาท — เดิมเติมชื่อคนจากข้อมูลสมมติ (แก้รอบที่ 163) */
+    name: owner?.trim() || roleLabel(role),
     sub: roleLabel(role),
   };
 }

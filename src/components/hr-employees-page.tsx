@@ -18,6 +18,7 @@
  * เพราะช่วงทดลองงานจ่ายค่าจ้างรายวัน ตัวเลขเดิมเป็นฐานของอัตรารายวัน คนละความหมายกับเงินเดือน
  */
 
+import { useProfile } from "@/lib/profile-data";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { baht, thaiDate, toIsoDate, todayIso, commaInput } from "@/lib/format";
 import {
@@ -57,8 +58,6 @@ import {
 } from "@/lib/hr-store";
 import { optionsOf } from "@/lib/options";
 import { useFindParam } from "@/lib/deep-link";
-import { USERS } from "@/lib/mock-data";
-import { useRole } from "@/lib/role";
 import { ChevronDownIcon, MailIcon, PhoneIcon, PlusIcon, SearchIcon } from "./icons";
 import { Sheet } from "./lead-dialogs";
 import { EmployeeDetail } from "./hr-employee-detail";
@@ -625,7 +624,6 @@ function EmpCard({
  *     ตำแหน่ง/เงินเดือนต่อเป็นแถวประวัติใหม่ ไม่แก้แถวเดิม
  */
 function EditDialog({ emp, today, onClose }: { emp: Employee; today: string; onClose: () => void }) {
-  const role = useRole();
   const hr = useHr();
   const cur = emp.history[emp.history.length - 1];
   const lock = lockedUntil(hr);
@@ -658,6 +656,8 @@ function EditDialog({ emp, today, onClose }: { emp: Employee; today: string; onC
   const [posMore, setPosMore] = useState<PosKey[]>(emp.posMore ?? []);
   const addPos = useAddOption({ catalog: "positions", dept: hrPos(cur.pos).dept }, setPos);
   const addSex = useAddOption({ list: "sex" }, (v) => setF((x) => ({ ...x, sex: v })));
+  /* ชื่อคนที่ล็อกอินอยู่จริง (รอบที่ 163) */
+  const me = useProfile();
   const [salary, setSalary] = useState(commaInput(String(cur.salary)));
   const [posAt, setPosAt] = useState("");
   const [posNote, setPosNote] = useState("");
@@ -721,7 +721,8 @@ function EditDialog({ emp, today, onClose }: { emp: Employee; today: string; onC
       docs: hrDocs().map((d) => d.v).filter((v) => docs.includes(v)),
       /* ตำแหน่งหลักที่เพิ่งเลือกไว้ต้องไม่ซ้ำอยู่ในรายการควบ */
       posMore: posMore.filter((v) => v !== pos),
-    }, USERS[role].name);
+      /* ชื่อคนที่แก้ข้อมูลต้องเป็นคนที่ล็อกอิน เพราะเก็บไว้เป็นหลักฐานว่าใครแก้ (แก้รอบที่ 163) */
+    }, me.name);
     if (!res.ok) return setFailed(res.message);
 
     if (posChanged) {

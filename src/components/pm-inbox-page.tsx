@@ -14,6 +14,7 @@
  * ทุกลิงก์ในหน้านี้อยู่ในหน้าของ PM เท่านั้น ไม่พาข้ามไปหน้าของบทบาทอื่น
  */
 
+import { useProfile } from "@/lib/profile-data";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -21,8 +22,6 @@ import { useFindParam } from "@/lib/deep-link";
 import { addDays, daysBetween, thaiDate, todayIso } from "@/lib/format";
 import { isRef, planHref, projectHref, serviceLabel, type InboxJob } from "@/lib/pm-data";
 import { acceptInboxJob, markInboxSeen, usePm } from "@/lib/pm-store";
-import { USERS } from "@/lib/mock-data";
-import { useRole } from "@/lib/role";
 import { Sheet } from "./lead-dialogs";
 import { ProposalPreview, QuotationPreview } from "./pm-docs";
 import { PmAskSection } from "./task-ask-ui";
@@ -47,8 +46,8 @@ export function PmInboxPage() {
   const pm = usePm();
   const router = useRouter();
   /* ชื่อคนที่ใช้อยู่ — คนรับงานเองเห็นลิงก์ไปหน้าวางแผน คนอื่นเห็นแค่เอกสาร (ผู้ใช้สั่ง 5 ต.ค. 2569) */
-  const role = useRole();
-  const me = USERS[role]?.name ?? "";
+  /* ชื่อคนที่ล็อกอินอยู่จริง — เดิมใช้ชื่อตายตัวของบทบาท ทำให้คนรับงานไม่เห็นว่าเป็นงานตัวเอง (แก้รอบที่ 163) */
+  const me = useProfile().name;
   /*
    * ลิงก์จากหน้าอื่น ?find=<เลขที่โปรเจค> (ลิงก์เก่าส่งเลขที่ดีล — หาเจอทั้งคู่ · 5 ต.ค. 2569) ต้อง "กรอง" ให้เหลืองานนั้น (ผู้ใช้กำหนด 23 ก.ย. 2569)
    * ส่งเลขเอกสารมากับลิงก์แล้วไม่กรอง เท่ากับให้คนไปหาเองในรายการ

@@ -1,5 +1,6 @@
 "use client";
 
+import { currentProfile } from "./profile-data";
 import {
   currentPeriod,
   leaveYearOf,
@@ -19,7 +20,6 @@ import { bkkStamp, daysBetween, nextDocNo } from "./format";
 import { HR_INTERN_LEAVE, ROLE_EMPLOYEE, probEnd } from "./hr-data";
 import { hrSnapshot } from "./hr-store";
 import { myEmpNo, staffEmployeeId } from "./staff-identity";
-import { USERS } from "./mock-data";
 import { empRequestIds } from "./emp-requests";
 import { uploadAttachment } from "./supabase/files";
 import { pingDoc } from "./push-notify";
@@ -146,7 +146,8 @@ export async function cancelLeaveRequest(id: string, reason: string): Promise<Le
     return res.ok ? { ok: true } : { ok: false, message: say(res.reason) };
   }
 
-  const by = USERS[currentRole()]?.name ?? "";
+  /* ชื่อผู้อนุมัติต้องเป็นคนที่ล็อกอิน เพราะขึ้นในใบลาเป็นหลักฐาน (แก้รอบที่ 163) */
+  const by = currentProfile().name;
   store.update((records) =>
     records.map((r) =>
       r.id === id && r.status === "รอการอนุมัติ"

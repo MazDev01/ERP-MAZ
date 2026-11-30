@@ -12,6 +12,7 @@
  *                        ชุดเดียวกับที่หน้า /approvals แสดง ตัวเลขสองหน้าจึงตรงกัน
  */
 
+import { roleLabel } from "./role";
 import { useMemo } from "react";
 import { useEmpRequests } from "./emp-requests";
 import { useAllClaims } from "./expense-store";
@@ -20,7 +21,6 @@ import { HR_LEAVE_LABEL, ROLE_EMPLOYEE } from "./hr-data";
 import { useHrTime } from "./hr-link";
 import { useHr } from "./hr-store";
 import { useAllLeave } from "./leave-store";
-import { USERS } from "./mock-data";
 import { useAllOt } from "./ot-store";
 import { approvesFor, useApprovalRoute, type Role } from "./role";
 
@@ -105,7 +105,8 @@ export function useTeamLeave(): TeamLeave[] {
         if (v.status !== "รอการอนุมัติ" || seen.has(v.id)) continue;
         seen.add(v.id);
         out.push({
-          key: `role-${role}-${v.id}`, emp, name: nameOf.get(emp) ?? USERS[role as Role].name,
+          /* ไม่พบคนในทะเบียน ให้บอกเป็นบทบาท ไม่ใช่ชื่อคนสมมติ (แก้รอบที่ 163) */
+          key: `role-${role}-${v.id}`, emp, name: nameOf.get(emp) ?? roleLabel(role as Role),
           from: v.date, to: v.toDate || v.date, type: v.type, pending: true,
           id: v.id, mine: gmLeaveFrom.has(role as Role),
         });
@@ -127,7 +128,8 @@ export function useGmPending(): GmPending[] {
   return useMemo(() => {
     const out: GmPending[] = [];
     for (const { kind, from } of approvesFor(GM, route)) {
-      const name = USERS[from].name;
+      /* ชื่อผู้ขอของบทบาทนั้น — ไม่รู้ตัวบุคคลจึงบอกเป็นบทบาท (แก้รอบที่ 163) */
+      const name = roleLabel(from);
       if (kind === "leave")
         for (const v of leaves[from])
           if (v.status === "รอการอนุมัติ")
