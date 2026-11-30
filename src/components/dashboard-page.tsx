@@ -1,5 +1,6 @@
 "use client";
 
+import { useProfile } from "@/lib/profile-data";
 import { holidays } from "@/lib/holidays";
 import Link from "next/link";
 import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -12,7 +13,6 @@ import {
 } from "@/lib/dashboard-cards";
 import { downloadCsv, reportCsv } from "@/lib/report-export";
 import { bkkNow, greetNow, toIsoDate, todayIso } from "@/lib/format";
-import { CURRENT_USER } from "@/lib/mock-data";
 import {
   AGENDA_COLOR,
   AGENDA_LABEL,
@@ -59,6 +59,8 @@ const TH_MONTHS = [
 
 /** dealsHref — ปลายทางของลิงก์ "ดีล" · CEO ใช้หน้านี้แบบดูอย่างเดียวแล้วต้องไปหน้าดีลของตัวเอง */
 export function DashboardPage({ dealsHref = "/deals" }: { dealsHref?: string } = {}) {
+  /* ชื่อคนที่ล็อกอินอยู่จริง (รอบที่ 160) — เดิมใช้ชื่อจากข้อมูลสมมติของบทบาท */
+  const me = useProfile();
   const crm = useCrm();
   const cards = useDashCards();
   const [picker, setPicker] = useState(false);
@@ -368,7 +370,7 @@ export function DashboardPage({ dealsHref = "/deals" }: { dealsHref?: string } =
         onRange={setRange}
         events={agenda}
         today={todayIso()}
-        hello={`${greetNow()}, ${CURRENT_USER.name.split(" ")[0]}`}
+        hello={`${greetNow()}, ${me.name.split(" ")[0]}`}
         dealsHref={dealsHref}
         onExport={() =>
           downloadCsv(`รายงานการขาย-${RANGE_LABEL[range]}-${todayIso()}.csv`, reportCsv(d, RANGE_LABEL[range]))

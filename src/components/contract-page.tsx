@@ -8,6 +8,7 @@
  * บันทึกทุกครั้งเป็นฉบับใหม่ ฉบับเก่าเปิดดูได้ด้วย ?v=<ฉบับที่> · ?pdf=1 เปิดหน้าต่างบันทึก PDF ทันที (แบบเดียวกับใบเสนอราคา)
  */
 
+import { useProfile } from "@/lib/profile-data";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -17,7 +18,6 @@ import { dealPaid, useAcc } from "@/lib/acc-store";
 import { draftContractHtml, type ContractDoc } from "@/lib/contract-data";
 import { contractsOf, saveContractVersion, useContracts } from "@/lib/contract-store";
 import { useRole } from "@/lib/role";
-import { CURRENT_USER } from "@/lib/mock-data";
 import { useNameOf } from "@/lib/emp-name";
 import { cleanHtml, htmlToText } from "@/lib/rich-text";
 import { thaiDate, todayIso } from "@/lib/format";
@@ -39,6 +39,8 @@ export function ContractPage({
   pdf?: boolean;
   ceo?: boolean;
 }) {
+  /* ชื่อคนที่ล็อกอินอยู่จริง (รอบที่ 160) — เดิมใช้ชื่อจากข้อมูลสมมติของบทบาท */
+  const me = useProfile();
   const crm = useCrm();
   const acc = useAcc();
   const all = useContracts();
@@ -119,7 +121,7 @@ export function ContractPage({
         issuer: quotation?.issuer ?? "",
         body: cleanHtml(draft.body),
         date: todayIso(),
-        by: CURRENT_USER.name,
+        by: me.name,
         from: draft.from,
       },
       /* ไฟล์สัญญาที่เคยแนบไว้ในดีล — กันเลขที่ซ้ำ */

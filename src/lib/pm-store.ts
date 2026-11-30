@@ -9,7 +9,6 @@
 import { useSyncExternalStore } from "react";
 import { addDays, bkkStamp, daysBetween, nextDocNo, todayIso } from "./format";
 import { settings } from "./system-settings";
-import { currentRole } from "./role";
 import {
   PM_INBOX,
   PM_PROJECTS,
@@ -30,10 +29,10 @@ import {
   type TaskStatus,
 } from "./pm-data";
 import { createPersistedStore } from "./persisted-store";
+import { currentProfile } from "./profile-data";
 import { hrSnapshot, subscribeHr } from "./hr-store";
 import type { Employee } from "./hr-data";
 import { TEAM_ROLES_BY_POSITION } from "./pm-data";
-import { USERS } from "./mock-data";
 import { hasBackend } from "./supabase/env";
 import {
   EMPTY_PM,
@@ -320,7 +319,8 @@ export function cancelDealWork(deal: string, c: { at: string; by: string; why: s
               quo: job.quo,
               net: job.net,
               scope: job.scope,
-              pm: USERS.pm.name,
+              /* ฝ่ายโครงการที่ล็อกอินอยู่ (รอบที่ 160) ไม่ใช่ชื่อตายตัวของบทบาท */
+              pm: currentProfile().name,
               start: job.projectStart || day,
               due: job.planEnd || day,
               status: "cancelled" as const,
@@ -594,7 +594,8 @@ export async function acceptInboxJob(pj: string, start: string, name = ""): Prom
   const cur = mergedState().inbox.find((j) => isRef(j, pj));
   if (!cur || cur.stage !== "new") return { ok: false, reason: "taken", takenBy: cur?.takenBy ?? "" };
   if (!start) return { ok: false, reason: "start", takenBy: "" };
-  const by = USERS[currentRole()]?.name ?? "";
+  /* ชื่อคนที่ล็อกอินอยู่จริง ไม่ใช่ชื่อตายตัวของบทบาท (รอบที่ 160) */
+  const by = currentProfile().name;
   const at = today();
   if (live) {
     /* เลื่อนทุกเฟสไปทั้งชุดตามวันเริ่มที่เลือก ระยะของแต่ละเฟสเท่าเดิม */
@@ -1389,7 +1390,7 @@ export async function reviewTask(pj: string, taskName: string, ok: boolean, note
   }
   /* โหมดไม่มีฐานข้อมูล — นับผลในเครื่องด้วยกติกาเดียวกัน */
   const at = bkkStamp();
-  const me = USERS[currentRole()]?.employeeId ?? "me";
+  const me = currentProfile().employeeId || "me";
   let status = "sent";
   store.update((s) =>
     patchTask(

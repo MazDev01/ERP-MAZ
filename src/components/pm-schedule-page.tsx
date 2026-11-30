@@ -24,6 +24,7 @@
  * ทุกลิงก์ในหน้านี้อยู่ในหน้าของ PM เท่านั้น ไม่พาข้ามไปหน้าของบทบาทอื่น
  */
 
+import { useProfile } from "@/lib/profile-data";
 import { Time24Input, UI_TIME_CLS } from "./time24-input";
 import { useRef, useState } from "react";
 import { projName, projectHref } from "@/lib/pm-data";
@@ -32,7 +33,6 @@ import { usePm, useTeam } from "@/lib/pm-store";
 import { nameOf } from "@/lib/emp-name";
 import { useHydrated } from "@/lib/pwa";
 import { memberColor, memberTint } from "@/lib/member-color";
-import { USERS } from "@/lib/mock-data";
 import { useCrm } from "@/lib/crm-store";
 import { CustomerCombo } from "./customer-combo";
 import {
@@ -669,12 +669,15 @@ function EventForm({
   onSaved: (date: string) => void;
 }) {
   const projects = usePm().projects;
+  /* ชื่อคนที่ล็อกอินอยู่จริง (รอบที่ 160) — ผู้ตั้งนัดคือคนที่กด ไม่ใช่ชื่อตายตัวของบทบาท */
+  const me = useProfile();
   /* ผู้เข้าร่วมเลือกจากทีมที่ซิงก์จากทะเบียนฝ่ายบุคคล — คนที่พ้นสภาพแล้วไม่ขึ้นให้เลือก */
   const team = useTeam().filter((m) => !m.left);
   /* ฝ่ายขาย — ผู้เข้าร่วมเลือกจากผู้สนใจ (ไม่รวมรายที่ปฏิเสธแล้ว) ไม่ใช่ทีมงาน */
   const leads = useCrm().customers.filter((c) => c.status !== "ปฏิเสธ");
   const people = sales ? leads.map((c) => ({ id: c.code, name: c.name })) : team;
-  const actor = sales ? USERS.sales.name : USERS.pm.name;
+  /* ผู้ตั้งนัดคือคนที่ล็อกอินอยู่ ไม่ใช่ชื่อตายตัวของบทบาท (รอบที่ 160) */
+  const actor = me.name;
   const [form, setForm] = useState<EventDraft>(() => ({
     title: event?.title ?? "",
     kind: event?.kind ?? "client",

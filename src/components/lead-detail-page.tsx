@@ -1,5 +1,6 @@
 "use client";
 
+import { useProfile } from "@/lib/profile-data";
 import { optionsOf } from "@/lib/options";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,7 +22,6 @@ import {
   removeLead,
   useCrm,
 } from "@/lib/crm-store";
-import { CURRENT_USER } from "@/lib/mock-data";
 import { baht, initials, thaiDate, todayIso } from "@/lib/format";
 import {
   BanIcon,
@@ -50,6 +50,8 @@ const PANES = [
 type Pane = (typeof PANES)[number]["key"];
 
 export function LeadDetailPage({ code }: { code: string }) {
+  /* ชื่อคนที่ล็อกอินอยู่จริง (รอบที่ 160) — เดิมใช้ชื่อจากข้อมูลสมมติของบทบาท */
+  const me = useProfile();
   const crm = useCrm();
   const router = useRouter();
   const [pane, setPane] = useState<Pane>("timeline");
@@ -71,7 +73,7 @@ export function LeadDetailPage({ code }: { code: string }) {
   }, [movedTo, router]);
 
   /* รายการของตัวเองไม่ต้องรับช่วง — ปุ่มจึงขึ้นเฉพาะของคนอื่น */
-  const mine = customer?.owner === CURRENT_USER.name;
+  const mine = customer?.owner === me.name;
 
   const acts = useMemo(
     () =>

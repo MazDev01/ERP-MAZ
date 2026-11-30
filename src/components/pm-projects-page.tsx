@@ -11,6 +11,7 @@
  * และจำนวนบนปุ่มตอบได้ทันทีว่ามีโปรเจคเลยกำหนดกี่ใบ โดยไม่ต้องกดเข้าไปดู
  */
 
+import { useProfile } from "@/lib/profile-data";
 import Link from "next/link";
 import { useState } from "react";
 import { daysBetween, thaiStamp, todayIso } from "@/lib/format";
@@ -18,7 +19,6 @@ import { planHref, projName, projectHref, projectProgress, type InboxJob, type P
 import { usePm, type PlanDraft } from "@/lib/pm-store";
 import { ReadOnlyNote } from "./pm-readonly";
 import { useRole } from "@/lib/role";
-import { USERS } from "@/lib/mock-data";
 import { SearchIcon } from "./icons";
 import "@/styles/mobile/pm-projects.css";
 
@@ -43,6 +43,8 @@ const FOLDER_TONE: Record<Project["tone"] | "d", { back: string; front: string }
 };
 
 export function PmProjectsPage() {
+  /* ชื่อคนที่ล็อกอินอยู่จริง (รอบที่ 160) — เดิมใช้ชื่อจากข้อมูลสมมติของบทบาท */
+  const me = useProfile();
   const pm = usePm();
   const today = todayIso();
   /*
@@ -50,7 +52,7 @@ export function PmProjectsPage() {
    * โปรเจคของคนอื่นไม่ใช่เรื่องของ SA จึงกรองตั้งแต่ต้นทาง ไม่ใช่ซ่อนแค่บนหน้าจอ
    */
   const role = useRole();
-  const mine = role === "ps" ? USERS.ps.name : "";
+  const mine = role === "ps" ? me.name : "";
   const [folder, setFolder] = useState<FolderKey>("all");
   const [query, setQuery] = useState("");
 

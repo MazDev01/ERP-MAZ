@@ -27,7 +27,6 @@ import { type PresalesRequest } from "@/lib/crm-data";
 import { useCrm } from "@/lib/crm-store";
 import { parseIsoDate, TH_MONTHS_SHORT } from "@/lib/format";
 import { useLeaveRecords } from "@/lib/leave-store";
-import { USERS } from "@/lib/mock-data";
 import {
   KIND_COLOR,
   eventKinds,
@@ -229,10 +228,12 @@ function PsEventForm({
   onSaved: (date: string) => void;
 }) {
   const ME = usePsMe();
-  /* เชิญได้เฉพาะคนที่ยังอยู่ และไม่ใช่ PM (นัดกลุ่มนี้ไม่ขึ้นในปฏิทินของ PM) */
-  const team = useTeam().filter(
-    (m) => !m.left && m.id !== USERS.pm.employeeId && m.id !== ME.employeeId,
-  );
+  /*
+   * เชิญได้เฉพาะคนที่ยังอยู่ และไม่ใช่ตัวเอง
+   * เดิมกรอง PM ออกด้วยรหัสพนักงานจากข้อมูลสมมติ ซึ่งไม่เคยตรงกับใครเลย (เอาออกรอบที่ 160)
+   * ทีมของฝ่ายโครงการสร้างจากตำแหน่งสายผลิตอยู่แล้ว ตำแหน่ง PM จึงไม่อยู่ในรายชื่อนี้ตั้งแต่ต้น
+   */
+  const team = useTeam().filter((m) => !m.left && m.id !== ME.employeeId);
   const [ps, setPs] = useState(event?.ps ?? requests[0]?.no ?? "");
   const [title, setTitle] = useState(event?.title ?? "");
   const [kind, setKind] = useState<EventKind>(event?.kind ?? "client");

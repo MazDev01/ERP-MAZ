@@ -39,8 +39,9 @@ import {
 } from "./crm-data";
 import { addDays, bkkNow, nextDocNo, quotationDocNo, todayIso } from "./format";
 import { firstLine } from "./rich-text";
-import { CURRENT_USER } from "./mock-data";
 import { createPersistedStore } from "./persisted-store";
+/* ชื่อคนที่ล็อกอินอยู่จริง (รอบที่ 160) — เดิมเป็นชื่อจากข้อมูลสมมติ ทุกคนจึงถูกบันทึกเป็นคนเดียว */
+import { currentProfile } from "./profile-data";
 import { hasBackend } from "./supabase/env";
 import {
   EMPTY_PARTIES,
@@ -366,7 +367,7 @@ function moveCustomer(
     from: current.status,
     to,
     reason,
-    by: CURRENT_USER.name,
+    by: currentProfile().name,
   };
   return {
     ...s,
@@ -388,28 +389,28 @@ function moveCustomer(
 export async function takeOverLead(code: string, reason: string) {
   if (live) {
     const now = snapshot().customers.find((c) => c.code === code);
-    if (!now || now.owner === CURRENT_USER.name) return;
-    await sbMoveCustomer({ code, kind: "owner", from: now.owner, to: CURRENT_USER.name, reason });
+    if (!now || now.owner === currentProfile().name) return;
+    await sbMoveCustomer({ code, kind: "owner", from: now.owner, to: currentProfile().name, reason });
     refreshParties();
     return;
   }
   store.update((s) => {
     const current = s.customers.find((c) => c.code === code);
-    if (!current || current.owner === CURRENT_USER.name) return s;
+    if (!current || current.owner === currentProfile().name) return s;
     const log: ChangeLog = {
       id: newId("CL"),
       kind: "owner",
       at: today(),
       customerCode: code,
       from: current.owner,
-      to: CURRENT_USER.name,
+      to: currentProfile().name,
       reason,
-      by: CURRENT_USER.name,
+      by: currentProfile().name,
     };
     return {
       ...s,
       customers: s.customers.map((c) =>
-        c.code === code ? { ...c, owner: CURRENT_USER.name } : c,
+        c.code === code ? { ...c, owner: currentProfile().name } : c,
       ),
       changeLogs: [log, ...s.changeLogs],
     };
@@ -449,7 +450,7 @@ export async function addLead(input: {
       type: input.type,
       legalName: isJuristicBuyer(input.type) ? input.legalName : "",
       branch: isJuristicBuyer(input.type) ? input.branch : "",
-      owner: CURRENT_USER.name,
+      owner: currentProfile().name,
     });
     if (made.ok && made.code) await sbLogActivity({ code: made.code, ...input.activity });
     refreshParties();
@@ -473,7 +474,7 @@ export async function addLead(input: {
       branch: isJuristicBuyer(input.type) ? input.branch : "",
       status: "รอนัดหมาย",
       closedReason: "",
-      owner: CURRENT_USER.name,
+      owner: currentProfile().name,
     };
     const activity: Activity = {
       id: newId("AC"),
@@ -796,7 +797,7 @@ export async function addQuotation(input: QuotationInput) {
       ...(ps ? { ps } : {}),
       ...(old ? { replaces: old.no } : {}),
       /* โหมดไม่มีฐานข้อมูล — คนกรอกคือคนที่ใช้เครื่องอยู่ */
-      filledBy: CURRENT_USER.name,
+      filledBy: currentProfile().name,
     };
     const next: CrmState = {
       ...s,

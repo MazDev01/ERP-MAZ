@@ -11,12 +11,12 @@
  * ลิงก์อยู่ในเมนูของ GM เท่านั้น — แถวโปรเจคพาไปหน้าโปรเจค ซึ่งอยู่ในเมนู GM อยู่แล้ว (เปิดแบบดูอย่างเดียว)
  */
 
+import { useProfile } from "@/lib/profile-data";
 import Link from "next/link";
 import { DashWrap, DashHero, DashSection } from "./mobile-dash";
 import { useMemo, useState } from "react";
 import { addDays, daysBetween, parseIsoDate, TH_MONTHS_SHORT, toIsoDate, todayIso } from "@/lib/format";
 import { useApprovedOtHours, useGmPending, useTeamLeave, type TeamLeave } from "@/lib/gm-data";
-import { USERS } from "@/lib/mock-data";
 import { projectHref, projectProgress, type Project } from "@/lib/pm-data";
 import { endOf, type PmEvent } from "@/lib/pm-schedule-data";
 import { useSchedule } from "@/lib/pm-schedule-store";
@@ -46,6 +46,8 @@ function short(iso: string) {
 const range = (from: string, to: string) => (to && to !== from ? `${short(from)} – ${short(to)}` : short(from));
 
 export function GmDashboardPage() {
+  /* ชื่อคนที่ล็อกอินอยู่จริง (รอบที่ 160) — เดิมใช้ชื่อจากข้อมูลสมมติของบทบาท */
+  const me = useProfile();
   const today = todayIso();
   const pm = usePm();
   const leaves = useTeamLeave();
@@ -123,7 +125,7 @@ export function GmDashboardPage() {
       <div className="bar max-md:hidden!">
         <div>
           <h1>แดชบอร์ด</h1>
-          <p>{USERS.gm.name} · ผู้จัดการทั่วไป</p>
+          <p>{me.name} · ผู้จัดการทั่วไป</p>
         </div>
       </div>
 

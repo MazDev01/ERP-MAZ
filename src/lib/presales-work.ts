@@ -9,8 +9,9 @@
 import { useSyncExternalStore } from "react";
 import type { PresalesRequest } from "./crm-data";
 import { bkkStamp, daysBetween } from "./format";
-import { USERS } from "./mock-data";
 import { createPersistedStore } from "./persisted-store";
+/* ชื่อคนที่ล็อกอินอยู่จริง (รอบที่ 160) */
+import { currentProfile } from "./profile-data";
 import { psEmployeeId, psMeOf, usePsEmployeeId } from "./ps-identity";
 import { hasBackend } from "./supabase/env";
 import { fetchPsNotes, sbAddPsNote } from "./supabase/presales";
@@ -204,7 +205,7 @@ export function psThreadOf(all: Record<string, PsNote[]>, r: PresalesRequest): P
   if (kept?.length) return kept;
   const out: PsNote[] = [];
   if (r.ask) out.push({ side: "ps", by: r.assignee, at: "", tx: r.ask });
-  if (r.reply) out.push({ side: "sales", by: USERS.sales.name, at: "", tx: r.reply });
+  if (r.reply) out.push({ side: "sales", by: currentProfile().name, at: "", tx: r.reply });
   return out;
 }
 
@@ -222,7 +223,7 @@ export function addPsAsk(no: string, tx: string) {
 
 /** ฝ่ายขายตอบข้อมูลเพิ่ม — เรียกคู่กับ replyPresalesInfo ใน crm-store */
 export function addPsReply(no: string, tx: string) {
-  addPsNote(no, { side: "sales", by: USERS.sales.name, at: bkkStamp(), tx });
+  addPsNote(no, { side: "sales", by: currentProfile().name, at: bkkStamp(), tx });
 }
 
 /**

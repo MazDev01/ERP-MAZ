@@ -24,11 +24,11 @@
  * ยกเลิกต้องมีเหตุผลทุกครั้ง และใบไม่หาย ยังขึ้นเป็นแบบขีดฆ่าในปฏิทินของผู้เข้าร่วม
  */
 
+import { useProfile } from "@/lib/profile-data";
 import { Time24Input, UI_TIME_CLS } from "./time24-input";
 import { useMemo, useState } from "react";
 import { useHr } from "@/lib/hr-store";
 import { useTeamLeave } from "@/lib/gm-data";
-import { USERS } from "@/lib/mock-data";
 import {
   KIND_COLOR,
   eventKinds,
@@ -212,6 +212,8 @@ function GmEventForm({
   note: string;
   onClose: () => void;
 }) {
+  /* ชื่อคนที่ล็อกอินอยู่จริง (รอบที่ 160) — ผู้ตั้งนัดคือคนที่กด ไม่ใช่ชื่อตายตัวของบทบาท */
+  const me = useProfile();
   /* คนที่พ้นสภาพแล้วไม่ขึ้นให้เลือก — ไม่มีประโยชน์ที่จะเชิญเข้าประชุม */
   const staff = useHr().emp.filter((e) => e.status === "active");
   const [title, setTitle] = useState(event?.title ?? "");
@@ -256,7 +258,7 @@ function GmEventForm({
       by: "gm" as const,
     };
     /* แก้แล้วบันทึกว่าใครแก้ ไว้ให้แจ้งเตือนบอกผู้เข้าร่วมว่าวันเวลาหรือรายชื่อเปลี่ยนไปอย่างไร */
-    if (event) editEvent(event.id, draft, USERS.gm.name);
+    if (event) editEvent(event.id, draft, me.name);
     else addEvent(draft);
     onClose();
   }
@@ -268,7 +270,7 @@ function GmEventForm({
     }
     /* เหตุผลเป็นของบังคับ — ข้อความแจ้งเตือนที่ผู้เข้าร่วมได้รับคือเหตุผลบรรทัดนี้ */
     if (!why.trim()) return setErr(CANCEL_WARN);
-    if (event) cancelEvent(event.id, USERS.gm.name, why);
+    if (event) cancelEvent(event.id, me.name, why);
     onClose();
   }
 
@@ -410,7 +412,7 @@ function GmEventForm({
         )}
 
         <p className="text-[11.5px] leading-[1.7] text-muted-foreground">
-          ผู้ตั้งนัด {USERS.gm.name} · ผู้เข้าร่วมทุกคนจะได้รับแจ้งเตือนและเห็นนัดนี้ในปฏิทินของตัวเอง
+          ผู้ตั้งนัด {me.name} · ผู้เข้าร่วมทุกคนจะได้รับแจ้งเตือนและเห็นนัดนี้ในปฏิทินของตัวเอง
           {event ? " · เปลี่ยนวัน เวลา หรือรายชื่อ ทุกคนที่เกี่ยวข้องจะได้รับแจ้ง รวมถึงคนที่ถูกถอดออก" : ""}
         </p>
       </div>
