@@ -18,6 +18,7 @@ import { bkkStamp } from "@/lib/format";
 import { ROLES, setRole, useRole, type Role } from "@/lib/role";
 import { signIn } from "@/lib/local-data";
 import { hasBackend } from "@/lib/supabase/env";
+import { useHydrated } from "@/lib/pwa";
 
 /** ผิดครบกี่ครั้งจึงระงับบัญชี — ยืนยันกับฝ่ายบุคคล (ต้นแบบ login.html MAX_TRIES) */
 const MAX_TRIES = 5;
@@ -57,6 +58,10 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
+  /* ช่วงก่อน hydrate ปุ่มยังไม่มีใครรับคลิก — ฉากสามมิติทำให้ช่วงนี้ยาวขึ้น
+     เจอจริง 30 พ.ย. 2569: กดเข้าสู่ระบบแล้วเงียบ ไม่มีอะไรเกิดขึ้น ไม่มีข้อความบอก
+     จึงให้ปุ่มขึ้นว่ากำลังเตรียมไว้ก่อน แล้วกดได้เมื่อพร้อมจริง */
+
   const [locked, setLocked] = useState<LockReason | null>(null);
   /* สถานะช่องตามต้นแบบ — ช่องแดงพร้อมข้อความใต้ช่อง ข้อความผิดคู่อยู่ใต้ช่องรหัสผ่านช่องเดียว */
   const [badUser, setBadUser] = useState(false);
@@ -94,6 +99,10 @@ export function LoginForm() {
   }
   /* ผิดครบ MAX_TRIES ครั้ง — ปุ่มกลายเป็น "บัญชีถูกระงับ" กรอกต่อไม่ได้ (ต้นแบบ lockAccount) */
   const frozen = fails >= MAX_TRIES;
+  /* พร้อมรับคลิกเมื่อ React ผูกตัวจัดการเสร็จแล้วเท่านั้น */
+  const ready = useHydrated();
+  const waiting = busy || !ready;
+
   const userRef = useRef<HTMLInputElement>(null);
   const passRef = useRef<HTMLInputElement>(null);
 
@@ -425,9 +434,15 @@ export function LoginForm() {
               </Link>
             </div>
 
-            <button type="submit" disabled={busy || frozen} className="lg-primary">
-              {frozen ? "บัญชีถูกระงับ" : busy ? "" : "เข้าสู่ระบบ"}
-              {busy && (
+            <button
+              type="submit"
+              disabled={waiting || frozen}
+              className="lg-primary"
+              aria-busy={waiting || undefined}
+              aria-label={busy ? "กำลังเข้าสู่ระบบ" : ready ? undefined : "กำลังเตรียมหน้าเข้าสู่ระบบ"}
+            >
+              {frozen ? "บัญชีถูกระงับ" : waiting ? "" : "เข้าสู่ระบบ"}
+              {waiting && (
                 <span
                   className="block size-[21px] animate-spin rounded-full border-[2.5px] border-white/30 border-t-white"
                   aria-hidden="true"
