@@ -578,6 +578,11 @@ export function ApprovalsBoard({
                       </td>
                       <td data-label="คำขอ">
                         {item.topic}
+                        {/* เลขที่ใบในตาราง (รอบที่ 167) — ผู้อนุมัติเห็นแต่ชื่อกับประเภท
+                            พอจะคุยกับฝ่ายบุคคลหรือตามย้อนทีหลังต้องเปิดเข้าไปดูทีละใบ */}
+                        {/^(LV|OT|EX)-/.test(item.no) && (
+                          <span className="why num block">{item.no}</span>
+                        )}
                         {cutHours(item) != null && (
                           <span className="why block">อนุมัติ {cutHours(item)?.toFixed(2)} ชม.</span>
                         )}
