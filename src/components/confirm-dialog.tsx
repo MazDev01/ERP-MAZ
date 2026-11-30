@@ -44,7 +44,11 @@ export function ConfirmDialog({
     if (!open) return;
     confirmRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
+      if (e.key === "Escape") {
+        /* ปฏิทินเปิดอยู่ → Esc เป็นของปฏิทิน ไม่ใช่ของกล่องนี้ (รอบที่ 164) */
+        if (document.querySelector("[data-thai-date-pop]")) return;
+        onCancel();
+      }
     };
     document.addEventListener("keydown", onKey);
     const unlock = lockScroll();

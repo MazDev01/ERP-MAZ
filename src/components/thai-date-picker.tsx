@@ -81,6 +81,22 @@ export function ThaiDatePicker({
    */
   const btnRef = useRef<HTMLButtonElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  /*
+   * Esc ต้องปิดแค่ปฏิทิน ไม่ใช่กล่องที่ครอบอยู่ (ผู้ใช้แจ้ง 30 พ.ย. 2569)
+   * ตัวปฏิทินถูกยิงไปไว้ที่ body การกดในนั้นจึงไม่ผ่าน onKeyDown ของตัวครอบ
+   * ดักที่ชั้น capture ของ document จึงได้ก่อนตัวจับ Esc ของกล่อง แล้วหยุดไม่ให้ส่งต่อ
+   */
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      e.preventDefault();
+      onToggle();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [open, onToggle]);
   useLayoutEffect(() => {
     if (!open) return;
     const place = () => {
@@ -489,6 +505,19 @@ export function MonthField({
     const h = 230;
     const up = window.innerHeight - r.bottom < h + 12 && r.top > h + 12;
     setPos({ top: up ? r.top - h - 5 : r.bottom + 5, left: Math.max(8, Math.min(r.left, window.innerWidth - 270)) });
+  }, [open]);
+
+  /* Esc ปิดแค่ตัวเลือกเดือน เหตุผลเดียวกับปฏิทินวันข้างบน */
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      e.preventDefault();
+      setOpen(false);
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [open]);
 
   const [vy, vm] = value ? [Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1] : [0, -1];

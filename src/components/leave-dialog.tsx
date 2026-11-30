@@ -91,7 +91,11 @@ export function LeaveDialog({
   // ปิดด้วย Esc + ล็อกการเลื่อนพื้นหลังระหว่างเปิด
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        /* ปฏิทินเปิดอยู่ → Esc เป็นของปฏิทิน ไม่ใช่ของกล่องนี้ (รอบที่ 164) */
+        if (document.querySelector("[data-thai-date-pop]")) return;
+        onClose();
+      }
     };
     document.addEventListener("keydown", onKey);
     const unlock = lockScroll();
