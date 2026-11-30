@@ -19,7 +19,8 @@ import { useSyncExternalStore } from "react";
 import { createPersistedStore } from "./persisted-store";
 import { hasBackend } from "./supabase/env";
 import { SETTINGS_REASON, fetchSettings, saveSettings } from "./supabase/settings";
-import { syncHolidays, syncLeaveTypes } from "./supabase/catalog";
+import { syncHolidays, syncLeaveTypes, syncPosRoutes } from "./supabase/catalog";
+import { posRouteRowsOf } from "./approver-role";
 import { todayIso } from "./format";
 
 export type ScheduleSettings = {
@@ -772,6 +773,16 @@ async function mirror<K extends keyof SystemSettings>(key: K, value: SystemSetti
       })),
     );
     return r.ok ? { ok: true } : { ok: false, message: `บันทึกประเภทการลาลงฐานข้อมูลไม่สำเร็จ: ${r.reason}` };
+  }
+  /*
+   * ชั้นทับสายอนุมัติรายตำแหน่ง — ฐานข้อมูลเป็นคนประทับผู้อนุมัติลงใบ (route_of)
+   * จึงต้องเขียนลงตารางตอนบันทึกเลย ไม่ใช่ปล่อยให้หน้าจอยิงตามทีหลัง
+   * ของเดิมหน้าตั้งค่ายิง pushRoutes() ต่อท้ายโดยไม่รอค่าที่เพิ่งบันทึก จึงส่งค่าเก่า
+   * (ชุดว่าง) ขึ้นไปแล้วลบชั้นทับทิ้งทั้งหมด — ค่าตั้งค่าบอกอย่าง ฐานข้อมูลตัดสินอีกอย่าง
+   */
+  if (key === "posRoute") {
+    const r = await syncPosRoutes(posRouteRowsOf(value as Record<string, { leave?: string; ot?: string; expense?: string }>));
+    return r.ok ? { ok: true } : { ok: false, message: `บันทึกสายอนุมัติรายตำแหน่งลงฐานข้อมูลไม่สำเร็จ: ${r.reason}` };
   }
   if (key === "holidays") {
     const r = await syncHolidays(value as Record<string, string>);

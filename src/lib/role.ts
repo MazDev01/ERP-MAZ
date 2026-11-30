@@ -15,6 +15,7 @@ import { useSyncExternalStore } from "react";
 import { createPersistedStore } from "./persisted-store";
 import { settings } from "./system-settings";
 import { syncPosRoutes, syncRoutes, type PosRouteRow, type RouteRow } from "./supabase/catalog";
+import { APPROVER_ROLE, posRouteRowsOf, type ApproverKey } from "./approver-role";
 import { HR_EMP, ROLE_EMPLOYEE } from "./hr-data";
 import { setShiftRole } from "./work-schedule";
 
@@ -197,19 +198,13 @@ export function personOfRole(role: Role) {
 }
 
 /** บทบาทที่ล็อกอินเข้ามาอนุมัติของแต่ละสาย */
-const APPROVER_ROLE: Record<ApproverKey, Role | null> = {
-  pm: "pm",
-  acc: "acc",
-  hr: "hr",
-  gm: "gm",
-  exec: "ceo",
-};
+
 
 /**
  * ผู้อนุมัติที่เลือกได้ในหน้าตั้งค่าบทบาทของผู้ดูแลระบบ (/admin/roles)
  * เก็บเป็นคีย์ ไม่ได้เก็บชื่อคน — ชื่อและตำแหน่งดึงจากตรงนี้เสมอ
  */
-export type ApproverKey = "pm" | "acc" | "hr" | "gm" | "exec";
+export type { ApproverKey };
 
 /** ผู้อนุมัติทั้งหมด — ชื่อ/ตำแหน่งอ่านจากการตั้งค่าทุกครั้ง (ผู้ดูแลระบบแก้ได้ที่ /admin/roles) */
 export function approvers(): Record<ApproverKey, Approver> {
@@ -326,15 +321,7 @@ export function routeRowsNow(): RouteRow[] {
 
 /** ชั้นทับรายตำแหน่งที่ผู้ดูแลตั้งไว้ (/admin/positions) */
 export function posRouteRowsNow(): PosRouteRow[] {
-  const rows: PosRouteRow[] = [];
-  for (const [posKey, byKind] of Object.entries(settings().posRoute)) {
-    for (const kind of KINDS) {
-      const key = byKind?.[kind];
-      const approver = key && key in APPROVER_ROLE ? APPROVER_ROLE[key as ApproverKey] : "";
-      if (approver) rows.push({ kind, posKey, approver });
-    }
-  }
-  return rows;
+  return posRouteRowsOf(settings().posRoute);
 }
 
 /** ส่งสายอนุมัติขึ้นฐานข้อมูลทั้งสองชั้น — เรียกหลังผู้ดูแลแก้สายอนุมัติทุกครั้ง */
