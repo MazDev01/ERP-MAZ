@@ -213,7 +213,7 @@ export function ProposalPreview({ job, variant = "plan" }: { job: InboxJob; vari
               </td>
             </tr>
           )}
-          {job.phases.map((ph) => (
+          {(job.phases ?? []).map((ph) => (
             <tr key={ph.name}>
               <td className="px-1.5 py-2.5 align-top text-[12.5px]">{ph.name}</td>
               <td className="px-1.5 py-2.5 align-top text-[12.5px]">{roleLabel(ph.role)}</td>
@@ -221,7 +221,7 @@ export function ProposalPreview({ job, variant = "plan" }: { job: InboxJob; vari
                 {thaiDate(ph.start)} – {thaiDate(ph.end)}
               </td>
               <td className="num px-1.5 py-2.5 text-center align-top text-[12.5px]">
-                {ph.tasks.length}
+                {(ph.tasks ?? []).length}
               </td>
             </tr>
           ))}

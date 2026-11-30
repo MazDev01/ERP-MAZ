@@ -136,8 +136,8 @@ function targetOfProject(p: Project): Target {
     firstDay: p.start,
     project: p,
     initial: () => ({
-      phases: p.phases.map((ph) => ({ name: ph.name, role: ph.role, start: ph.start, end: ph.end })),
-      plan: p.phases.map((ph, pi) =>
+      phases: (p.phases ?? []).map((ph) => ({ name: ph.name, role: ph.role, start: ph.start, end: ph.end })),
+      plan: (p.phases ?? []).map((ph, pi) =>
         p.tasks
           .map((t, i) => ({ t, i }))
           .filter(({ t }) => t.phase === pi)
@@ -529,7 +529,7 @@ export function PmPlanPage() {
                   edit((b) => {
                     b.phases = tpl.phases.map((ph) => ({ name: ph.name, role: ph.role, start: "", end: "" }));
                     b.plan = tpl.phases.map((ph) =>
-                      ph.tasks.map((name) => ({ name, role: ph.role, whos: [], start: "", due: "" })),
+                      (ph.tasks ?? []).map((name) => ({ name, role: ph.role, whos: [], start: "", due: "" })),
                     );
                   });
                 }}
@@ -1948,10 +1948,16 @@ function useLeaveClash() {
 
 /** กระดานตั้งต้นจากข้อเสนอ — งานที่ไม่มีข้อเสนอเริ่มจากกระดานว่าง */
 function blankBoard(job: InboxJob): Board {
+  /*
+   * เฟสที่ไม่มีรายการงานย่อยติดมา (งานที่ไม่ได้มาจากแม่แบบ หรือข้อมูลเก่า/นำเข้า)
+   * ของเดิม ph.tasks เป็น undefined แล้วหน้าทั้งหน้าขาว "This page couldn't load"
+   * (เจอตอนไล่หาบั๊ก 30 พ.ย. 2569) — ให้เริ่มด้วยเฟสเปล่าแทน PM เพิ่มงานเองได้
+   */
+  const phases = job.phases ?? [];
   return {
-    phases: job.phases.map((ph) => ({ name: ph.name, role: ph.role, start: ph.start, end: ph.end })),
-    plan: job.phases.map((ph) =>
-      ph.tasks.map((name) => ({ name, role: ph.role, whos: [], start: "", due: "" })),
+    phases: phases.map((ph) => ({ name: ph.name, role: ph.role, start: ph.start, end: ph.end })),
+    plan: phases.map((ph) =>
+      (ph.tasks ?? []).map((name) => ({ name, role: ph.role, whos: [], start: "", due: "" })),
     ),
   };
 }
