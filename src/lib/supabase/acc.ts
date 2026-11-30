@@ -557,6 +557,9 @@ export async function sbCancelInvoices(
     .from("invoices")
     .update({
       status: "cancelled",
+      /* ยกเลิกแล้วไม่มีหนี้ให้ตามอีก — โหมดไม่มีฐานข้อมูลล้างยอดค้างให้แล้ว ฝั่งนี้ต้องล้างด้วย
+         ไม่งั้นแถวในฐานข้อมูลยังค้างตัวเลขไว้ รายงานใดที่รวม outstanding ตรง ๆ จะเกินจริง */
+      outstanding: 0,
       cancel_at: new Date().toISOString(),
       cancel_by: c.by,
       cancel_why: c.why,
