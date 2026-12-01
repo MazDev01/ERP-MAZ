@@ -107,6 +107,20 @@ function PresalesForm({
   const [customer, setCustomer] = useState<Customer | null>(
     () => crm.customers.find((c) => c.code === presetCustomer) ?? null,
   );
+  /*
+   * ลูกค้าที่ส่งมาทาง ?customer= — ต่อฐานข้อมูลแล้วรายชื่อมาถึงหลังหน้าวาดครั้งแรก
+   * ถ้าอ่านแค่ตอนตั้งค่าเริ่มต้น ลิงก์จากหน้าผู้สนใจจะไม่เลือกใครให้เลย คนต้องพิมพ์ค้นเอง
+   * (เจอจริง 30 พ.ย. 2569 · รุ่นเดียวกับ ?find= ของหน้าลา/โอที รอบที่ 168)
+   * จึงตามหาอีกครั้งเมื่อรายชื่อมาถึง — ปรับสถานะระหว่างเรนเดอร์ ไม่ใช่ใน effect
+   */
+  const [preseted, setPreseted] = useState(Boolean(customer) || !presetCustomer);
+  if (!preseted) {
+    const hit = crm.customers.find((c) => c.code === presetCustomer);
+    if (hit) {
+      setPreseted(true);
+      setCustomer(hit);
+    }
+  }
   const [kind, setKind] = useState<"BD" | "SA" | "">("");
   const [problem, setProblem] = useState("");
   const [budget, setBudget] = useState("");

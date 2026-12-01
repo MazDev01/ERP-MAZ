@@ -664,14 +664,17 @@ export async function submitPresalesRound(
     url?: string;
     files?: { name: string; url?: string }[];
   },
-) {
+): Promise<{ ok: boolean; message?: string }> {
   if (live) {
-    const now = snapshot().presales.find((p) => p.no === no);
-    const can = now && ["กำลังทำ", "รอข้อมูลเพิ่ม", "ส่งกลับแล้ว"].includes(now.status);
-    if (!can) return;
-    await sbAddPresalesRound(no, input);
+    /*
+     * ห้ามด่านที่สโตร์ในเครื่องเป็นคนตัดสิน — สถานะในเครื่องตามไม่ทันตอนเพิ่งรับงาน
+     * ของเดิมเงียบ ๆ ไม่เขียนอะไรเลย แต่หน้าจอปิดแผ่นและขึ้นว่าส่งงานแล้ว
+     * ทีมก่อนการขายจึงคิดว่าส่งไปแล้ว ทั้งที่ฝ่ายขายไม่เห็นอะไรเลย (เจอจริง 30 พ.ย. 2569)
+     * ให้ฐานข้อมูลเป็นคนตัดสิน แล้วส่งผลกลับให้หน้าจอบอกคนใช้
+     */
+    const res = await sbAddPresalesRound(no, input);
     refreshParties();
-    return;
+    return res.ok ? { ok: true } : { ok: false, message: res.reason || "ส่งงานไม่สำเร็จ ลองใหม่อีกครั้ง" };
   }
   store.update((s) => {
     const req = s.presales.find((p) => p.no === no);
@@ -686,6 +689,7 @@ export async function submitPresalesRound(
       ),
     };
   });
+  return { ok: true };
 }
 
 export async function closePresales(no: string) {

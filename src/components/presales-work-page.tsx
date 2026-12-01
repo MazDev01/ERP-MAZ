@@ -373,6 +373,9 @@ function WorkDialog({
   const [note, setNote] = useState("");
   const [ask, setAsk] = useState("");
   const [sendErr, setSendErr] = useState(false);
+  /* กำลังส่งอยู่ และเหตุที่ส่งไม่สำเร็จ — ต้องขึ้นบนแผ่น ไม่ใช่ปิดแผ่นเงียบ ๆ */
+  const [sending, setSending] = useState(false);
+  const [sendFail, setSendFail] = useState("");
   /* ไฟล์ยังอัปโหลดไม่เสร็จแล้วกดส่ง = รอบนั้นได้ไฟล์ไม่ครบ ปุ่มส่งจึงต้องรอ */
   const [uploading, setUploading] = useState(false);
   const [askErr, setAskErr] = useState(false);
@@ -392,7 +395,10 @@ function WorkDialog({
     const h = parseFloat(hours);
     /* รายการที่มาจากคลังเทมเพลตมี id ขึ้นต้น tpl: — นับการใช้ให้เทมเพลตนั้น */
     countTemplateUse(files.filter((f) => f.id.startsWith("tpl:")).map((f) => f.id.split(":")[1]));
-    submitPresalesRound(r.no, {
+    /* รอคำตอบก่อน — เขียนไม่ผ่านแล้วปิดแผ่นบอกว่าส่งแล้ว คือทีมคิดว่าส่งไปทั้งที่ไม่มีอะไรถึงฝ่ายขาย
+       (เจอจริง 30 พ.ย. 2569 ตอนทดลองสายก่อนการขาย) */
+    setSending(true);
+    void submitPresalesRound(r.no, {
       by: ME.name,
       hours: h > 0 ? h : 0,
       note: note.trim() || "—",
@@ -401,8 +407,12 @@ function WorkDialog({
       file: first.name,
       url: first.url ?? "",
       files: files.map((f) => (f.url ? { name: f.name, url: f.url } : { name: f.name })),
+    }).then((res) => {
+      setSending(false);
+      if (!res.ok) return setSendFail(res.message ?? "ส่งงานไม่สำเร็จ ลองใหม่อีกครั้ง");
+      setSendFail("");
+      onMoved("done");
     });
-    onMoved("done");
   }
 
   function askMore() {
@@ -466,10 +476,16 @@ function WorkDialog({
                 <button
                   type="button"
                   className="btn solid btn-solid flex-1 justify-center sm:flex-none"
-                  disabled={form === "send" && uploading}
+                  disabled={form === "send" && (uploading || sending)}
                   onClick={form === "send" ? send : askMore}
                 >
-                  {form === "send" ? (uploading ? "กำลังอัปโหลดไฟล์…" : "ยืนยันส่งงาน") : "ยืนยันขอข้อมูล"}
+                  {form === "send"
+                    ? uploading
+                      ? "กำลังอัปโหลดไฟล์…"
+                      : sending
+                        ? "กำลังส่งงาน…"
+                        : "ยืนยันส่งงาน"
+                    : "ยืนยันขอข้อมูล"}
                 </button>
               </>
             ) : (
@@ -655,6 +671,11 @@ function WorkDialog({
             className="field-control num max-w-[200px]"
           />
           {sendErr && <p className="mt-2 text-[12.5px] text-destructive">แนบไฟล์หรือลิงก์อย่างน้อย 1 รายการ</p>}
+          {sendFail && (
+            <p role="alert" className="mt-2 text-[12.5px] text-destructive">
+              {sendFail}
+            </p>
+          )}
         </div>
       )}
 
