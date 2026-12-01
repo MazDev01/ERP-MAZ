@@ -283,7 +283,9 @@ export function AdminRatesPage() {
         รวมเอกสารเก่า · เงินเดือนของรอบที่ปิดไปแล้วเก็บตัวเลขไว้ ไม่คิดใหม่
       </p>
 
+      {/* อัตราแต่ละตัวมีกล่องแก้ของตัวเอง (ต้องเลือกวันเริ่มใช้) แถบนี้จึงคุมแค่เพดานประกันสังคม */}
       <SaveBar
+        scope="เพดานประกันสังคม"
         dirty={ss.dirty}
         isDefault={history.length === 0 && ss.isDefault}
         invalid={badSs}

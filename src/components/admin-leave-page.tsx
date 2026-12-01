@@ -25,7 +25,7 @@ import { Sheet } from "./lead-dialogs";
 import { ConfirmDialog } from "./confirm-dialog";
 import { Select } from "./ui";
 import { hrPos, type Employee } from "@/lib/hr-data";
-import { setEmpLeaveDays, useHr } from "@/lib/hr-store";
+import { hrSnapshot, setEmpLeaveDays, useHr } from "@/lib/hr-store";
 import { logChange } from "@/lib/admin-log";
 
 /** รายการครบทุกประเภท — ประเภทตั้งต้นที่หายไปจากค่าที่บันทึกไว้เติมให้เป็น 0 วัน */
@@ -71,6 +71,13 @@ export function AdminLeavePage() {
   const allLeave = useAllLeave();
   const d = useSectionDraft("leave", "การลา", describe);
   const c = useSectionDraft("rates", "การลา", describeCarry);
+  /*
+   * สิทธิ์เฉพาะบุคคลเคยบันทึกทันทีที่ออกจากช่อง ทั้งที่หน้านี้มีแถบบันทึกอยู่แล้ว
+   * ผู้ใช้สั่ง 1 ธ.ค. 2569 ให้ทุกหน้าบันทึกทีเดียวทั้งหน้า จึงพักไว้เป็นร่างก่อน
+   * รูปแบบ: { รหัสพนักงาน: { ประเภทลา: จำนวนวัน | null } } · null = กลับไปใช้ค่ากลาง
+   */
+  const [perEmp, setPerEmp] = useState<Record<string, Record<string, number | null>>>({});
+  const perEmpDirty = Object.keys(perEmp).length > 0;
   const carry = c.draft.vacationCarryMax;
   const [customCarry, setCustomCarry] = useState(!CARRY_CHOICES.includes(carry));
   const badCarry = !Number.isInteger(carry) || carry < 0 || carry > 365;
@@ -306,7 +313,7 @@ export function AdminLeavePage() {
         </p>
       </Card>
 
-      <PersonQuota central={list} />
+      <PersonQuota central={list} edits={perEmp} setEdits={setPerEmp} />
 
       <p className="text-[12px] leading-relaxed text-muted-foreground">
         ลดสิทธิ์ลงต่ำกว่าวันที่พนักงานใช้ไปแล้ว วันคงเหลือจะเป็นศูนย์ ไม่ติดลบ · สิทธิ์ของรอบปีก่อน ๆ ไม่เปลี่ยน ·
@@ -324,17 +331,21 @@ export function AdminLeavePage() {
       )}
 
       <SaveBar
-        dirty={d.dirty || c.dirty}
+        dirty={d.dirty || c.dirty || perEmpDirty}
         isDefault={d.isDefault && c.saved.vacationCarryMax === 0 && c.saved.leaveYearStart === "01-01"}
         invalid={bad || (badCarry ? "จำนวนวันยกยอดต้องเป็นจำนวนเต็ม 0 ถึง 365" : "")}
         error={d.error || c.error}
         onSave={() => {
           if (d.dirty) d.save();
           if (c.dirty) c.save();
+          if (perEmpDirty) {
+            void savePerEmpQuota(perEmp).then(() => setPerEmp({}));
+          }
         }}
         onCancel={() => {
           d.cancel();
           c.cancel();
+          setPerEmp({});
           setCustomCarry(!CARRY_CHOICES.includes(c.saved.vacationCarryMax));
         }}
         onDefault={() => {
@@ -498,7 +509,38 @@ function TypeDialog({
  * ประเภทที่เว้นว่างยังใช้ค่ากลางเหมือนเดิม — เก็บที่ emp.leaveDays ตัวเดียวกับแท็บในแฟ้มพนักงาน
  * บันทึกทันทีเมื่อกดในกล่อง ไม่ผ่านแถบบันทึกด้านล่างที่เป็นของค่ากลาง
  */
-function PersonQuota({ central }: { central: LeaveQuota[] }) {
+/** เขียนสิทธิ์รายคนที่พักไว้ทั้งหมดลงฐานข้อมูล — เรียกตอนกดบันทึกที่แถบล่าง */
+async function savePerEmpQuota(edits: Record<string, Record<string, number | null>>) {
+  const hr = hrSnapshot();
+  for (const [id, byType] of Object.entries(edits)) {
+    const emp = hr.emp.find((e: Employee) => e.id === id);
+    if (!emp) continue;
+    const next = { ...(emp.leaveDays ?? {}) };
+    const words: string[] = [];
+    for (const [type, days] of Object.entries(byType)) {
+      if (days === null) {
+        delete next[type];
+        words.push(`${type} กลับไปใช้ค่ากลาง`);
+      } else {
+        next[type] = days;
+        words.push(`${type} ${days} วัน`);
+      }
+    }
+    /* ลงประวัติเมื่อฐานข้อมูลรับแล้วเท่านั้น ไม่ใช่ลงทันทีที่กด */
+    const res = await setEmpLeaveDays(id, next);
+    if (res.ok) logChange("การลา", `สิทธิ์วันลาเฉพาะคน ${emp.name}: ${words.join(" · ")}`);
+  }
+}
+
+function PersonQuota({
+  central,
+  edits,
+  setEdits,
+}: {
+  central: LeaveQuota[];
+  edits: Record<string, Record<string, number | null>>;
+  setEdits: (v: Record<string, Record<string, number | null>>) => void;
+}) {
   const hr = useHr();
   const types = leaveTypes();
   const people = hr.emp.filter((e) => e.status === "active");
@@ -512,20 +554,16 @@ function PersonQuota({ central }: { central: LeaveQuota[] }) {
   const centralOf = (t: string) => central.find((q) => q.type === t)?.days ?? 0;
   const mineCount = (e: Employee) => Object.keys(e.leaveDays ?? {}).length;
 
+  /* พักไว้ในร่างก่อน ไปเขียนจริงตอนกดบันทึกที่แถบล่างของหน้า */
   function write(target: Employee, type: string, days: number | null) {
-    const next = { ...(target.leaveDays ?? {}) };
-    if (days === null) delete next[type];
-    else next[type] = days;
-    /* ลงประวัติเมื่อฐานข้อมูลรับแล้วเท่านั้น ไม่ใช่ลงทันทีที่กด */
-    void setEmpLeaveDays(target.id, next).then((res) => {
-      if (!res.ok) return;
-      logChange(
-        "การลา",
-        days === null
-          ? `สิทธิ์วันลาเฉพาะคน ${target.name}: ${type} กลับไปใช้ค่ากลาง ${centralOf(type)} วัน`
-          : `สิทธิ์วันลาเฉพาะคน ${target.name}: ${type} ${days} วัน (ค่ากลาง ${centralOf(type)})`,
-      );
-    });
+    setEdits({ ...edits, [target.id]: { ...(edits[target.id] ?? {}), [type]: days } });
+  }
+
+  /** ค่าที่ควรเห็นในช่อง — ของที่เพิ่งแก้มาก่อน แล้วค่อยเป็นของที่บันทึกไว้ */
+  function valueOf(target: Employee, type: string) {
+    const staged = edits[target.id];
+    if (staged && type in staged) return staged[type];
+    return target.leaveDays?.[type] ?? null;
   }
 
   return (
@@ -574,7 +612,7 @@ function PersonQuota({ central }: { central: LeaveQuota[] }) {
 
             {types.map((t, i) => {
               const key = `${emp.id}|${t}`;
-              const own = emp.leaveDays?.[t];
+              const own = valueOf(emp, t);
               const mid = centralOf(t);
               return (
                 <div
@@ -640,7 +678,7 @@ function PersonQuota({ central }: { central: LeaveQuota[] }) {
             })}
 
             <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground">
-              ช่องที่เว้นว่างใช้ค่ากลางของทั้งบริษัท · แก้ตัวเลขแล้วบันทึกทันทีที่ออกจากช่อง
+              ช่องที่เว้นว่างใช้ค่ากลางของทั้งบริษัท · แก้แล้วกดบันทึกที่แถบล่างสุดของหน้า
             </p>
           </>
         )}
