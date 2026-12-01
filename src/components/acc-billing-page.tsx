@@ -1687,6 +1687,9 @@ function BillDialog({
   onDone: () => void;
 }) {
   const [due, setDue] = useState("");
+  /* ออกใบไม่สำเร็จต้องขึ้นให้เห็น ไม่ใช่ปิดกล่องไปเฉย ๆ แล้วไม่มีใบ (เจอตอนไล่ทดสอบ 1 ธ.ค. 2569) */
+  const [failed, setFailed] = useState("");
+  const [busy, setBusy] = useState(false);
   /* มือถือ: ปฏิทินในกล่องเริ่มที่เดือนนี้และยังไม่เลือกวันทุกครั้งที่เปิด (กล่องสร้างใหม่ทุกครั้ง) */
   const today = todayIso();
   const [calMonth, setCalMonth] = useState(() => {
@@ -1706,13 +1709,18 @@ function BillDialog({
           <button
             type="button"
             className={`btn solid btn-solid disabled:opacity-45 ${PHONE_FOOT} max-md:flex-[1.4]!`}
-            disabled={!due}
+            disabled={!due || busy}
             onClick={() => {
-              issueInvoice(deal.no, item.seq, due);
-              onDone();
+              setBusy(true);
+              void issueInvoice(deal.no, item.seq, due).then((res) => {
+                setBusy(false);
+                if (!res.ok) return setFailed(res.message);
+                setFailed("");
+                onDone();
+              });
             }}
           >
-            ออกใบแจ้งหนี้
+            {busy ? "กำลังออกใบ…" : "ออกใบแจ้งหนี้"}
           </button>
         </>
       }
@@ -1761,15 +1769,23 @@ function BillDialog({
 
       <div className="mt-4 max-md:hidden">
         <Field label="วันครบกำหนดชำระ">
+          {/* ครบกำหนดก่อนวันที่ออกใบเป็นไปไม่ได้ — ปิดวันย้อนหลังตั้งแต่ในปฏิทิน เหมือนฝั่งมือถือ */}
           <DateField
             value={due}
             onChange={(iso) => setDue(iso)}
+            min={today}
             label="วันครบกำหนดชำระ"
             placeholder="เลือกวันที่"
             className="h-[38px] rounded-[10px] text-[13.5px]"
           />
         </Field>
       </div>
+
+      {failed && (
+        <p role="status" className="mt-3 rounded-[11px] bg-[var(--destructive-soft)] px-3.5 py-2.5 text-[12.5px] font-semibold text-destructive">
+          ออกใบแจ้งหนี้ไม่สำเร็จ: {failed}
+        </p>
+      )}
 
       <p className="mt-3 text-[11.5px] leading-relaxed text-muted-foreground">
         เอกสารออกเลขแล้วห้ามลบและห้ามยกเลิกเพื่อออกใหม่ หากผิดต้องแก้ในใบเดิม

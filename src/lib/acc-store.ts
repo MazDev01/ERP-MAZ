@@ -58,8 +58,20 @@ import {
   sbSavePlan,
   sbIssueWht,
   sbSaveWht,
+  ACC_REASON,
   type AccBilling,
 } from "./supabase/acc";
+
+/** ผลของการเขียนเอกสารการเงิน — หน้าจอต้องบอกผู้ใช้เสมอเมื่อไม่สำเร็จ */
+export type AccResult = { ok: true } | { ok: false; message: string };
+
+/* ข้อความจากฐานข้อมูลที่ไม่ได้อยู่ในตารางแปลเดิม — เติมของด่านวันที่เอกสาร (รอบที่ 194) */
+function accWhy(reason: string) {
+  if (ACC_REASON[reason]) return ACC_REASON[reason];
+  if (/invoices_due_fit/.test(reason)) return "วันครบกำหนดชำระต้องไม่อยู่ก่อนวันที่ออกใบแจ้งหนี้";
+  if (/installment_over_deal/.test(reason)) return "ยอดงวดมากกว่ามูลค่าดีล";
+  return reason || "บันทึกไม่สำเร็จ";
+}
 
 export type AccState = {
   deals: AccDeal[];
@@ -1029,14 +1041,20 @@ export async function savePlan(dealNo: string, plan: Installment[]) {
  * เลขที่รูปแบบ INV + ปี ค.ศ. สองหลัก + ขีด + เดือนสองหลัก + ลำดับสี่หลัก
  * ยอดที่ต้องชำระ = ยอดงวดพอดี ไม่คิด VAT หรือหัก ณ ที่จ่ายซ้ำ (AC-BR-02)
  */
-export async function issueInvoice(dealNo: string, seq: number, due: string) {
+/*
+ * ออกใบแจ้งหนี้ — คืนผลให้หน้าจอเสมอ (รอบที่ 194)
+ * เดิมคืน void ฐานข้อมูลปฏิเสธแล้วกล่องปิดไปเฉย ๆ คนออกบิลนึกว่าออกแล้ว แต่ไม่มีใบ
+ */
+export async function issueInvoice(dealNo: string, seq: number, due: string): Promise<AccResult> {
   if (live) {
     const s = snapshot();
     const deal = s.deals.find((d) => d.no === dealNo);
     const item = deal?.plan.find((p) => p.seq === seq);
-    if (!deal || !item || !canBill(s, deal, deal.plan.indexOf(item))) return;
+    if (!deal || !item || !canBill(s, deal, deal.plan.indexOf(item))) {
+      return { ok: false, message: "งวดนี้ยังออกใบแจ้งหนี้ไม่ได้ — ต้องออกเรียงงวดและดีลต้องยังไม่ถูกยกเลิก" };
+    }
     const money = invoiceAmounts(deal, item.amount);
-    await sbIssueInvoice({
+    const res = await sbIssueInvoice({
       dealNo,
       seq,
       issue: toIsoDate(bkkNow()),
@@ -1049,12 +1067,14 @@ export async function issueInvoice(dealNo: string, seq: number, due: string) {
       outstanding: round2(money.base + money.vat),
     });
     refreshBilling();
-    return;
+    return res.ok ? { ok: true } : { ok: false, message: accWhy(res.reason) };
   }
+  let done = false;
   store.update((s) => {
     const deal = s.deals.find((d) => d.no === dealNo);
     const item = deal?.plan.find((p) => p.seq === seq);
     if (!deal || !item || !canBill(s, deal, deal.plan.indexOf(item))) return s;
+    done = true;
 
     const money = invoiceAmounts(deal, item.amount);
     const today = bkkNow();
@@ -1088,6 +1108,7 @@ export async function issueInvoice(dealNo: string, seq: number, due: string) {
       ),
     };
   });
+  return done ? { ok: true } : { ok: false, message: "งวดนี้ยังออกใบแจ้งหนี้ไม่ได้" };
 }
 
 export async function logCollection(invoiceNo: string, seq: number, entry: Collection) {
