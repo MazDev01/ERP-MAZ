@@ -379,7 +379,7 @@ function PeopleDonut({ active }: { active: Employee[] }) {
       <div className="flex min-w-0 flex-col items-center gap-5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
       <span className="relative block size-[140px] flex-none">
         <svg viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="สัดส่วนพนักงานตามประเภท">
-          <circle cx="70" cy="70" r={R} fill="none" stroke="var(--muted)" strokeWidth="22" />
+          <circle cx="70" cy="70" r={R} fill="none" stroke="var(--muted)" strokeWidth="13" />
           {slices.map(({ key, alpha, n, len, start }) => (
             <circle
               key={key}
@@ -389,7 +389,7 @@ function PeopleDonut({ active }: { active: Employee[] }) {
               fill="none"
               stroke="var(--primary)"
               strokeOpacity={alpha}
-              strokeWidth="22"
+              strokeWidth="13"
               strokeDasharray={`${len.toFixed(2)} ${(C - len).toFixed(2)}`}
               strokeDashoffset={(-start).toFixed(2)}
               transform="rotate(-90 70 70)"
@@ -437,7 +437,7 @@ function PeopleDonut({ active }: { active: Employee[] }) {
             className="grid grid-cols-[110px_minmax(0,1fr)_30px] items-center gap-3 py-[7px] sm:grid-cols-[150px_minmax(0,1fr)_34px]"
           >
             <span className="truncate text-[13px]">{d.label}</span>
-            <span className="flex h-3.5 overflow-hidden rounded-[4px] bg-muted">
+            <span className="flex h-2 overflow-hidden rounded-full bg-muted">
               {d.parts.map((x) =>
                 x.n ? (
                   <i
@@ -460,7 +460,7 @@ function PeopleDonut({ active }: { active: Employee[] }) {
             className="grid grid-cols-[110px_minmax(0,1fr)_30px] items-center gap-3 py-[7px] sm:grid-cols-[150px_minmax(0,1fr)_34px]"
           >
             <span className="truncate text-[13px]">{g.label}</span>
-            <span className="flex h-3.5 overflow-hidden rounded-[4px] bg-muted">
+            <span className="flex h-2 overflow-hidden rounded-full bg-muted">
               {g.n > 0 && (
                 <i className="block h-full bg-primary" style={{ width: `${(g.n / mostSex) * 100}%`, opacity: 0.85 }} />
               )}
