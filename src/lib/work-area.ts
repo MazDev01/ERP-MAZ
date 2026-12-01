@@ -21,7 +21,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPersistedStore } from "./persisted-store";
 import { useHydrated } from "./pwa";
 import { todayIso } from "./format";
-import { attOn, saveAttFrom, settings } from "./system-settings";
+import { saveAttFrom, settings } from "./system-settings";
 import { AREA_REASON, fetchArea, saveAreaRemote } from "./supabase/areas";
 import { hasBackend } from "./supabase/env";
 
@@ -110,16 +110,17 @@ export function areaSettings() {
 }
 
 /**
- * ที่ทำงาน — จุดเดียวที่ใช้ตัดสิน
- * ถ้าหน้าตั้งค่ารวมบันทึกชุดที่มีวันเริ่มใช้ไว้ (ต้นแบบ HR-15) พิกัดเดินตามชุดที่มีผลวันนี้
+ * ที่ทำงาน — จุดเดียวที่ใช้ตัดสิน คือจุดที่อยู่ในฐานข้อมูล (work_areas)
+ *
+ * ของเดิมเอาพิกัด/รัศมีจากประวัติชุดที่มีผลวันนี้มาทับ ทำให้หน้าตั้งค่าโชว์ตัวเลข
+ * คนละตัวกับที่ระบบใช้ตัดสินจริง (เจอจริง 1 ธ.ค. 2569 — จอบอกรัศมี 150 ม.
+ * แต่ฐานข้อมูลกับหน้าตอกบัตรใช้ 100 ม.) ฝ่ายบุคคลจึงเข้าใจผิดว่าตั้งไว้กว้างกว่าจริง
+ *
+ * ประวัติยังเก็บพิกัด/รัศมีของแต่ละชุดไว้อ่านย้อนหลังเหมือนเดิม แต่ไม่เอามาทับค่าที่ใช้อยู่
+ * เพราะจุดลงเวลามีจุดเดียวและมีผลทันทีที่บันทึก (ไม่รอวันเริ่มใช้เหมือนเวลาทำงาน)
  */
 export function workplaceOf(s: AreaSettings): WorkArea {
-  const base = s.areas[0] ?? INITIAL.areas[0];
-  const hit = attOn(todayIso());
-  if (!hit) return base;
-  const p = hit.place;
-  if (base.lat === p.lat && base.lng === p.lng && base.radius === p.radius) return base;
-  return { ...base, ...p };
+  return s.areas[0] ?? INITIAL.areas[0];
 }
 
 /*
