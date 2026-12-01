@@ -16,6 +16,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { currentStatus, formatTime, recordsOfDay } from "@/lib/attendance";
+import { useHydrated } from "@/lib/pwa";
 import {
   getRecordsServerSnapshot,
   getRecordsSnapshot,
@@ -610,18 +611,28 @@ function MyToday() {
   const records = useSyncExternalStore(subscribeRecords, getRecordsSnapshot, getRecordsServerSnapshot);
   const leaveRecords = useLeaveRecords();
   const policy = useMyLeavePolicy();
+  /*
+   * การตอกบัตรของวันนี้มาจากที่เก็บในเครื่อง ฝั่งเซิร์ฟเวอร์จึงวาดว่า "ยังไม่ได้เช็คอิน" เสมอ
+   * ถ้าอ่านค่าจริงตั้งแต่การวาดรอบแรกของเบราว์เซอร์ ข้อความสองฝั่งจะไม่ตรงกัน
+   * React ทิ้งทั้งกิ่งแล้ววาดใหม่ (hydration mismatch — เจอจริง 1 ธ.ค. 2569 บนหน้าหลักของแม่บ้าน)
+   * จึงรอให้ hydrate เสร็จก่อนค่อยใช้ค่าจริง
+   */
+  const hydrated = useHydrated();
   const today = todayIso();
-  const todayRows = recordsOfDay(records, today);
+  const todayRows = hydrated ? recordsOfDay(records, today) : [];
   const firstIn = todayRows.find((r) => r.type === "in");
-  const { isWorking } = currentStatus(records);
+  const { isWorking } = hydrated ? currentStatus(records) : { isWorking: false };
   /* เวลาเข้างานตามกติกาบริษัท (ไม่คิดกรณีลาครึ่งวันตรงนี้ หน้าตอกบัตรคิดให้ครบอยู่แล้ว) */
   const startText = formatMinutesOfDay(expectedInMinutes(null));
 
   const period = currentPeriod();
-  const quotas = leaveTypes()
-    .filter((t) => entitlementDays(t, period) > 0)
-    .slice(0, 3)
-    .map((t) => ({ type: t, left: leaveUsage(leaveRecords, t, period).remaining }));
+  /* สิทธิ์วันลาก็มาจากที่เก็บในเครื่องเหมือนกัน — รอ hydrate ก่อนค่อยคิด ไม่งั้นตัวเลขสองฝั่งไม่ตรง */
+  const quotas = hydrated
+    ? leaveTypes()
+        .filter((t) => entitlementDays(t, period) > 0)
+        .slice(0, 3)
+        .map((t) => ({ type: t, left: leaveUsage(leaveRecords, t, period).remaining }))
+    : [];
 
   /* รอบสลิปล่าสุด = เดือนก่อนหน้าเดือนนี้ (รอบจ่ายปิดหลังสิ้นเดือน) */
   const now = bkkNow();
