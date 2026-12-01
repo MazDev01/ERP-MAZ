@@ -130,7 +130,7 @@ export function AccCreditsPage() {
   const toPay = refundsToPay(acc).length;
 
   /* ใบแจ้งหนี้ที่ยังลดหนี้ได้ — ใบที่ลดเต็มยอดแล้วไม่อยู่ในรายการ */
-  const openInvoices = acc.invoices.filter((v) => creditRoom(acc, v.no) > 0);
+  const openInvoices = acc.invoices.filter((v) => creditRoom(acc, v.no, v.seq) > 0);
 
   return (
     <div className="space-y-4">
@@ -819,17 +819,20 @@ function CreditDialog({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const [inv, setInv] = useState(preset || invoices[0]?.no || "");
-  const invoice = acc.invoices.find((v) => v.no === inv) ?? null;
-  const room = invoice ? creditRoom(acc, invoice.no) : 0;
+  /* คีย์ของใบแจ้งหนี้ = เลขที่ + งวด เพราะเลขที่ซ้ำกันทุกงวด (รอบที่ 117/174) */
+  const keyOf = (v: { no: string; seq: number }) => `${v.no}#${v.seq}`;
+  const [inv, setInv] = useState(preset || (invoices[0] ? keyOf(invoices[0]) : ""));
+  const invoice = acc.invoices.find((v) => keyOf(v) === inv) ?? null;
+  const room = invoice ? creditRoom(acc, invoice.no, invoice.seq) : 0;
   const [amount, setAmount] = useState(() => commaInput(String(room)));
   const [reasonCode, setReasonCode] = useState<CreditReason>("price_adjust");
   const [reason, setReason] = useState("");
 
   /* เปลี่ยนใบแจ้งหนี้แล้วยอดตั้งต้นต้องตามใบใหม่ ไม่ใช่ค้างยอดของใบก่อน */
-  function pickInvoice(no: string) {
-    setInv(no);
-    setAmount(commaInput(String(creditRoom(acc, no))));
+  function pickInvoice(key: string) {
+    setInv(key);
+    const hit = acc.invoices.find((v) => keyOf(v) === key);
+    setAmount(commaInput(String(hit ? creditRoom(acc, hit.no, hit.seq) : 0)));
   }
 
   const value = money(amount);
@@ -863,7 +866,8 @@ function CreditDialog({
             onClick={() => {
               if (
                 requestCreditNote({
-                  inv,
+                  inv: invoice?.no ?? "",
+                  seq: invoice?.seq ?? 1,
                   amount: value,
                   reasonCode,
                   reason,
@@ -898,7 +902,7 @@ function CreditDialog({
           <dt className="text-muted-foreground">ยอดตามใบแจ้งหนี้</dt>
           <dd className="num font-semibold">{baht(invoice.total)} บาท</dd>
           <dt className="text-muted-foreground">ลดหนี้ไปแล้ว</dt>
-          <dd className="num font-semibold">{baht(creditedTotal(acc, invoice.no))} บาท</dd>
+          <dd className="num font-semibold">{baht(creditedTotal(acc, invoice.no, invoice.seq))} บาท</dd>
           <dt className="text-muted-foreground">ยอดที่ยังลดได้</dt>
           <dd className="num font-semibold">{baht(room)} บาท</dd>
         </dl>
@@ -963,7 +967,7 @@ function ResubmitDialog({
   credit: CreditNote;
   onClose: () => void;
 }) {
-  const room = creditRoom(acc, credit.inv);
+  const room = creditRoom(acc, credit.inv, credit.seq);
   const [amount, setAmount] = useState(commaInput(String(credit.total)));
   const [reason, setReason] = useState(credit.reason);
   const value = money(amount);

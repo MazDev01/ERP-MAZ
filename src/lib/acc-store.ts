@@ -327,8 +327,10 @@ export async function cancelDealBilling(
  *   คืนเงิน → คนละระเบียน ผู้บริหารอนุมัติแยกอีกใบ และไม่ไปแตะใบเสร็จหรือเงินที่รับมาแล้ว
  */
 
-export function creditsOf(s: AccState, invoiceNo: string) {
-  return s.credits.filter((c) => c.inv === invoiceNo);
+/* เลขที่ใบแจ้งหนี้ซ้ำกันทุกงวด (รอบที่ 117) — ทุกฟังก์ชันของใบลดหนี้จึงต้องระบุงวดด้วย
+   ไม่งั้นเพดานลดหนี้ของงวดที่ 2 จะไปคิดจากยอดของงวดที่ 1 (รอบที่ 174) */
+export function creditsOf(s: AccState, invoiceNo: string, seq: number) {
+  return s.credits.filter((c) => c.inv === invoiceNo && c.seq === seq);
 }
 
 /** ใบเพิ่มหนี้ที่ออกเลขแล้วของใบลดหนี้ใบนี้ — ใบที่ยังรออนุมัติยังไม่ถือว่าแก้อะไร */
@@ -354,9 +356,9 @@ export function debitRoom(s: AccState, c: CreditNote) {
 }
 
 /** ยอดลดหนี้สุทธิของใบแจ้งหนี้ใบหนึ่ง — นับเฉพาะใบลดหนี้ที่ออกเลขแล้ว */
-export function creditedTotal(s: AccState, invoiceNo: string) {
+export function creditedTotal(s: AccState, invoiceNo: string, seq: number) {
   return round2(
-    creditsOf(s, invoiceNo)
+    creditsOf(s, invoiceNo, seq)
       .filter((c) => c.status === "issued")
       .reduce((a, c) => a + creditNet(s, c), 0),
   );
@@ -366,18 +368,18 @@ export function creditedTotal(s: AccState, invoiceNo: string) {
  * ยอดที่ยังลดหนี้ได้ของใบแจ้งหนี้ใบหนึ่ง (ข้อ 1 — ห้ามเกินยอดตามใบแจ้งหนี้)
  * ใบที่ออกแล้วและใบที่รอผู้บริหารอนุมัติกันยอดไว้ทั้งคู่ ใบที่ถูกตีกลับไม่กันยอด
  */
-export function creditRoom(s: AccState, invoiceNo: string) {
-  const v = s.invoices.find((x) => x.no === invoiceNo);
+export function creditRoom(s: AccState, invoiceNo: string, seq: number) {
+  const v = s.invoices.find((x) => x.no === invoiceNo && x.seq === seq);
   if (!v) return 0;
-  const waiting = creditsOf(s, invoiceNo)
+  const waiting = creditsOf(s, invoiceNo, seq)
     .filter((c) => c.status === "waiting")
     .reduce((a, c) => a + c.total, 0);
-  return Math.max(0, round2(v.total - creditedTotal(s, invoiceNo) - waiting));
+  return Math.max(0, round2(v.total - creditedTotal(s, invoiceNo, seq) - waiting));
 }
 
 /** ใบแจ้งหนี้ใบนี้ถูกลดหนี้เต็มยอดแล้ว (หรือขอไว้เต็มแล้ว) — ไม่ต้องตามเก็บและไม่ต้องออกใบเสร็จอีก */
-export function creditCovered(s: AccState, invoiceNo: string) {
-  return creditsOf(s, invoiceNo).length > 0 && creditRoom(s, invoiceNo) <= 0;
+export function creditCovered(s: AccState, invoiceNo: string, seq: number) {
+  return creditsOf(s, invoiceNo, seq).length > 0 && creditRoom(s, invoiceNo, seq) <= 0;
 }
 
 /**
@@ -437,7 +439,8 @@ function draftCredit(
     id: newId("CR"),
     no: "",
     inv: v.no,
-    receipt: s.receipts.find((r) => r.inv === v.no)?.no ?? "",
+    seq: v.seq,
+    receipt: s.receipts.find((r) => r.inv === v.no && r.seq === v.seq)?.no ?? "",
     deal: v.deal,
     cus: v.cus,
     reasonCode,
@@ -465,6 +468,8 @@ function draftCredit(
  */
 export function requestCreditNote(input: {
   inv: string;
+  /** งวดของใบแจ้งหนี้ — เลขที่ซ้ำกันทุกงวด ต้องระบุคู่กันเสมอ */
+  seq: number;
   amount: number;
   reasonCode: CreditReason;
   reason: string;
@@ -472,10 +477,10 @@ export function requestCreditNote(input: {
 }) {
   let id = "";
   store.update((s) => {
-    const v = s.invoices.find((x) => x.no === input.inv);
+    const v = s.invoices.find((x) => x.no === input.inv && x.seq === input.seq);
     const reason = input.reason.trim();
     const amount = round2(input.amount);
-    if (!v || !reason || amount <= 0 || amount > creditRoom(s, input.inv)) return s;
+    if (!v || !reason || amount <= 0 || amount > creditRoom(s, input.inv, input.seq)) return s;
     const draft = draftCredit(s, v, amount, input.reasonCode, reason, bkkStamp(), input.by);
     id = draft.id;
     return { ...s, credits: [...s.credits, draft] };
@@ -488,11 +493,11 @@ export function resubmitCreditNote(id: string, amount: number, reason: string, b
   let ok = false;
   store.update((s) => {
     const c = s.credits.find((x) => x.id === id);
-    const v = c && s.invoices.find((x) => x.no === c.inv);
+    const v = c && s.invoices.find((x) => x.no === c.inv && x.seq === c.seq);
     const why = reason.trim();
     const next = round2(amount);
     if (!c || !v || c.status !== "returned" || !why || next <= 0) return s;
-    if (next > creditRoom(s, c.inv)) return s;
+    if (next > creditRoom(s, c.inv, c.seq)) return s;
     const deal = s.deals.find((d) => d.no === c.deal);
     const money = deal
       ? invoiceAmounts(deal, next)
