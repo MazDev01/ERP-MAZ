@@ -190,7 +190,7 @@ export function AccQuotationsPage() {
               {paged.list.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-[50px] text-center text-muted-foreground">
-                    ไม่พบใบเสนอราคาที่ตรงกับเงื่อนไข
+                    {crm.quotations.length === 0 ? "ยังไม่มีใบเสนอราคาในระบบ" : "ไม่พบใบเสนอราคาที่ตรงกับเงื่อนไข"}
                   </td>
                 </tr>
               ) : (
@@ -262,7 +262,7 @@ export function AccQuotationsPage() {
         <ul className="divide-y divide-border md:hidden">
           {paged.list.length === 0 ? (
             <li className="px-5 py-12 text-center text-muted-foreground">
-              ไม่พบใบเสนอราคาที่ตรงกับเงื่อนไข
+              {crm.quotations.length === 0 ? "ยังไม่มีใบเสนอราคาในระบบ" : "ไม่พบใบเสนอราคาที่ตรงกับเงื่อนไข"}
             </li>
           ) : (
             paged.list.map((q) => (

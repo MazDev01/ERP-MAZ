@@ -229,7 +229,7 @@ export function PresalesPage() {
               {paged.list.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-[50px] text-center text-muted-foreground">
-                    ไม่พบคำขอที่ตรงกับเงื่อนไข
+                    {crm.presales.length === 0 ? "ยังไม่มีคำขอก่อนการขาย — ฝ่ายขายส่งคำขอเข้ามาแล้วจะขึ้นที่นี่" : "ไม่พบคำขอที่ตรงกับเงื่อนไข"}
                   </td>
                 </tr>
               ) : (
@@ -357,7 +357,7 @@ export function PresalesPage() {
         <ul className="divide-y divide-border md:hidden">
           {paged.list.length === 0 ? (
             <li className="px-5 py-12 text-center text-muted-foreground">
-              ไม่พบคำขอที่ตรงกับเงื่อนไข
+              {crm.presales.length === 0 ? "ยังไม่มีคำขอก่อนการขาย — ฝ่ายขายส่งคำขอเข้ามาแล้วจะขึ้นที่นี่" : "ไม่พบคำขอที่ตรงกับเงื่อนไข"}
             </li>
           ) : (
             paged.list.map((r) => {

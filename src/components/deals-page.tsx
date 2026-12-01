@@ -180,6 +180,7 @@ export function DealsPage({ ceo = false }: { ceo?: boolean }) {
         {/* มือถือ: การ์ดดีลแบบย่อ ปุ่มมีข้อความกำกับให้กดง่าย แทนตารางที่แปลงเป็นการ์ด */}
         <DealCards
           list={paged.list}
+          empty={crm.deals.length === 0}
           nameOf={nameOf}
           open={open}
           canOpen={canOpen}
@@ -211,7 +212,9 @@ export function DealsPage({ ceo = false }: { ceo?: boolean }) {
               {paged.list.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-[50px] text-center text-muted-foreground">
-                    ไม่พบดีลที่ตรงกับเงื่อนไข
+                    {crm.deals.length === 0
+                      ? "ยังไม่มีดีลในระบบ — ดีลจะขึ้นที่นี่เมื่อลูกค้าตอบรับใบเสนอราคา"
+                      : "ไม่พบดีลที่ตรงกับเงื่อนไข"}
                   </td>
                 </tr>
               ) : (
@@ -393,6 +396,7 @@ export function WorkProgress({ deal, className = "" }: { deal: Deal; className?:
  */
 function DealCards({
   list,
+  empty,
   nameOf,
   open,
   canOpen,
@@ -404,6 +408,8 @@ function DealCards({
   onCancel,
 }: {
   list: Deal[];
+  /** ทั้งระบบยังไม่มีดีลเลย (ไม่ใช่แค่ตัวกรองไม่ตรง) */
+  empty?: boolean;
   nameOf: Map<string, string>;
   open: Record<string, boolean>;
   canOpen: (d: Deal) => boolean;
@@ -415,7 +421,11 @@ function DealCards({
   onCancel: (no: string) => void;
 }) {
   if (!list.length) {
-    return <p className="px-5 py-12 text-center text-muted-foreground md:hidden">ไม่พบดีลที่ตรงกับเงื่อนไข</p>;
+    return (
+      <p className="px-5 py-12 text-center text-muted-foreground md:hidden">
+        {empty ? "ยังไม่มีดีลในระบบ — ดีลจะขึ้นที่นี่เมื่อลูกค้าตอบรับใบเสนอราคา" : "ไม่พบดีลที่ตรงกับเงื่อนไข"}
+      </p>
+    );
   }
   return (
     <ul className="dl-rows md:hidden">

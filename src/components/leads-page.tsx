@@ -297,8 +297,15 @@ function CustomerTable({
   isStale: (c: Customer) => boolean;
 }) {
   const router = useRouter();
+  const crm = useCrm();
   if (!rows.length) {
-    return <p className="px-5 py-14 text-center text-muted-foreground">ไม่พบรายการที่ตรงกับเงื่อนไข</p>;
+    return (
+      <p className="px-5 py-14 text-center text-muted-foreground">
+        {crm.customers.length === 0
+          ? "ยังไม่มีผู้สนใจในระบบ — กดปุ่ม “เพิ่มผู้สนใจ” เพื่อเริ่มรายการแรก"
+          : "ไม่พบรายการที่ตรงกับเงื่อนไข"}
+      </p>
+    );
   }
   return (
     <>

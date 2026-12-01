@@ -158,7 +158,7 @@ export function PmProjectsPage() {
           </b>
         </p>
         {rows.length === 0 ? (
-          <p className="pj-empty p-10 text-center text-[13px] text-muted-foreground">ไม่พบโปรเจคที่ตรงกับเงื่อนไข</p>
+          <p className="pj-empty p-10 text-center text-[13px] text-muted-foreground">{pm.projects.length === 0 ? "ยังไม่มีโปรเจคในระบบ — โปรเจคจะขึ้นที่นี่เมื่อ PM รับงานและวางแผนเสร็จ" : "ไม่พบโปรเจคที่ตรงกับเงื่อนไข"}</p>
         ) : (
           <div className="pj-list grid gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(168px,1fr))]">
             {rows.map((x) =>
