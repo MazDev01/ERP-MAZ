@@ -421,14 +421,20 @@ export function AdminAttendancePage() {
       {/* แถบเดียวบันทึกทั้งหน้า — เวลาทำงาน กะเฉพาะบทบาท จุดลงเวลา รอบเงินเดือน และการหักมาสาย */}
       <SaveBar
         dirty={dirty}
-        isDefault={sched.isDefault && rate.isDefault && !pinDirty}
+        isDefault={sched.isDefault && modeOf(rate.saved.lateMode) === "wage" && !pinDirty}
         invalid={bad || payBad}
         error={err || sched.error || rate.error}
         onSave={() => void save()}
         onCancel={reset}
+        /*
+         * คืนค่าตั้งต้นเฉพาะหมวดเวลาทำงาน — ห้ามเรียก rate.toDefault()
+         * เพราะหมวดอัตราเก็บรวมทั้ง VAT ภาษีหัก ณ ที่จ่าย ค่าน้ำมัน และอื่น ๆ ที่ไม่ได้อยู่ในหน้านี้
+         * การหักมาสายที่อยู่หน้านี้มีค่าตั้งต้นเป็น "หักตามฐานเงินเดือน" อยู่แล้ว
+         */
         onDefault={() => {
           sched.toDefault();
-          rate.toDefault();
+          /* การหักมาสายอยู่ในหมวดอัตรา — คืนเฉพาะสองช่องนี้ แล้วรอกดบันทึกเหมือนช่องอื่น */
+          rate.setDraft({ ...rate.saved, lateMode: "wage", latePerMinute: 5 });
         }}
       />
 
