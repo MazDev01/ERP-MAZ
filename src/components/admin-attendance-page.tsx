@@ -18,7 +18,7 @@ import { DateField } from "./thai-date-picker";
 import { thaiDate, todayIso } from "@/lib/format";
 import { minutesOfDay, formatMinutes } from "@/lib/work-schedule";
 import { logChange } from "@/lib/admin-log";
-import { saveAttFrom, useSystemSettings, type AttChange, type LateMode, type RateSettings, type ScheduleSettings } from "@/lib/system-settings";
+import { saveAttFrom, saveSection, useSystemSettings, type AttChange, type LateMode, type RateSettings, type ScheduleSettings } from "@/lib/system-settings";
 import { Card as UiCard, Input2 as UiInput2, SaveBar, useSectionDraft, type SectionDraft } from "./admin-ui";
 import { baht, thaiMonth } from "@/lib/format";
 import { RADIUS_MAX, RADIUS_MIN, locate, mapLink, saveWorkplace, useAreaSettings, workplaceOf } from "@/lib/work-area";
@@ -173,8 +173,33 @@ export function AdminAttendancePage() {
       saveAttFrom(at, times, { lat, lng, radius }, note);
       logChange("เวลาทำงาน", `เริ่มใช้ ${thaiDate(at)} · ${note}`);
     }
-    /* ร่างของตั้งค่าระบบเขียนทีหลัง เพราะมันเขียนทั้งก้อน schedule รวมเวลาที่เพิ่งแก้ไปด้วย */
-    if (sched.dirty) sched.save();
+    /*
+     * ร่างของตั้งค่าระบบเขียนทีหลัง เพราะมันเขียนทั้งก้อน schedule รวมเวลาที่เพิ่งแก้ไปด้วย
+     *
+     * ตั้งวันเริ่มใช้ไว้ล่วงหน้า = เวลาชุดใหม่ต้องอยู่ในประวัติเท่านั้น ยังไม่เขียนลงค่าที่ใช้อยู่
+     * ไม่งั้นถ้าวันไหนไม่มีชุดเก่าในประวัติคลุมอยู่ เวลาใหม่จะมีผลทันทีทั้งที่ยังไม่ถึงวัน
+     */
+    if (sched.dirty) {
+      if (timesDirty && at > todayIso()) {
+        const keep = {
+          ...sched.draft,
+          start: sched.saved.start,
+          end: sched.saved.end,
+          lunchStart: sched.saved.lunchStart,
+          lunchEnd: sched.saved.lunchEnd,
+        };
+        const res = await saveSection("schedule", keep);
+        if (!res.ok) {
+          setBusy(false);
+          setDone("");
+          setErr(`บันทึกไม่สำเร็จ: ${res.message}`);
+          return;
+        }
+        sched.setDraft(keep);
+      } else {
+        sched.save();
+      }
+    }
     if (rate.dirty) rate.save();
     setBusy(false);
     setErr("");
