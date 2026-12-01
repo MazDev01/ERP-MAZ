@@ -23,6 +23,7 @@ import { addOption, type OptionKey } from "@/lib/options";
 import { addCatalogItem, type AddCatalogKey } from "@/lib/catalog-add";
 import { hrDepts } from "@/lib/hr-data";
 import { useRole } from "@/lib/role";
+import { settings } from "@/lib/system-settings";
 import { Sheet } from "./lead-dialogs";
 
 export const ADD_VALUE = "__add_option__";
@@ -76,7 +77,7 @@ function AddOptionDialog({
   const isCat = "catalog" in target;
   const depts = hrDepts();
   const [dept, setDept] = useState(("dept" in target && target.dept) || depts[0]?.v || "");
-  const [rate, setRate] = useState("3");
+  const [rate, setRate] = useState(() => String(settings().rates.wht));
   const [req, setReq] = useState(false);
   const clean = text.trim();
   const nRate = Number(rate);

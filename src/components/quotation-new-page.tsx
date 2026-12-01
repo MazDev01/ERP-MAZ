@@ -8,7 +8,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   BUYER_TYPE,
-  WHT_PCT_BY_BUYER,
+  whtPctByBuyer,
   canBillQuotation,
   issuerOf,
   issuers,
@@ -81,8 +81,8 @@ function initialOf(crm: CrmState, mode: Mode, presetCustomer?: string, ps?: stri
      * เอกชน 3% · ราชการ 1% · มูลนิธิ 3% · บุคคลธรรมดาไม่หัก (ผู้ใช้ยืนยัน 25 พ.ย. 2569)
      * แก้รายใบได้ถ้าตกลงกับลูกค้าเป็นอย่างอื่น
      */
-    wht: src?.wht ?? (customer ? WHT_PCT_BY_BUYER[customer.type] > 0 : false),
-    whtPct: src?.whtPct ?? (customer ? WHT_PCT_BY_BUYER[customer.type] || whtRate() : whtRate()),
+    wht: src?.wht ?? (customer ? whtPctByBuyer(customer.type) > 0 : false),
+    whtPct: src?.whtPct ?? (customer ? whtPctByBuyer(customer.type) || whtRate() : whtRate()),
   };
 }
 
@@ -255,7 +255,7 @@ function QuotationForm({
   const [whtPct, setWhtPct] = useState(init.whtPct);
   /** ตั้งการหักภาษี ณ ที่จ่ายตามประเภทผู้ซื้อ — เอกชน 3% ราชการ 1% มูลนิธิ 3% บุคคลไม่หัก */
   function applyBuyer(t: BuyerType) {
-    const pct = WHT_PCT_BY_BUYER[t];
+    const pct = whtPctByBuyer(t);
     setWht(pct > 0);
     if (pct > 0) setWhtPct(pct);
   }

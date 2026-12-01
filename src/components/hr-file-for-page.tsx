@@ -20,7 +20,7 @@ import { thaiDate, todayIso } from "@/lib/format";
 import { isWorkday } from "@/lib/holidays";
 import { leaveTypes } from "@/lib/leave-data";
 import { roleLabel } from "@/lib/role";
-import { formatMinutesOfDay, minutesOfDay } from "@/lib/work-schedule";
+import { WORK_SCHEDULE, formatMinutesOfDay, minutesOfDay } from "@/lib/work-schedule";
 import { fetchFiledByMe, fetchNoAccount, type FiledDoc } from "@/lib/supabase/file-for";
 import { fileLeave } from "@/lib/supabase/leave";
 import { fileOt } from "@/lib/supabase/ot";
@@ -61,8 +61,9 @@ export function HrFileForPage() {
   const [half, setHalf] = useState<"" | "morning" | "afternoon">("");
   /* ใบโอที */
   const [date, setDate] = useState("");
-  const [start, setStart] = useState("18:00");
-  const [end, setEnd] = useState("20:00");
+  /* เวลาตั้งต้นของโอทีมาจากตั้งค่าระบบ (เลิกงาน 18:00 → เริ่มโอที 19:00) ไม่ใช่เวลาตายตัว */
+  const [start, setStart] = useState(() => formatMinutesOfDay(minutesOfDay(WORK_SCHEDULE.otStart)));
+  const [end, setEnd] = useState(() => formatMinutesOfDay(minutesOfDay(WORK_SCHEDULE.otStart) + 120));
   const [reason, setReason] = useState("");
 
   /*

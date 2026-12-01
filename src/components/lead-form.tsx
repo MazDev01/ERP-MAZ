@@ -7,7 +7,7 @@ import { addLead, nextLeadCode, useCrm } from "@/lib/crm-store";
 import { todayIso } from "@/lib/format";
 import { Field, Sheet } from "./lead-dialogs";
 import { BranchInput } from "./lead-facts";
-import { BUYER_TYPE, isJuristicBuyer, WHT_PCT_BY_BUYER, type BuyerType } from "@/lib/crm-data";
+import { BUYER_TYPE, isJuristicBuyer, whtPctByBuyer, type BuyerType } from "@/lib/crm-data";
 
 import { DateField } from "./thai-date-picker";
 import { useAddOption } from "./add-option";
@@ -228,7 +228,7 @@ export function LeadForm({
           <Field
             label="ประเภทผู้ซื้อ"
             hint={`ใช้ตัดสินข้อมูลที่ต้องมีตอนออกใบกำกับภาษี และตั้งอัตราหัก ณ ที่จ่ายให้เอง (${
-              WHT_PCT_BY_BUYER[buyerType] ? `${WHT_PCT_BY_BUYER[buyerType]}%` : "ไม่หัก"
+              whtPctByBuyer(buyerType) ? `${whtPctByBuyer(buyerType)}%` : "ไม่หัก"
             })`}
           >
             <select

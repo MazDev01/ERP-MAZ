@@ -287,7 +287,7 @@ export function AdminAttendancePage() {
           <button
             type="button"
             onClick={() => setShowXY((v) => !v)}
-            className="mt-3 text-[12.5px] text-primary underline"
+            className="btn glass-thin btn-mini mt-3"
           >
             {showXY ? "ซ่อนพิกัดตัวเลข" : "กรอกพิกัดเป็นตัวเลขเอง"}
           </button>

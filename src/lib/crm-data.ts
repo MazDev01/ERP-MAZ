@@ -51,12 +51,19 @@ export const isJuristicBuyer = (t: BuyerType) => t !== "individual";
  * อัตราหัก ณ ที่จ่ายตั้งต้นของลูกค้าแต่ละประเภท — 0 = ไม่หัก
  * ตรงกับ wht_pct_of_buyer ของฐานข้อมูล (รอบที่ 118)
  */
-export const WHT_PCT_BY_BUYER: Record<BuyerType, number> = {
-  juristic: 3,
+const WHT_PCT_FIXED: Record<BuyerType, number | null> = {
+  /* เอกชนกับมูลนิธิใช้อัตรางานรับจ้างทำของ ซึ่งแก้ได้ที่หน้าอัตราและภาษี */
+  juristic: null,
+  foundation: null,
+  /* ราชการหัก 1% ตามกฎหมาย ไม่ใช่ค่าที่ตั้งเอง · บุคคลธรรมดาไม่หัก */
   government: 1,
-  foundation: 3,
   individual: 0,
 };
+
+/** อัตราหัก ณ ที่จ่ายตั้งต้นของลูกค้าประเภทนี้ — อ่านค่าตั้งค่าใหม่ทุกครั้ง ห้ามเก็บเป็นค่าคงที่ */
+export function whtPctByBuyer(t: BuyerType): number {
+  return WHT_PCT_FIXED[t] ?? settings().rates.wht;
+}
 
 export type Customer = {
   code: string;
