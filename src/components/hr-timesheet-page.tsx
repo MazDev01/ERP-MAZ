@@ -18,7 +18,7 @@
 import { Time24Input } from "./time24-input";
 import { useState } from "react";
 import { thaiDate, thaiMonth, todayIso } from "@/lib/format";
-import { targetWorkMs } from "@/lib/work-schedule";
+import { roleShift, targetWorkMs } from "@/lib/work-schedule";
 import {
   HR_ISSUE_LABEL,
   HR_LEAVE_LABEL,
@@ -691,6 +691,12 @@ function DayDetail({
   const [failed, setFailed] = useState("");
   /* กล่องเติมเวลาที่ขาด และกล่องแก้นาทีมาสาย — ทีละวัน */
   const [fill, setFill] = useState<{ day: string; type: "in" | "out"; time: string; why: string } | null>(null);
+  /*
+   * เวลาตั้งต้นของกล่องเติมเวลา — อ่านจากตั้งค่าระบบ และตามกะของคนที่กำลังดูอยู่
+   * (แม่บ้านเข้า 08:00 ออก 17:00 ไม่เหมือนคนอื่น) ห้ามใส่เป็นเวลาตายตัวในหน้านี้
+   */
+  const shift = roleShift(rolesOfEmployee(emp)[0] ?? "");
+  const defaultTime = (type: "in" | "out") => (type === "out" ? shift.end : shift.start);
   const [fixLate, setFixLate] = useState<{ day: string; min: string; was: number; why: string } | null>(null);
 
   async function doFill() {
@@ -831,7 +837,11 @@ function DayDetail({
               <select
                 value={fill.type}
                 aria-label="ชนิดเวลาที่เติม"
-                onChange={(e) => setFill({ ...fill, type: e.target.value as "in" | "out" })}
+                onChange={(e) => {
+                  /* สลับชนิดแล้วเวลาต้องตามไปด้วย ไม่งั้นค้างเป็น "เข้างาน 18:00" ซึ่งเป็นไปไม่ได้ */
+                  const type = e.target.value as "in" | "out";
+                  setFill({ ...fill, type, time: defaultTime(type) });
+                }}
                 className="field-control h-9 rounded-[10px] px-2 text-[13px]"
               >
                 <option value="in">เวลาเข้างาน</option>
@@ -961,7 +971,7 @@ function DayDetail({
                       setFill({
                         day: x.d,
                         type: x.kind === "nopair" ? "out" : "in",
-                        time: x.kind === "nopair" ? "18:00" : "09:00",
+                        time: defaultTime(x.kind === "nopair" ? "out" : "in"),
                         why: "",
                       })
                     }
