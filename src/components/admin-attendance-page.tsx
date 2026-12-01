@@ -18,8 +18,8 @@ import { DateField } from "./thai-date-picker";
 import { thaiDate, todayIso } from "@/lib/format";
 import { minutesOfDay, formatMinutes } from "@/lib/work-schedule";
 import { logChange } from "@/lib/admin-log";
-import { saveAttFrom, saveRoleShift, useSystemSettings, type AttChange, type LateMode, type RateSettings, type ScheduleSettings } from "@/lib/system-settings";
-import { Card as UiCard, Input2 as UiInput2, SaveBar, useSectionDraft } from "./admin-ui";
+import { saveAttFrom, useSystemSettings, type AttChange, type LateMode, type RateSettings, type ScheduleSettings } from "@/lib/system-settings";
+import { Card as UiCard, Input2 as UiInput2, SaveBar, useSectionDraft, type SectionDraft } from "./admin-ui";
 import { baht, thaiMonth } from "@/lib/format";
 import { RADIUS_MAX, RADIUS_MIN, locate, mapLink, saveWorkplace, useAreaSettings, workplaceOf } from "@/lib/work-area";
 import { lockedUntil, useHr } from "@/lib/hr-store";
@@ -67,47 +67,58 @@ export function AdminAttendancePage() {
   const locked = lockedUntil(hr);
   const minAt = locked ? nextDay(locked) : "";
 
-  const [d, setD] = useState<Draft>(() => ({
-    start: s.schedule.start,
-    end: s.schedule.end,
-    lunchStart: s.schedule.lunchStart,
-    lunchEnd: s.schedule.lunchEnd,
-    lat: String(place.lat),
-    lng: String(place.lng),
-    m: String(place.radius),
-  }));
+  /*
+   * ทั้งหน้าใช้แถบบันทึกอันเดียว (ผู้ใช้สั่ง 1 ธ.ค. 2569)
+   * เวลาทำงาน กะเฉพาะบทบาท รอบเงินเดือน และการหักมาสาย อยู่ในร่างของตั้งค่าระบบ
+   * ส่วนพิกัดกับรัศมีอยู่คนละที่ (ตาราง work_areas) จึงเก็บเป็นร่างแยกแล้วบันทึกพร้อมกัน
+   */
+  const sched = useSectionDraft("schedule", "เวลาทำงาน", describeSched);
+  const rate = useSectionDraft("rates", "เวลาทำงาน", describeLate);
+  /*
+   * null = ยังไม่ได้แตะหมุด ให้ตามค่าในฐานข้อมูลไปเรื่อย ๆ
+   * ถ้าคัดลอกค่ามาตั้งแต่เรนเดอร์แรก จะได้ค่าตั้งต้นของเครื่องก่อนข้อมูลจริงมาถึง
+   * แล้วหน้าจะขึ้นว่า "มีการแก้ไขที่ยังไม่บันทึก" ทั้งที่ยังไม่มีใครแตะอะไรเลย
+   */
+  const [pin, setPin] = useState<{ lat: string; lng: string; m: string } | null>(null);
+  const pinNow = pin ?? { lat: String(place.lat), lng: String(place.lng), m: String(place.radius) };
+  /* รวมสองร่างให้หน้าจอเดิมอ่านเหมือนเดิม */
+  const d: Draft = {
+    start: sched.draft.start,
+    end: sched.draft.end,
+    lunchStart: sched.draft.lunchStart,
+    lunchEnd: sched.draft.lunchEnd,
+    ...pinNow,
+  };
   const [showXY, setShowXY] = useState(false);
   const [done, setDone] = useState("");
   const [at, setAt] = useState(() => (minAt && minAt > todayIso() ? minAt : todayIso()));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  const set = <K extends keyof Draft>(k: K, v: string) => setD((x) => ({ ...x, [k]: v }));
+  const set = <K extends keyof Draft>(k: K, v: string) => {
+    if (k === "lat" || k === "lng" || k === "m") setPin({ ...pinNow, [k]: v });
+    else sched.setDraft({ ...sched.draft, [k]: v });
+  };
   const bad = problemOf(d);
+  const payBad = payLateProblem(sched.draft, rate.draft);
   const lat = Number(d.lat);
   const lng = Number(d.lng);
   const m = Number(d.m);
   const workMin = bad ? 0 : minutesOfDay(d.end) - minutesOfDay(d.start) - (minutesOfDay(d.lunchEnd) - minutesOfDay(d.lunchStart));
   const lunchMin = bad ? 0 : minutesOfDay(d.lunchEnd) - minutesOfDay(d.lunchStart);
-  const dirty =
-    d.start !== s.schedule.start ||
-    d.end !== s.schedule.end ||
-    d.lunchStart !== s.schedule.lunchStart ||
-    d.lunchEnd !== s.schedule.lunchEnd ||
-    lat !== place.lat ||
-    lng !== place.lng ||
-    Math.round(m) !== place.radius;
+  /* จุดลงเวลาอยู่คนละตาราง จึงดูแยกจากร่างของตั้งค่าระบบ */
+  const pinDirty = lat !== place.lat || lng !== place.lng || Math.round(m) !== place.radius;
+  const timesDirty =
+    d.start !== sched.saved.start ||
+    d.end !== sched.saved.end ||
+    d.lunchStart !== sched.saved.lunchStart ||
+    d.lunchEnd !== sched.saved.lunchEnd;
+  const dirty = pinDirty || sched.dirty || rate.dirty;
 
   function reset() {
-    setD({
-      start: s.schedule.start,
-      end: s.schedule.end,
-      lunchStart: s.schedule.lunchStart,
-      lunchEnd: s.schedule.lunchEnd,
-      lat: String(place.lat),
-      lng: String(place.lng),
-      m: String(place.radius),
-    });
+    sched.cancel();
+    rate.cancel();
+    setPin(null);
     setErr("");
     setDone("");
   }
@@ -121,46 +132,58 @@ export function AdminAttendancePage() {
       return;
     }
     setErr("");
-    setD((x) => ({ ...x, lat: got.fix.lat.toFixed(6), lng: got.fix.lng.toFixed(6) }));
+    setPin({ ...pinNow, lat: got.fix.lat.toFixed(6), lng: got.fix.lng.toFixed(6) });
   }
 
   /*
    * จุดลงเวลาไปอยู่ในฐานข้อมูล (work_areas) เพราะ clock_punch เป็นคนตัดสินว่าอยู่ในพื้นที่ไหม
    * บันทึกไม่สำเร็จต้องบอกทันที ไม่ใช่ขยับหมุดบนจอแล้วพนักงานกดเข้างานไม่ได้โดยไม่มีใครรู้
    */
+  /* บันทึกทีเดียวทั้งหน้า — จุดลงเวลาไปก่อน เพราะถ้าเขียน work_areas ไม่ผ่านก็ไม่ควรเขียนอย่างอื่นตาม */
   async function save() {
     if (bad) {
       setErr(bad);
       return;
     }
-    if (!at) {
-      setErr("เลือกวันที่เริ่มใช้ค่าใหม่");
-      return;
-    }
-    if (minAt && at < minAt) {
-      setErr(`วันที่เริ่มใช้ ${thaiDate(at)} ตกในรอบที่ปิดแล้ว เลือกตั้งแต่ ${thaiDate(minAt)} เป็นต้นไป`);
-      return;
+    if (timesDirty || pinDirty) {
+      if (!at) {
+        setErr("เลือกวันที่เริ่มใช้ค่าใหม่");
+        return;
+      }
+      if (minAt && at < minAt) {
+        setErr(`วันที่เริ่มใช้ ${thaiDate(at)} ตกในรอบที่ปิดแล้ว เลือกตั้งแต่ ${thaiDate(minAt)} เป็นต้นไป`);
+        return;
+      }
     }
     const times = { start: d.start, end: d.end, lunchStart: d.lunchStart, lunchEnd: d.lunchEnd };
     const radius = Math.round(m);
     const note = `เวลาทำงาน ${d.start}–${d.end} · พักเที่ยง ${d.lunchStart}–${d.lunchEnd} · รัศมี ${radius} ม.`;
 
     setBusy(true);
-    const res = await saveWorkplace({ ...place, lat, lng, radius });
-    setBusy(false);
-    if (!res.ok) {
-      setDone("");
-      setErr(`บันทึกจุดลงเวลาไม่สำเร็จ: ${res.message}`);
-      return;
+    if (pinDirty) {
+      const res = await saveWorkplace({ ...place, lat, lng, radius });
+      if (!res.ok) {
+        setBusy(false);
+        setDone("");
+        setErr(`บันทึกจุดลงเวลาไม่สำเร็จ: ${res.message}`);
+        return;
+      }
     }
-
-    saveAttFrom(at, times, { lat, lng, radius }, note);
-    logChange("เวลาทำงาน", `เริ่มใช้ ${thaiDate(at)} · ${note}`);
+    if (timesDirty || pinDirty) {
+      saveAttFrom(at, times, { lat, lng, radius }, note);
+      logChange("เวลาทำงาน", `เริ่มใช้ ${thaiDate(at)} · ${note}`);
+    }
+    /* ร่างของตั้งค่าระบบเขียนทีหลัง เพราะมันเขียนทั้งก้อน schedule รวมเวลาที่เพิ่งแก้ไปด้วย */
+    if (sched.dirty) sched.save();
+    if (rate.dirty) rate.save();
+    setBusy(false);
     setErr("");
     setDone(
-      at <= todayIso()
-        ? `บันทึกแล้ว — พนักงานกดเข้างานได้ในรัศมี ${radius} เมตรจากหมุดนี้`
-        : `บันทึกแล้ว — จุดลงเวลาใช้ทันที ส่วนเวลาทำงานเริ่ม ${thaiDate(at)}`,
+      !(timesDirty || pinDirty)
+        ? "บันทึกแล้ว"
+        : at <= todayIso()
+          ? `บันทึกแล้ว — พนักงานกดเข้างานได้ในรัศมี ${radius} เมตรจากหมุดนี้`
+          : `บันทึกแล้ว — จุดลงเวลาใช้ทันที ส่วนเวลาทำงานเริ่ม ${thaiDate(at)}`,
     );
   }
 
@@ -202,7 +225,7 @@ export function AdminAttendancePage() {
         </Card>
 
         <Card title="กะเฉพาะบทบาท">
-          <RoleShifts />
+          <RoleShifts d={sched} />
         </Card>
       </div>
 
@@ -217,7 +240,7 @@ export function AdminAttendancePage() {
                 lat={lat}
                 lng={lng}
                 radius={Number.isFinite(m) && m > 0 ? m : 150}
-                onPick={(la, ln) => setD((x) => ({ ...x, lat: String(la), lng: String(ln) }))}
+                onPick={(la, ln) => setPin({ ...pinNow, lat: String(la), lng: String(ln) })}
                 className="h-[300px] w-full"
               />
               <a
@@ -338,14 +361,9 @@ export function AdminAttendancePage() {
               />
             </Input2>
           </div>
-          <div className="flex gap-2">
-            <button type="button" className="btn glass-thin disabled:opacity-45" disabled={!dirty} onClick={reset}>
-              ยกเลิกการแก้
-            </button>
-            <button type="button" className="btn solid btn-solid disabled:opacity-45" disabled={Boolean(bad) || busy} onClick={() => void save()}>
-              บันทึก
-            </button>
-          </div>
+          <p className="text-[12px] leading-relaxed text-muted-foreground">
+            ใช้กับเวลาทำงานและจุดลงเวลา · กดบันทึกที่แถบล่างสุดของหน้า
+          </p>
         </div>
       </section>
 
@@ -398,7 +416,21 @@ export function AdminAttendancePage() {
       </section>
 
       {/* ค่าที่ไม่มีในต้นแบบแต่ระบบต้องใช้ — เดิมอยู่หน้าเวลาทำงานที่ถูกยุบมารวมที่นี่ */}
-      <PayAndLate />
+      <PayAndLate d={sched} r={rate} />
+
+      {/* แถบเดียวบันทึกทั้งหน้า — เวลาทำงาน กะเฉพาะบทบาท จุดลงเวลา รอบเงินเดือน และการหักมาสาย */}
+      <SaveBar
+        dirty={dirty}
+        isDefault={sched.isDefault && rate.isDefault && !pinDirty}
+        invalid={bad || payBad}
+        error={err || sched.error || rate.error}
+        onSave={() => void save()}
+        onCancel={reset}
+        onDefault={() => {
+          sched.toDefault();
+          rate.toDefault();
+        }}
+      />
 
       <p className="text-[12px] leading-relaxed text-muted-foreground">
         ตำแหน่งจากเบราว์เซอร์ใช้ได้เฉพาะเว็บที่เปิดผ่าน https และพนักงานต้องอนุญาตให้เข้าถึงตำแหน่ง ·
@@ -449,21 +481,24 @@ function describeLate(a: RateSettings, b: RateSettings) {
   return out;
 }
 
-function PayAndLate() {
-  const d = useSectionDraft("schedule", "เวลาทำงาน", describeSched);
-  const r = useSectionDraft("rates", "เวลาทำงาน", describeLate);
+/** ค่าที่ยังกรอกไม่ถูกในหมวดรอบเงินเดือนและการหักมาสาย — หน้าแม่ใช้กันไม่ให้กดบันทึก */
+export function payLateProblem(s: ScheduleSettings, late: RateSettings) {
+  const mode = modeOf(late.lateMode);
+  return !(Number.isInteger(s.payCutDay) && s.payCutDay >= 1 && s.payCutDay <= 28)
+    ? "วันตัดรอบเงินเดือนต้องเป็นวันที่ 1–28"
+    : !(s.forgotPunchOutAfterHours >= 1 && s.forgotPunchOutAfterHours <= 12)
+      ? "เตือนลืมตอกออกได้ 1–12 ชั่วโมง"
+      : mode === "fixed" && !(late.latePerMinute > 0 && late.latePerMinute <= 100)
+        ? "หักมาสายนาทีละต้องมากกว่า 0 และไม่เกิน 100 บาท"
+        : "";
+}
+
+function PayAndLate({ d, r }: { d: SectionDraft<"schedule">; r: SectionDraft<"rates"> }) {
   const s = d.draft;
   const late = r.draft;
   const mode = modeOf(late.lateMode);
   const wagePerMin = SAMPLE_SALARY / HR_OT_DIVISOR.days / HR_OT_DIVISOR.hours / 60;
-  const bad =
-    !(Number.isInteger(s.payCutDay) && s.payCutDay >= 1 && s.payCutDay <= 28)
-      ? "วันตัดรอบเงินเดือนต้องเป็นวันที่ 1–28"
-      : !(s.forgotPunchOutAfterHours >= 1 && s.forgotPunchOutAfterHours <= 12)
-        ? "เตือนลืมตอกออกได้ 1–12 ชั่วโมง"
-        : mode === "fixed" && !(late.latePerMinute > 0 && late.latePerMinute <= 100)
-          ? "หักมาสายนาทีละต้องมากกว่า 0 และไม่เกิน 100 บาท"
-          : "";
+  const bad = payLateProblem(s, late);
   const set = <K extends keyof ScheduleSettings>(k: K, v: ScheduleSettings[K]) => d.setDraft({ ...s, [k]: v });
   const [cy, cm] = SAMPLE_MONTH.split("-").map(Number);
   const cutText = `${thaiMonth(SAMPLE_MONTH)} = วันที่ ${s.payCutDay + 1} เดือนก่อน ถึงวันที่ ${s.payCutDay} ของเดือนนี้`;
@@ -541,21 +576,6 @@ function PayAndLate() {
         </p>
       </UiCard>
 
-      <SaveBar
-        scope="รอบเงินเดือน เริ่มนับโอที และการหักมาสาย"
-        dirty={d.dirty || r.dirty}
-        isDefault={d.isDefault && modeOf(r.saved.lateMode) === "wage"}
-        invalid={bad}
-        onSave={() => {
-          if (d.dirty) d.save();
-          if (r.dirty) r.save();
-        }}
-        onCancel={() => {
-          d.cancel();
-          r.cancel();
-        }}
-        onDefault={() => d.toDefault()}
-      />
     </>
   );
 }
@@ -564,18 +584,21 @@ function PayAndLate() {
  * บทบาทที่เข้า-ออกไม่ตรงกับเวลาบริษัท (แม่บ้าน 08:00–17:00 · ผู้ใช้สั่ง 7 ต.ค. 2569)
  * เว้นว่างทั้งสองช่อง = ใช้เวลาบริษัทเหมือนคนอื่น · พักเที่ยงใช้ชุดเดียวกับบริษัท
  */
-function RoleShifts() {
-  const s = useSystemSettings();
-  const shifts = s.schedule.shifts ?? {};
+function RoleShifts({ d }: { d: SectionDraft<"schedule"> }) {
+  const s = { schedule: d.draft };
+  const shifts = d.draft.shifts ?? {};
   /* บทบาทที่ตั้งกะไว้แล้ว ขึ้นก่อน แล้วค่อยให้เลือกเพิ่มจากบทบาทที่เหลือ */
   const [adding, setAdding] = useState<Role | "">("");
   const keys = Object.keys(shifts) as Role[];
   const rest = ROLES.filter((r) => !keys.includes(r.key));
 
+  /* แก้ลงร่างเฉย ๆ แล้วไปบันทึกพร้อมทั้งหน้าที่แถบล่าง (ผู้ใช้สั่ง 1 ธ.ค. 2569) */
   function set(role: string, start: string, end: string) {
     if (start && end && minutesOfDay(end) <= minutesOfDay(start)) return;
-    saveRoleShift(role, start, end);
-    logChange("เวลาทำงาน", start && end ? `กะของ${roleName(role)} ${start}–${end}` : `${roleName(role)} กลับไปใช้เวลาบริษัท`);
+    const next = { ...(d.draft.shifts ?? {}) };
+    if (start && end) next[role] = { start, end };
+    else delete next[role];
+    d.setDraft({ ...d.draft, shifts: next });
   }
 
   return (

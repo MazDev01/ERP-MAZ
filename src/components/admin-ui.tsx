@@ -205,6 +205,9 @@ export function AccordionNav({
   );
 }
 
+/** ร่างของตั้งค่าหมวดหนึ่ง — ส่งต่อให้ส่วนย่อยที่แก้ค่าเดียวกันได้ จะได้บันทึกทีเดียวทั้งหน้า */
+export type SectionDraft<K extends keyof SystemSettings> = ReturnType<typeof useSectionDraft<K>>;
+
 export function useSectionDraft<K extends keyof SystemSettings>(
   key: K,
   area: LogArea,
