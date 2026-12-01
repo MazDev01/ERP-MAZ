@@ -269,6 +269,7 @@ export function SaveBar({
   onDefault,
   error = "",
   note = "มีผลกับทุกบทบาททันทีที่บันทึก",
+  scope = "",
 }: {
   dirty: boolean;
   isDefault: boolean;
@@ -279,6 +280,11 @@ export function SaveBar({
   onCancel: () => void;
   onDefault: () => void;
   note?: string;
+  /*
+   * หัวข้อที่แถบนี้คุม — ใส่เมื่อหน้านั้นมีหมวดอื่นที่บันทึกแยก (เช่นเวลาทำงานและจุดลงเวลา)
+   * ไม่งั้นผู้ใช้เข้าใจว่าแถบล่างคุมทั้งหน้า แล้วนึกว่าแก้อะไรก็บันทึกให้เองแล้ว (ผู้ใช้ถาม 1 ธ.ค. 2569)
+   */
+  scope?: string;
 }) {
   const [asking, setAsking] = useState(false);
   return (
@@ -295,7 +301,11 @@ export function SaveBar({
         <span
           className={`mr-auto text-[12.5px] max-sm:w-full ${invalid || error ? "text-destructive" : "text-muted-foreground"}`}
         >
-          {invalid || error || (dirty ? "มีการแก้ไขที่ยังไม่บันทึก · " + note : "บันทึกแล้ว")}
+          {invalid ||
+            error ||
+            (dirty
+              ? `มีการแก้ไขที่ยังไม่บันทึก${scope ? ` ใน “${scope}”` : ""} · ${note}`
+              : `บันทึกแล้ว${scope ? ` · แถบนี้บันทึกเฉพาะ “${scope}” หมวดอื่นมีปุ่มบันทึกของตัวเอง` : ""}`)}
         </span>
         <button
           type="button"

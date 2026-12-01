@@ -542,6 +542,7 @@ function PayAndLate() {
       </UiCard>
 
       <SaveBar
+        scope="รอบเงินเดือน เริ่มนับโอที และการหักมาสาย"
         dirty={d.dirty || r.dirty}
         isDefault={d.isDefault && modeOf(r.saved.lateMode) === "wage"}
         invalid={bad}
