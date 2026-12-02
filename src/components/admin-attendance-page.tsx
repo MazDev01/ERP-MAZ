@@ -546,7 +546,12 @@ function PayAndLate({ d, r }: { d: SectionDraft<"schedule">; r: SectionDraft<"ra
     <>
       <UiCard title="รอบเงินเดือน เริ่มนับโอที และการหักมาสาย" note={bad ? undefined : `รอบ${cutText}`}>
         <div className={`grid gap-4 sm:grid-cols-2 ${mode === "fixed" ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
-          <UiInput2 label={SCHED_LABEL.payCutDay ?? ""} hint="รอบถัดไปเริ่มวันรุ่งขึ้น · ตั้งได้วันที่ 1–28">
+          {/* เปลี่ยนวันตัดรอบแล้วทั้งหน้าจอและการคิดเงินเลื่อนตามทันที (รอบที่ 215 · ATT-P28)
+              ขอบเขตของรอบที่ปิดไปแล้วก็ขยับตาม จึงต้องเตือนให้เปลี่ยนตอนที่ไม่มีรอบค้าง */}
+          <UiInput2
+            label={SCHED_LABEL.payCutDay ?? ""}
+            hint="รอบถัดไปเริ่มวันรุ่งขึ้น · ตั้งได้วันที่ 1–28 · เปลี่ยนแล้วทุกรอบเลื่อนตามทันที รวมรอบที่ปิดไปแล้ว"
+          >
             <input
               type="number"
               min={1}

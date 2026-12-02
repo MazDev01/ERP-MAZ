@@ -15,7 +15,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { setMobileBack } from "@/lib/mobile-back";
 import { bkkNow, thaiDate, thaiMonth, todayIso } from "@/lib/format";
-import { hrCycle } from "@/lib/hr-data";
+import { hrCycle,
+  hrCutDay,
+} from "@/lib/hr-data";
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon } from "./icons";
 
 const TH_MONTHS_FULL = [
@@ -73,18 +75,26 @@ export function CycleSheet({
   const days = new Date(y, m + 1, 0).getDate();
   const range = selected ? hrCycle(selected) : null;
 
-  /** วันนี้อยู่ในรอบไหน — ตัดวันที่ 25 ของเดือน วันที่ 26 ขึ้นไปนับเป็นรอบของเดือนถัดไป */
+  /**
+   * วันนี้อยู่ในรอบไหน — ตัดตามวันตัดรอบที่ผู้ดูแลตั้งไว้ วันถัดจากวันตัดรอบนับเป็นรอบของเดือนถัดไป
+   * ของเดิมเขียน 25/26 ตายตัว ถ้ามีคนแก้ค่าตั้ง ปฏิทินนี้จะเลือกรอบผิด (ATT-P28)
+   */
+  const cut = hrCutDay();
   function cycleOf(iso: string) {
     if (mode === "month") return iso.slice(0, 7);
     const [yy, mm, dd] = iso.split("-").map(Number);
-    if (dd >= 26) return mm === 12 ? `${yy + 1}-01` : `${yy}-${pad(mm + 1)}`;
+    if (dd > cut) return mm === 12 ? `${yy + 1}-01` : `${yy}-${pad(mm + 1)}`;
     return `${yy}-${pad(mm)}`;
   }
 
   return (
     <PaySheet
       title="เลือกรอบเงินเดือน"
-      hint={mode === "cycle" ? "แตะวันใดก็ได้ในรอบ (26 ถึง 25 ของเดือนถัดไป)" : "แตะวันใดก็ได้ในเดือนที่ต้องการ"}
+      hint={
+        mode === "cycle"
+          ? `แตะวันใดก็ได้ในรอบ (${cut + 1} ถึง ${cut} ของเดือนถัดไป)`
+          : "แตะวันใดก็ได้ในเดือนที่ต้องการ"
+      }
       onClose={onClose}
     >
       <div className="flex items-center justify-between">
