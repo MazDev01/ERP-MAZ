@@ -232,6 +232,30 @@ export const FILL_REASON: Record<string, string> = {
   need_reason: "ต้องระบุเหตุผล",
   future: "เติมเวลาในอนาคตไม่ได้",
   period_closed: "รอบนี้ปิดแล้ว แก้ย้อนหลังไม่ได้",
+  /* ลำดับเข้า-ออกของวันต้องสลับกัน (รอบที่ 203 · ATT-P27) */
+  already_in: "วันนั้นมีเวลาเข้างานค้างอยู่แล้ว — เติมเวลาออกงานแทน",
+  already_out: "วันนั้นตอกออกไปแล้ว — ถ้าจะเข้างานอีกรอบ ให้เติมเวลาเข้างานหลังเวลาออกล่าสุด",
+  no_open_punch_in: "วันนั้นยังไม่มีเวลาเข้างาน — เติมเวลาเข้างานก่อน",
+};
+
+/** ลบเวลาที่ฝ่ายบุคคลเติมผิด — ลบได้เฉพาะแถวที่ฝ่ายบุคคลเติมเอง และต้องบอกเหตุผล */
+export async function removeFilledPunch(id: string, why: string): Promise<ReviewResult> {
+  const sb = await db();
+  if (!sb) return { ok: false, reason: "no_backend" };
+  if (!why.trim()) return { ok: false, reason: "need_note" };
+  const { data, error } = await sb.rpc("hr_remove_punch", { p_id: id, p_why: why.trim() });
+  if (error) return { ok: false, reason: error.message };
+  const res = (data ?? {}) as { ok?: boolean; reason?: string };
+  if (!res.ok) return { ok: false, reason: REMOVE_REASON[res.reason ?? ""] ?? res.reason ?? "unknown" };
+  return { ok: true };
+}
+
+const REMOVE_REASON: Record<string, string> = {
+  not_hr: "ต้องเป็นฝ่ายบุคคลจึงลบได้",
+  need_reason: "ต้องระบุเหตุผล",
+  not_found: "ไม่พบรายการนี้แล้ว",
+  not_hr_record: "ลบได้เฉพาะเวลาที่ฝ่ายบุคคลเติมเอง ไม่ใช่เวลาที่พนักงานตอกเอง",
+  period_closed: "รอบนี้ปิดแล้ว แก้ย้อนหลังไม่ได้",
 };
 
 /** เติมเวลาเข้าหรือออกที่พนักงานลืมกด — ลงบันทึกว่าใครเติมและเพราะอะไร */

@@ -46,9 +46,19 @@ import {
   closePeriod,
   fillMissingPunch,
   noteIssue,
+  removeFilledTime,
   setLateMin,
   useHr,
 } from "@/lib/hr-store";
+import { usePunchesByEmp } from "@/lib/attendance-store";
+import { dayKey } from "@/lib/attendance";
+
+/** เวลาไทยแบบ ชช:นน ของเวลาที่บันทึกไว้ */
+function hhmmOf(iso: string) {
+  const d = new Date(iso);
+  const th = new Date(d.toLocaleString("en-US", { timeZone: "Asia/Bangkok" }));
+  return `${String(th.getHours()).padStart(2, "0")}:${String(th.getMinutes()).padStart(2, "0")}`;
+}
 import { HrSteps, useUrlGroup, useUrlMonth } from "./hr-steps";
 import { CycleSheet, GroupBack, GroupTiles, PayHead, PaySummary, useGroupBack, useGroupUrl } from "./hr-pay-mobile";
 import { usePendingInMonth, useHrTime, useMissingApproved, type MissingReq } from "@/lib/hr-link";
@@ -712,6 +722,22 @@ function DayDetail({
   const shift = roleShift(rolesOfEmployee(emp)[0] ?? "");
   const defaultTime = (type: "in" | "out") => (type === "out" ? shift.end : shift.start);
   const [fixLate, setFixLate] = useState<{ day: string; min: string; was: number; why: string } | null>(null);
+  /* กล่องลบเวลาที่ฝ่ายบุคคลเติมผิด — ต้องบอกเหตุผลเหมือนตอนเติม (ATT-P27) */
+  const [dropping, setDropping] = useState<{ id: string; label: string; why: string } | null>(null);
+  /* เวลาที่ฝ่ายบุคคลเติมให้คนนี้ แยกตามวัน — ใช้โชว์ปุ่มลบใต้รายการที่ต้องตรวจ */
+  const punchesOfEmp = usePunchesByEmp()[emp.id] ?? [];
+  const filledOn = (day: string) =>
+    punchesOfEmp.filter((r) => r.byHr && dayKey(new Date(r.at)) === day);
+
+  async function doRemove() {
+    if (!dropping || !dropping.why.trim()) return;
+    setBusy(dropping.id);
+    const res = await removeFilledTime(dropping.id, dropping.why.trim());
+    setBusy("");
+    if (!res.ok) return setFailed(res.message);
+    setFailed("");
+    setDropping(null);
+  }
 
   async function doFill() {
     if (!fill || !fill.why.trim() || !/^\d{2}:\d{2}$/.test(fill.time)) return;
@@ -994,10 +1020,69 @@ function DayDetail({
                   </button>
                 </div>
               )}
+
+              {/* เวลาที่ฝ่ายบุคคลเติมให้วันนี้ — เติมผิดต้องลบได้ ไม่ใช่ติดอยู่ถาวร (ATT-P27) */}
+              {!locked && filledOn(x.d).length > 0 && (
+                <ul className="mt-2 grid gap-1.5">
+                  {filledOn(x.d).map((r) => (
+                    <li key={r.id} className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
+                      <span>
+                        ฝ่ายบุคคลเติม{r.type === "in" ? "เวลาเข้างาน" : "เวลาออกงาน"}{" "}
+                        <b className="num font-semibold text-foreground">{hhmmOf(r.at)}</b>
+                        {r.hrWhy ? ` · ${r.hrWhy}` : ""}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn glass-thin btn-mini"
+                        onClick={() =>
+                          setDropping({
+                            id: r.id,
+                            label: `${thaiDate(x.d)} ${r.type === "in" ? "เวลาเข้างาน" : "เวลาออกงาน"} ${hhmmOf(r.at)}`,
+                            why: "",
+                          })
+                        }
+                      >
+                        ลบเวลานี้
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           ))
         )}
       </section>
+      )}
+
+      {/* กล่องยืนยันลบเวลาที่เติมผิด — ต้องบอกเหตุผล ฐานข้อมูลเก็บประวัติไว้ */}
+      {dropping && (
+        <div className="mb-3 rounded-[12px] border border-destructive/30 bg-card p-3">
+          <p className="text-[12.5px] font-semibold">ลบเวลาที่เติมไว้ · {dropping.label}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input
+              value={dropping.why}
+              aria-label="เหตุผลที่ลบเวลาที่เติม"
+              placeholder="เหตุผล เช่น เติมผิดวัน หรือเติมซ้ำ"
+              onChange={(e) => setDropping({ ...dropping, why: e.target.value })}
+              className="field-control min-w-0 flex-1 rounded-[10px] px-3 text-[13px]"
+              style={{ height: 36 }}
+            />
+            <button type="button" className="btn glass-thin btn-mini" onClick={() => setDropping(null)}>
+              ยกเลิก
+            </button>
+            <button
+              type="button"
+              className="btn solid btn-solid btn-mini disabled:opacity-45"
+              disabled={!dropping.why.trim() || busy === dropping.id}
+              onClick={() => void doRemove()}
+            >
+              ลบเวลา
+            </button>
+          </div>
+          <p className="mt-1.5 text-[11.5px] text-muted-foreground">
+            ลบได้เฉพาะเวลาที่ฝ่ายบุคคลเติมเอง ระบบเก็บไว้ในประวัติว่าใครลบและเพราะอะไร
+          </p>
+        </div>
       )}
 
       {/* ไม่มีอะไรผิดปกติเลย ต้องบอกสั้น ๆ ไม่ใช่ปล่อยกล่องว่าง */}

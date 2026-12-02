@@ -75,6 +75,7 @@ import {
   fetchReviews,
   fetchTimeEdits,
   fillPunch,
+  removeFilledPunch,
   saveExtraRemote,
   saveReview,
   saveTimeEdit,
@@ -1101,6 +1102,19 @@ export async function fillMissingPunch(
   const res = await fillPunch(id, type, day, time, why);
   if (!res.ok) return { ok: false, message: REVIEW_REASON[res.reason] ?? res.reason };
   /* การตอกบัตรที่เติมใหม่ต้องเข้ามาในหน้าจอด้วย ไม่ใช่เห็นแค่ตอนโหลดหน้าใหม่ */
+  refreshRecords();
+  refreshReviews();
+  return { ok: true };
+}
+
+/**
+ * ลบเวลาที่ฝ่ายบุคคลเติมผิด — ลบได้เฉพาะแถวที่ฝ่ายบุคคลเติมเอง ต้องบอกเหตุผล
+ * ฐานข้อมูลเก็บประวัติไว้ใน audit_log (รายงานปัญหา ATT-P27)
+ */
+export async function removeFilledTime(punchId: string, why: string): Promise<HrSaveResult> {
+  if (!live) return { ok: false, message: "ยังไม่ได้ต่อฐานข้อมูล" };
+  const res = await removeFilledPunch(punchId, why);
+  if (!res.ok) return { ok: false, message: REVIEW_REASON[res.reason] ?? res.reason };
   refreshRecords();
   refreshReviews();
   return { ok: true };

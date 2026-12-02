@@ -28,9 +28,11 @@ type Row = {
   geo_status: PunchGeo["status"] | null;
   area_name: string | null;
   dist_m: number | null;
+  by_hr: boolean | null;
+  hr_why: string | null;
 };
 
-const COLS = "id, type, at, note, lat, lng, acc, geo_status, area_name, dist_m";
+const COLS = "id, type, at, note, lat, lng, acc, geo_status, area_name, dist_m, by_hr, hr_why";
 
 /** แถวฐานข้อมูล → PunchRecord ที่หน้าจอใช้ */
 export function toRecord(row: Row): PunchRecord {
@@ -48,6 +50,7 @@ export function toRecord(row: Row): PunchRecord {
     id: row.id,
     type: row.type,
     at: new Date(row.at).toISOString(),
+    ...(row.by_hr ? { byHr: true, hrWhy: row.hr_why ?? "" } : {}),
     note: row.note ?? "",
     ...(geo ? { geo } : {}),
   };
@@ -61,6 +64,20 @@ export function toRecord(row: Row): PunchRecord {
  * ถ้าไม่กรอง หน้าของตัวเองของฝ่ายบุคคลจะเอาการตอกบัตรของคนอื่นมาคิดเป็นของตัวเอง
  * จนปุ่มเข้า-ออกงานสลับข้างและกดไม่ได้ (รายงานปัญหา ATT-P01 · แก้รอบที่ 196)
  */
+/*
+ * ขนาดหนึ่งหน้าเวลาอ่าน — ฐานข้อมูลตัดให้ไม่เกิน 1000 แถวต่อครั้งเงียบ ๆ (PostgREST max-rows)
+ * จึงต้องอ่านทีละหน้าแล้วต่อกันเอง ไม่ใช่สั่ง limit ก้อนใหญ่แล้วคิดว่าได้ครบ (ATT-P32)
+ */
+const PAGE = 1000;
+
+/** ย้อนหลังที่หน้าจอใช้จริง — หน้าฝ่ายบุคคลเลือกรอบได้ 6 เดือน */
+const DAYS_BACK = 220;
+
+function sinceIso(days: number) {
+  const d = new Date(Date.now() - days * 86400000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export async function fetchMyPunches(): Promise<PunchRecord[]> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return [];
@@ -68,14 +85,23 @@ export async function fetchMyPunches(): Promise<PunchRecord[]> {
   const me = myId();
   /* ยังไม่รู้ว่าเราเป็นใคร = ไม่คืนอะไรเลย ดีกว่าคืนของคนอื่น */
   if (!me) return [];
-  const { data, error } = await sb
-    .from("punches")
-    .select(COLS)
-    .eq("employee_id", me)
-    .order("at", { ascending: true })
-    .limit(2000);
-  if (error || !data) return [];
-  return (data as unknown as Row[]).map(toRecord);
+
+  const out: Row[] = [];
+  for (let page = 0; ; page += 1) {
+    const { data, error } = await sb
+      .from("punches")
+      .select(COLS)
+      .eq("employee_id", me)
+      .gte("work_date", sinceIso(DAYS_BACK))
+      /* เรียงจากใหม่สุด — ถ้าถูกตัดเพราะข้อมูลเยอะ ของที่หายต้องเป็นของเก่า ไม่ใช่ของล่าสุด */
+      .order("at", { ascending: false })
+      .range(page * PAGE, page * PAGE + PAGE - 1);
+    if (error || !data) break;
+    out.push(...(data as unknown as Row[]));
+    if (data.length < PAGE) break;
+  }
+  /* หน้าจอเดิมอ่านจากเก่าไปใหม่ จึงกลับลำดับคืนก่อนส่งออก */
+  return out.reverse().map(toRecord);
 }
 
 /**
@@ -99,14 +125,20 @@ export async function fetchAllPunches(): Promise<{
   if (!sb || !(await signedIn())) return { byRole, byEmp };
   await loadPeople();
 
-  const { data, error } = await sb
-    .from("punches")
-    .select(COLS + ", employee_id")
-    .order("at", { ascending: true })
-    .limit(5000);
-  if (error || !data) return { byRole, byEmp };
+  const rows: (Row & { employee_id: string })[] = [];
+  for (let page = 0; ; page += 1) {
+    const { data, error } = await sb
+      .from("punches")
+      .select(COLS + ", employee_id")
+      .gte("work_date", sinceIso(DAYS_BACK))
+      .order("at", { ascending: false })
+      .range(page * PAGE, page * PAGE + PAGE - 1);
+    if (error || !data) break;
+    rows.push(...(data as unknown as (Row & { employee_id: string })[]));
+    if (data.length < PAGE) break;
+  }
 
-  for (const row of data as unknown as (Row & { employee_id: string })[]) {
+  for (const row of rows.reverse()) {
     const rec = toRecord(row);
     const role = roleById(row.employee_id);
     if (role && byRole[role]) byRole[role].push(rec);
