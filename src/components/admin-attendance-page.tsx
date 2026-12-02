@@ -402,7 +402,7 @@ export function AdminAttendancePage() {
         {hist.length === 0 ? (
           <p className="py-8 text-center text-[13px] text-muted-foreground">
             ยังไม่เคยบันทึกค่าใหม่ — ค่าที่ใช้อยู่ตอนนี้คือเวลา {s.schedule.start}–{s.schedule.end} พักเที่ยง{" "}
-            {s.schedule.lunchStart}–{s.schedule.lunchEnd} รัศมี {place.radius / 1000} กม.
+            {s.schedule.lunchStart}–{s.schedule.lunchEnd} รัศมี {place.radius} ม.
           </p>
         ) : (
           <div className="px-4 pt-3 pb-4 sm:px-5">
@@ -423,7 +423,7 @@ export function AdminAttendancePage() {
                   <span className="num text-[13.5px] font-semibold">
                     {thaiDate(h.at)}
                     <small className="block text-[11.5px] font-medium text-muted-foreground sm:hidden">
-                      {h.times.start}–{h.times.end} · พัก {h.times.lunchStart}–{h.times.lunchEnd} · {h.place.radius / 1000} กม.
+                      {h.times.start}–{h.times.end} · พัก {h.times.lunchStart}–{h.times.lunchEnd} · {h.place.radius} ม.
                     </small>
                   </span>
                   <span className="num text-[13px] max-sm:hidden">
@@ -432,7 +432,8 @@ export function AdminAttendancePage() {
                   <span className="num text-[13px] max-sm:hidden">
                     {h.times.lunchStart} – {h.times.lunchEnd}
                   </span>
-                  <span className="num text-[13px] max-sm:hidden">{h.place.radius / 1000} กม.</span>
+                  {/* ตั้งค่าเป็นเมตร ประวัติก็ต้องเป็นเมตร (ATT-P19 ข้อ 5) */}
+                  <span className="num text-[13px] max-sm:hidden">{h.place.radius} ม.</span>
                   <span className="text-right">
                     <em className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold not-italic ${st.cls}`}>{st.label}</em>
                   </span>

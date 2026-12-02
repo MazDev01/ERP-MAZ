@@ -94,7 +94,20 @@ export async function saveSettings(
    * ที่นี่เพิ่มแค่คำอธิบายของหน้าจอว่าแก้อะไร — เขียนตรงลงตารางประวัติไม่ได้ (เป็นตารางอ่านอย่างเดียว)
    * ประวัติพลาดไม่ทำให้ค่าที่บันทึกไปแล้วเป็นโมฆะ
    */
-  if (log) await sb.rpc("log_setting", { p_area: log.area, p_detail: log.detail });
+  /*
+   * ส่ง p_by_name ไปด้วยเสมอ — ของเดิมส่งสองช่อง ซึ่งกำกวมระหว่าง log_setting
+   * สองรุ่น (text,text) กับ (text,text,text) ฐานข้อมูลจึงปฏิเสธ และบรรทัดนี้หายไปเงียบ ๆ
+   * (ATT-P19 ข้อ 6 · รุ่นสองช่องถูกถอนออกในรอบที่ 219 แล้วด้วย)
+   */
+  if (log) {
+    const { error: logErr } = await sb.rpc("log_setting", {
+      p_area: log.area,
+      p_detail: log.detail,
+      p_by_name: "",
+    });
+    /* ประวัติพลาดไม่ทำให้ค่าที่บันทึกเป็นโมฆะ แต่ต้องไม่เงียบ */
+    if (logErr) console.error("ลงประวัติการตั้งค่าไม่สำเร็จ:", logErr.message);
+  }
   return { ok: true };
 }
 

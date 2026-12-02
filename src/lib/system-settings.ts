@@ -635,10 +635,18 @@ export function ratesOn(iso: string, s: SystemSettings = settings()): RateSettin
   const hit = [...s.rateHistory].filter((h) => h.at <= iso).sort((a, b) => a.at.localeCompare(b.at)).pop();
   if (!hit) return s.rates;
   /*
-   * สองช่องนี้ไม่ใช่อัตราเงิน และตั้งอยู่คนละหน้า (/admin/leave) จึงไม่เดินตามประวัติ
-   * ไม่งั้นแก้เพดานยกยอดวันลาแล้วจะถูกชุดอัตราย้อนหลังทับทันที
+   * ช่องที่ไม่ใช่อัตราเงินและตั้งอยู่คนละหน้า จึงไม่เดินตามประวัติ
+   * ไม่งั้นแก้เพดานยกยอดวันลาหรือการหักมาสายแล้วจะถูกชุดอัตราย้อนหลังทับทันที
+   *   vacationCarryMax, leaveYearStart  อยู่ที่ /admin/leave
+   *   lateMode, latePerMinute           อยู่ที่หน้าเวลาทำงานและจุดลงเวลา (ATT-P19 ข้อ 7)
    */
-  return { ...hit.rates, vacationCarryMax: s.rates.vacationCarryMax, leaveYearStart: s.rates.leaveYearStart };
+  return {
+    ...hit.rates,
+    vacationCarryMax: s.rates.vacationCarryMax,
+    leaveYearStart: s.rates.leaveYearStart,
+    lateMode: s.rates.lateMode,
+    latePerMinute: s.rates.latePerMinute,
+  };
 }
 
 /**

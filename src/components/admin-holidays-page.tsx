@@ -99,6 +99,8 @@ export function AdminHolidaysPage() {
 
   function save() {
     if (!name.trim()) return;
+    /* รอบที่ปิดแล้วเอาวันหยุดออกไม่ได้ ก็ต้องเพิ่มไม่ได้ด้วย (ATT-P19 ข้อ 8) */
+    if (isLocked(sel)) return;
     d.setDraft({ ...d.draft, [sel]: name.trim() });
     setPopup(false);
   }

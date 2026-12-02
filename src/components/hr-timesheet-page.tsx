@@ -321,7 +321,8 @@ export function HrTimesheetPage() {
         {missing.length > 0 && <MissingBox rows={missing} emp={hr.emp} />}
 
         <div className="scroll-stable min-h-0 flex-1 overflow-auto max-sm:hidden">
-          <table className="data-table cards-sm min-w-[1100px]">
+          {/* จอ 1280 เหลือพื้นที่ราว 980 — กว้างขั้นต่ำ 1100 ทำให้คอลัมน์ "จัดการ" ถูกตัด (ATT-P19 ข้อ 10) */}
+          <table className="data-table cards-sm min-w-[900px]">
             <thead>
               <tr>
                 <th>พนักงาน</th>
@@ -333,16 +334,17 @@ export function HrTimesheetPage() {
                 <Th w={116} unit="ชม.">ชั่วโมงทำงาน</Th>
                 <Th w={104} unit="นาที">มาสาย</Th>
                 <Th w={96} unit="วัน">ลา</Th>
-                <Th w={124} unit="ชม.">โอทีวันธรรมดา</Th>
-                <Th w={116} unit="ชม.">โอทีวันหยุด</Th>
-                <th style={{ width: 150 }}>ต้องตรวจ</th>
+                <Th w={110} unit="ชม.">โอทีวันธรรมดา</Th>
+                <Th w={104} unit="ชม.">โอทีวันหยุด</Th>
+                <th style={{ width: 128 }}>ต้องตรวจ</th>
                 <th className="c" style={{ width: 110 }}>จัดการ</th>
               </tr>
             </thead>
             <tbody>
               {list.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-muted-foreground">
+                  {/* หัวตารางมี 9 ช่อง แถวว่างต้องกว้างเท่ากัน (ATT-P19 ข้อ 3) */}
+                  <td colSpan={9} className="py-12 text-center text-muted-foreground">
                     {tab === "month" ? "ไม่มีพนักงานในรอบนี้" : "ไม่มีพนักงานทดลองงานในรอบนี้"}
                   </td>
                 </tr>
@@ -406,9 +408,11 @@ export function HrTimesheetPage() {
         {tab === "month" ? null : (
           <div className="foot flex-col items-stretch gap-3 text-center sm:flex-row sm:items-center sm:text-left">
             <span className="flex flex-wrap items-center gap-2">
-              คิดค่าจ้างตามวันที่มาทำงานจริง นับถึง {thaiDate(today)}
+              {/* รอบที่จบไปแล้วต้องไม่เขียนว่านับถึงวันนี้ (ATT-P19 ข้อ 2) */}
+              คิดค่าจ้างตามวันที่มาทำงานจริง นับถึง {thaiDate(today < cycle.to ? today : cycle.to)}
               <CycleTag
                 locked={locked}
+                ended={today > cycle.to}
                 open={groupOpen}
                 at={closedAt}
                 by={closedBy}
@@ -757,7 +761,11 @@ function DayDetail({
   async function doFixLate() {
     if (!fixLate || !fixLate.why.trim()) return;
     const min = Number(fixLate.min);
-    if (!Number.isFinite(min) || min < 0) return;
+    /* ใส่ตัวอักษรหรือเลขติดลบ ต้องบอกเหตุ ไม่ใช่กดแล้วเงียบ (ATT-P19 ข้อ 1) */
+    if (!Number.isFinite(min) || min < 0) {
+      setFailed("นาทีมาสายต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป");
+      return;
+    }
     setBusy(fixLate.day);
     const res = await setLateMin(emp.id, fixLate.day, Math.round(min), fixLate.why.trim(), fixLate.was);
     setBusy("");
@@ -1253,12 +1261,15 @@ function CycleTag({
   at,
   by,
   reopened,
+  ended = false,
 }: {
   locked: boolean;
   open: number;
   at: string;
   by: string;
   reopened: number;
+  /** รอบนี้จบไปแล้ว (เลยวันตัดรอบ) แต่ยังไม่ปิด */
+  ended?: boolean;
 }) {
   if (locked) {
     return (
@@ -1276,10 +1287,11 @@ function CycleTag({
       ยังมีรายการต้องตรวจ {open}
     </span>
   ) : (
-    /* ยังไม่ปิดและไม่มีรายการค้างตรวจ — ข้อความตาม mockup (rangetag free) */
+    /* ยังไม่ปิดและไม่มีรายการค้างตรวจ — ข้อความตาม mockup (rangetag free)
+       รอบที่เลยวันตัดรอบแล้วต้องไม่บอกว่ายังไม่จบ (ATT-P19 ข้อ 2) */
     <span className="tag t-miss">
       <i />
-      รอบยังไม่จบ ตัวเลขจะเพิ่มทุกวันทำงาน
+      {ended ? "รอบจบแล้ว รอปิดรอบ" : "รอบยังไม่จบ ตัวเลขจะเพิ่มทุกวันทำงาน"}
     </span>
   );
 }
