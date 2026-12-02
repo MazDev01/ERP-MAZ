@@ -1,5 +1,5 @@
-import { bkkNow, bkkOf, fromBkk } from "./format";
-import { settings, settingsLive } from "./system-settings";
+import { bkkNow, bkkOf, fromBkk, toIsoDate } from "./format";
+import { attOn, settings, settingsLive } from "./system-settings";
 /*
  * เวลาทำงานของบริษัท — ผู้ดูแลระบบตั้งได้ที่ /admin/schedule (เก็บใน system-settings.ts)
  *
@@ -25,6 +25,19 @@ export function roleShift(role: string = shiftRole) {
   /* ก่อน goLive วาดด้วยเวลาบริษัทเหมือนฝั่งเซิร์ฟเวอร์ ไม่งั้น hydrate ไม่ตรง (ดู system-settings) */
   const own = settingsLive() ? sc.shifts?.[role] : undefined;
   return { start: own?.start ?? sc.start, end: own?.end ?? sc.end };
+}
+
+/**
+ * กะของวันนั้น ๆ ตามประวัติเวลาทำงาน (ATT-P17)
+ * หน้าตั้งค่าบอกว่าเวลาชุดใหม่ "มีผลตั้งแต่วันที่เลือกเป็นต้นไป" วันเก่าจึงต้องถูกตัดสินด้วยชุดของวันนั้น
+ * ไม่มีประวัติถึงวันนั้น = ใช้กะที่ตั้งไว้ปัจจุบัน · บทบาทที่มีกะของตัวเองยังใช้กะของตัวเอง (ไม่มีประวัติรายบทบาท)
+ */
+export function shiftOnDate(iso: string, role: string = shiftRole) {
+  const cur = roleShift(role);
+  if (!settingsLive()) return cur;
+  if (settings().schedule.shifts?.[role]) return cur;
+  const hit = attOn(iso);
+  return hit ? { start: hit.times.start, end: hit.times.end } : cur;
 }
 
 /** เวลาเริ่มนับโอทีของบทบาทนั้น — ห่างจากเวลาเลิกงานเท่ากับของบริษัท (เลิก 18:00 เริ่มโอที 19:00) */
@@ -100,14 +113,16 @@ export function scheduleTimeOn(sameDayAs: Date, hhmm: string) {
  */
 export function lateMinutes(punchIn: Date, role?: string) {
   const sc = settings().schedule;
-  const start = scheduleTimeOn(punchIn, role === undefined ? WORK_SCHEDULE.start : roleShift(role).start);
+  /* วันของบัตรใบนั้นใช้กะที่มีผลในวันนั้น ไม่ใช่กะที่เพิ่งตั้งวันนี้ (ATT-P17) */
+  const sh = shiftOnDate(toIsoDate(bkkOf(punchIn)), role ?? shiftRole);
+  const start = scheduleTimeOn(punchIn, sh.start);
   const diff = Math.floor((punchIn.getTime() - start.getTime()) / 60_000);
   return diff > sc.lateGraceMinutes ? diff : 0;
 }
 
 /** ออกก่อนเวลากี่นาที (0 = ไม่ได้ออกก่อน) */
 export function earlyLeaveMinutes(punchOut: Date) {
-  const end = scheduleTimeOn(punchOut, WORK_SCHEDULE.end);
+  const end = scheduleTimeOn(punchOut, shiftOnDate(toIsoDate(bkkOf(punchOut))).end);
   const diff = Math.floor((end.getTime() - punchOut.getTime()) / 60_000);
   return diff > 0 ? diff : 0;
 }
@@ -166,12 +181,14 @@ export function leaveWindowOf(
   return { from: start, to: end };
 }
 
+/** กะที่ใช้คิด — ไม่ส่งมาคือกะปัจจุบันของคนที่ล็อกอินอยู่ (ส่ง shiftOnDate(วัน) มาเพื่อคิดวันเก่า) */
+export type Shift = { start: string; end: string };
+
 /** ลาคลุมทั้งกะ = ไม่ต้องมาทำงานวันนั้น */
-export function isFullDayLeave(leave: LeaveWindow) {
+export function isFullDayLeave(leave: LeaveWindow, sh?: Shift) {
+  const s = sh ?? WORK_SCHEDULE;
   return Boolean(
-    leave &&
-      leave.from <= minutesOfDay(WORK_SCHEDULE.start) &&
-      leave.to >= minutesOfDay(WORK_SCHEDULE.end),
+    leave && leave.from <= minutesOfDay(s.start) && leave.to >= minutesOfDay(s.end),
   );
 }
 
@@ -179,19 +196,19 @@ export function isFullDayLeave(leave: LeaveWindow) {
  * ลาคาบเวลาเข้างาน → เริ่มงานตอนลาหมด
  * ลาทั้งวันให้กะยุบเป็นศูนย์ ไม่งั้นจะได้กะกลับหัวแบบ 18:00–09:00
  */
-export function expectedInMinutes(leave: LeaveWindow) {
-  const start = minutesOfDay(WORK_SCHEDULE.start);
-  if (isFullDayLeave(leave)) return start;
+export function expectedInMinutes(leave: LeaveWindow, sh?: Shift) {
+  const start = minutesOfDay((sh ?? WORK_SCHEDULE).start);
+  if (isFullDayLeave(leave, sh)) return start;
   return leave && leave.from <= start && leave.to > start
     ? backAfterLunch(leave.to)
     : start;
 }
 
 /** ลาคาบเวลาเลิกงาน → เลิกได้ตอนลาเริ่ม */
-export function expectedOutMinutes(leave: LeaveWindow) {
-  const start = minutesOfDay(WORK_SCHEDULE.start);
-  const end = minutesOfDay(WORK_SCHEDULE.end);
-  if (isFullDayLeave(leave)) return start;
+export function expectedOutMinutes(leave: LeaveWindow, sh?: Shift) {
+  const start = minutesOfDay((sh ?? WORK_SCHEDULE).start);
+  const end = minutesOfDay((sh ?? WORK_SCHEDULE).end);
+  if (isFullDayLeave(leave, sh)) return start;
   return leave && leave.to >= end && leave.from < end
     ? leaveBeforeLunch(leave.from)
     : end;
@@ -232,8 +249,10 @@ export function formatMinutesOfDay(m: number) {
  * กะของวันนั้นหลังหักวันลา (เป็นนาทีของวัน)
  * ลาคาบเวลาเข้า → เริ่มช้าลง · ลาคาบเวลาเลิก → เลิกเร็วขึ้น
  */
-export function shiftOf(leave: LeaveWindow) {
-  return { in: expectedInMinutes(leave), out: expectedOutMinutes(leave) };
+export function shiftOf(leave: LeaveWindow, iso?: string, role?: string) {
+  /* ส่งวันมาด้วย = คิดด้วยกะที่มีผลในวันนั้น (ATT-P17) */
+  const sh = iso ? shiftOnDate(iso, role ?? shiftRole) : undefined;
+  return { in: expectedInMinutes(leave, sh), out: expectedOutMinutes(leave, sh) };
 }
 
 /**

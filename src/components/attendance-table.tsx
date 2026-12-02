@@ -4,7 +4,7 @@ import { bkkNow, bkkOf, toIsoDate } from "@/lib/format";
 
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { dayKey, recordsOfDay, type PunchRecord } from "@/lib/attendance";
+import { actualMsOfDay, dayKey, recordsOfDay, type PunchRecord } from "@/lib/attendance";
 import {
   getClockServerSnapshot,
   getClockSnapshot,
@@ -25,7 +25,6 @@ import {
   leaveWindowOf,
   minutesOfTime,
   shiftOf,
-  actualMinutesOf,
   type LeaveWindow,
 } from "@/lib/work-schedule";
 import { ChevronLeftIcon, ChevronRightIcon } from "./icons";
@@ -77,6 +76,8 @@ type DayRow = {
   isToday: boolean;
   inMin: number | null;
   outMin: number | null;
+  /** นาทีที่อยู่ทำงานจริงของวัน — รวมทีละรอบ ไม่นับช่วงที่ออกไปข้างนอก (ATT-P17) */
+  workedMin: number;
   leave: LeaveWindow;
   leaveName: string;
   /** ใบลาของวันนั้นยังรออนุมัติอยู่ — ยังไม่หักสิทธิ์และยังไม่ใช่วันลา */
@@ -153,10 +154,7 @@ export function AttendanceTable() {
   const safePage = Math.min(page, maxPage);
   const from = (safePage - 1) * PER_PAGE;
   const list = scoped.slice(from, from + PER_PAGE);
-  const totalMinutes = scoped.reduce(
-    (sum, r) => sum + actualMinutesOf(r.inMin, r.outMin),
-    0,
-  );
+  const totalMinutes = scoped.reduce((sum, r) => sum + r.workedMin, 0);
 
   return (
     <div className="space-y-4">
@@ -326,10 +324,10 @@ export function AttendanceTable() {
 }
 
 function Row({ row }: { row: DayRow }) {
-  const s = shiftOf(row.leave);
+  const s = shiftOf(row.leave, row.key);
   const status = statusOf(row);
   /* แสดงชั่วโมงที่อยู่จริง · เงินเดือนคิดเฉพาะในกะ (ไม่เกิน 8 ชม.) ที่ workedMinutesOf */
-  const worked = actualMinutesOf(row.inMin, row.outMin);
+  const worked = row.workedMin;
   /* ฝ่ายบุคคลแก้นาทีของวันนั้นไว้ ให้ใช้ค่านั้น ไม่ใช่คิดใหม่จากเวลาเข้า (ATT-P12) */
   const lateM =
     row.lateEdit != null
@@ -396,13 +394,13 @@ function Row({ row }: { row: DayRow }) {
 
 /** แถวเดียวกันแต่จัดเป็นการ์ดสำหรับจอแคบ */
 function MobileRow({ row }: { row: DayRow }) {
-  const s = shiftOf(row.leave);
+  const s = shiftOf(row.leave, row.key);
   const status = statusOf(row);
-  const worked = actualMinutesOf(row.inMin, row.outMin);
+  const worked = row.workedMin;
   const lateM = status === "late" && row.inMin != null ? row.inMin - s.in : 0;
   const earlyM = status === "early" && row.outMin != null ? s.out - row.outMin : 0;
   /* กะของวันนี้ต่างจากกะมาตรฐานไหม — ต่างเมื่อวันนั้นมีใบลาครึ่งวันหรือลาทั้งวัน */
-  const std = shiftOf(null);
+  const std = shiftOf(null, row.key);
   const offShift = s.in !== std.in || s.out !== std.out;
 
   return (
@@ -474,7 +472,7 @@ function hhmm(m: number | null) {
 }
 
 function statusOf(r: DayRow): Status {
-  const s = shiftOf(r.leave);
+  const s = shiftOf(r.leave, r.key);
   /* แจ้งทำงานที่บ้านไว้และไม่ได้ตอกบัตร — เป็นวันทำงาน ไม่ใช่ขาดบันทึก (รอบที่ 127) */
   if (r.wfh && r.inMin == null) return "wfh";
   const required = Math.max(0, s.out - s.in);
@@ -550,6 +548,8 @@ function buildRows(
       isToday: key === todayKey,
       inMin: first ? minutesOfTime(new Date(first.at)) : null,
       outMin: last ? minutesOfTime(new Date(last.at)) : null,
+      /* รวมทีละรอบเหมือนหน้า "เวลาทำงาน" — รอบที่ยังไม่ตอกออกยังไม่นับ ตัวเลขเดินสดอยู่หน้าแรก (ATT-P17) */
+      workedMin: Math.round(actualMsOfDay(dayRecords, 0) / 60_000),
       leave: leaveWindowOf(leave),
       leaveName: leave?.type ?? waiting?.type ?? "",
       leaveWaiting: Boolean(waiting),
