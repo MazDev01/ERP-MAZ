@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AndroidIcon,
   CheckIcon,
@@ -10,6 +10,12 @@ import {
   PhoneIcon,
   ShareIcon,
 } from "./icons";
+import {
+  deviceLabel,
+  deviceReady,
+  registerDevice,
+  senderInfo,
+} from "@/lib/notify-test";
 import {
   enableNotify,
   install,
@@ -28,6 +34,24 @@ export type RowState = "ok" | "no" | "wait";
 export function InstallPage() {
   const pwa = usePwa();
   const [msg, setMsg] = useState<PwaResult | null>(null);
+  /*
+   * เครื่องนี้ลงทะเบียนกับเซิร์ฟเวอร์แล้วหรือยัง — ไม่ใช่แค่ "อนุญาตแล้ว"
+   * คนที่เคยกดปุ่มเดิม (ขอสิทธิ์อย่างเดียว) ต้องกดซ้ำได้ ไม่ใช่เห็นปุ่มจางค้างไว้
+   */
+  const [known, setKnown] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void deviceReady()
+      .then((e) => {
+        if (alive) setKnown(Boolean(e));
+      })
+      .catch(() => {
+        if (alive) setKnown(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [msg]);
 
   /* ชนิดของเครื่องอ่านได้เฉพาะบนเบราว์เซอร์ รอให้ hydrate เสร็จก่อน
      ไม่งั้น HTML ที่เซิร์ฟเวอร์ส่งมากับที่เบราว์เซอร์วาดจะไม่ตรงกัน */
@@ -38,6 +62,32 @@ export function InstallPage() {
 
   async function run(fn: () => Promise<PwaResult>) {
     setMsg(await fn());
+  }
+
+  /*
+   * เปิดการแจ้งเตือน = ขอสิทธิ์ "แล้วลงทะเบียนเครื่องกับเซิร์ฟเวอร์" ด้วย
+   * ของเดิมขอแค่สิทธิ์ เครื่องจึงไม่เคยอยู่ในตาราง push_devices แล้วเซิร์ฟเวอร์ส่งไม่ถึง
+   * (เจอตอนทำระบบเตือนลงเวลา รอบที่ 211 · ATT-P20)
+   */
+  async function turnOn(): Promise<PwaResult> {
+    const perm = await enableNotify();
+    if (!perm.ok) return perm;
+    const sender = await senderInfo();
+    if (!sender)
+      return { ok: false, reason: "ระบบยังไม่ได้ตั้งกุญแจแจ้งเตือน — แจ้งผู้ดูแลระบบ" };
+    const got = await registerDevice(sender.publicKey, deviceLabel());
+    if (got.ok)
+      return {
+        ok: true,
+        reason: "เปิดแล้ว · เครื่องนี้จะได้รับแจ้งเตือนจากระบบ เช่นเตือนเข้างานและผลอนุมัติใบลา",
+      };
+    /* ข้อความจากเบราว์เซอร์เป็นภาษาอังกฤษ แปลเป็นทางแก้ที่ทำตามได้ */
+    if (/permission/i.test(got.reason))
+      return {
+        ok: false,
+        reason: "เบราว์เซอร์ปฏิเสธการลงทะเบียน — เปิดการแจ้งเตือนของเว็บนี้ในตั้งค่าเบราว์เซอร์ แล้วลองใหม่",
+      };
+    return got;
   }
 
   return (
@@ -163,11 +213,11 @@ export function InstallPage() {
           </button>
           <button
             type="button"
-            onClick={() => run(enableNotify)}
-            disabled={pwa.notify === "granted"}
+            onClick={() => run(turnOn)}
+            disabled={known === true}
             className="btn glass-thin h-11 rounded-[22px] px-[22px] text-sm disabled:opacity-45"
           >
-            {pwa.notify === "granted" ? "เปิดการแจ้งเตือนแล้ว" : "เปิดการแจ้งเตือน"}
+            {known === true ? "เปิดการแจ้งเตือนแล้ว" : "เปิดการแจ้งเตือน"}
           </button>
           <button
             type="button"
