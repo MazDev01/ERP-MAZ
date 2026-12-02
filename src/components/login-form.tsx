@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AccountLocked, type LockReason } from "./account-locked";
 import { LoginScene } from "./login-scene";
@@ -52,7 +51,6 @@ function homeAfterLogin(r: Role) {
 }
 
 export function LoginForm() {
-  const router = useRouter();
   /* ค่าที่ผู้ใช้พิมพ์เอง — null คือยังไม่แตะ ให้ใช้ชื่อที่จดจำไว้บนเครื่องนี้แทน */
   const [typedUser, setTypedUser] = useState<string | null>(null);
   const [password, setPassword] = useState("");
@@ -158,7 +156,8 @@ export function LoginForm() {
       markLogin(key, bkkStamp());
       setBusy(true);
       /* ไม่ถามตั้งรหัสผ่านใหม่ เพราะทางนี้ไม่ได้ใช้รหัสผ่านเลย */
-      router.replace(homeAfterLogin(role));
+      /* โหลดหน้าใหม่ทั้งหน้า เพื่อให้ทุกอย่างเริ่มจากของคนที่เพิ่งเข้าระบบ (ATT-P06) */
+      window.location.assign(homeAfterLogin(role));
       return;
     }
     /* ช่องว่างขึ้นแดงพร้อมข้อความ แล้วพาเคอร์เซอร์ไปช่องแรกที่ว่าง */
@@ -220,7 +219,7 @@ export function LoginForm() {
         signIn();
         keepDevice(user);
         setBusy(true);
-        router.replace(res.mustChange ? "/set-password" : homeAfterLogin(r));
+        window.location.assign(res.mustChange ? "/set-password" : homeAfterLogin(r));
       })();
       return;
     }
@@ -265,7 +264,7 @@ export function LoginForm() {
       keepDevice(user);
       markLogin(key, bkkStamp());
       setBusy(true);
-      router.replace(mustReset ? "/set-password" : homeAfterLogin(r));
+      window.location.assign(mustReset ? "/set-password" : homeAfterLogin(r));
     }, 1600);
   }
 

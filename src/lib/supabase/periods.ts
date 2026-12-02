@@ -3,6 +3,7 @@
 import { signedIn, supabase } from "./client";
 import { loadPeople, personById } from "./people";
 import { bkkNow, pad2 } from "../format";
+import { settings } from "../system-settings";
 import { fillPeriod, type PayGroup, type Period, type Reopen } from "../hr-data";
 
 /*
@@ -21,14 +22,30 @@ const BACK_MONTHS = 6;
 
 const monthOf = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
 
-/** เดือนนี้ย้อนหลังไป BACK_MONTHS เดือน (เวลาไทย) เรียงจากเก่าไปใหม่ */
+/**
+ * เดือนนี้ย้อนหลังไป BACK_MONTHS เดือน (เวลาไทย) เรียงจากเก่าไปใหม่
+ *
+ * รวม "รอบที่มีวันนี้อยู่" เสมอ — รอบเงินเดือนตัดวันที่ 25 วันที่ 26 ถึงสิ้นเดือน
+ * จึงเป็นของรอบเดือนถัดไป ถ้าไม่ใส่เข้าไป ฝ่ายบุคคลจะเลือกรอบที่มีวันนี้ไม่ได้
+ * ต้องรอถึงวันที่ 1 (รายงานปัญหา ATT-P08)
+ */
 export function recentMonths(): string[] {
   const now = bkkNow();
   const out: string[] = [];
   for (let i = BACK_MONTHS - 1; i >= 0; i -= 1) {
     out.push(monthOf(new Date(now.getFullYear(), now.getMonth() - i, 1)));
   }
+  const cur = cycleMonthOf(now);
+  if (!out.includes(cur)) out.push(cur);
   return out;
+}
+
+/** รอบ (เดือนของรอบเงินเดือน) ที่วันนี้ตกอยู่ — หลังวันตัดรอบนับเป็นรอบของเดือนถัดไป */
+function cycleMonthOf(now: Date): string {
+  const cut = settings().schedule.payCutDay || 25;
+  return now.getDate() > cut
+    ? monthOf(new Date(now.getFullYear(), now.getMonth() + 1, 1))
+    : monthOf(now);
 }
 
 /** รายการเดือนตอนยังอ่านฐานข้อมูลไม่เสร็จ — ว่างจริง ไม่มีรอบไหนปิด */

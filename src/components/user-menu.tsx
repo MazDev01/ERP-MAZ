@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useProfile } from "@/lib/profile-data";
 import { useMyRoles } from "@/lib/hr-link";
 import { roleLabel, useRole } from "@/lib/role";
 import { useProfilePhoto } from "@/lib/profile-store";
 import { clearSession } from "@/lib/local-data";
+import { signOut } from "@/lib/supabase/client";
 import { ConfirmDialog } from "./confirm-dialog";
 import { DownloadIcon, LockIcon, LogoutIcon, UserIcon } from "./icons";
 
@@ -20,7 +20,6 @@ function initials(name: string) {
 export function UserMenu({ variant = "top" }: { variant?: "top" | "bar" }) {
   /* "bar" = ปุ่มในแถบล่างบนมือถือ — เมนูต้องคลี่ขึ้นจากขอบล่าง ไม่ใช่ห้อยใต้ปุ่ม */
   const bar = variant === "bar";
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   /* ออกจากระบบแล้วย้อนกลับเองไม่ได้ ต้องถามก่อนเสมอ */
   const [askLogout, setAskLogout] = useState(false);
@@ -183,10 +182,17 @@ export function UserMenu({ variant = "top" }: { variant?: "top" | "bar" }) {
         onCancel={() => setAskLogout(false)}
         onConfirm={() => {
           setAskLogout(false);
-          /* ลืมว่าใครล็อกอินอยู่ก่อนออก — ไม่งั้นคนที่มาใช้เครื่องต่อเปิดหน้าเดิมแล้วเห็นข้อมูลของคนก่อน
-             (งานที่กรอกไว้ยังอยู่ครบ ล้างเฉพาะตัวบอกว่าใครใช้อยู่) */
-          clearSession();
-          router.push("/login");
+          /*
+           * ออกจากระบบต้องออกจริง: ตัด session ที่ฝั่งฐานข้อมูล ล้างธงในเครื่อง
+           * แล้วโหลดหน้าใหม่ทั้งหน้า เพื่อทิ้งข้อมูลที่ค้างอยู่ในหน่วยความจำของแท็บ
+           * (ชื่อคนก่อน บทบาท บัตรตอก ค่าตั้งค่า) — ของเดิมล้างแค่ธง คนถัดไปจึงเห็นของคนก่อน
+           * จนกว่าจะกด F5 (รายงานปัญหา ATT-P06)
+           */
+          void signOut().finally(() => {
+            clearSession();
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- ตั้งใจโหลดใหม่ทั้งหน้า เพื่อล้างข้อมูลของคนก่อน (ATT-P06)
+            window.location.assign("/login");
+          });
         }}
       />
     </div>

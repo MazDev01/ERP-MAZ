@@ -30,6 +30,20 @@ export function supabase() {
  * นี่เป็นแค่การกันคำขอที่รู้อยู่แล้วว่าไม่ผ่าน ไม่ใช่การตรวจสิทธิ์
  * สิทธิ์จริงตัดสินที่ฐานข้อมูล (RLS) เสมอ
  */
+/**
+ * ออกจากระบบจริงที่ฝั่ง Supabase — ปุ่มออกจากระบบเคยล้างแค่ธงในเครื่อง
+ * การเข้าระบบของคนก่อนจึงยังอยู่ คนถัดไปบนเครื่องเดียวกันเห็นข้อมูลของคนก่อน (ATT-P06)
+ */
+export async function signOut(): Promise<void> {
+  const sb = supabase();
+  if (!sb) return;
+  try {
+    await sb.auth.signOut();
+  } catch {
+    /* ออกไม่สำเร็จ (เน็ตหลุด) — ฝั่งเครื่องยังล้างต่อได้ */
+  }
+}
+
 export async function signedIn(): Promise<boolean> {
   const sb = supabase();
   if (!sb) return false;

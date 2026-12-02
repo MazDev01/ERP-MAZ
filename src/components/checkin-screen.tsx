@@ -72,6 +72,9 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
   const notify = useNotifySettings();
   const [done, setDone] = useState<{ title: string; note: string } | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
+  /* กำลังบันทึกอยู่ และโหมดที่ตรึงไว้ระหว่างบันทึก — กันกล่องสลับไปหน้าออกงาน (ATT-P04) */
+  const [saving, setSaving] = useState(false);
+  const [pending, setPending] = useState<"in" | "out" | null>(null);
   /* ปิดกล่องระหว่างรอพิกัดแล้วผลมาทีหลัง ต้องไม่บันทึกเข้างานเอง — นับรอบไว้เทียบ */
   const attempt = useRef(0);
 
@@ -224,7 +227,12 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
     : "";
 
   const popAt = now;
-  const popMode = mode;
+  /*
+   * โหมดของกล่องต้องจำไว้ตั้งแต่ตอนกดปุ่ม ไม่ใช่คิดใหม่จาก isWorking ทุกครั้งที่วาด
+   * ระหว่างบันทึกการเข้างาน แถวใหม่ถูกใส่ล่วงหน้า isWorking จึงกลายเป็นจริงทันที
+   * กล่องเลยสลับไปเป็นหน้าจอ "ยืนยันออกงาน" ทั้งที่ยังบันทึกเข้างานไม่เสร็จ (ATT-P04)
+   */
+  const popMode = pending ?? mode;
   const popLeave = leaveWindow;
   const popExpectOut = expectedOutMinutes(popLeave);
   const popMin = popAt ? minutesOfTime(popAt) : 0;
@@ -308,6 +316,9 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
     /* ตอนรอพิกัดนาฬิกาเดินไปแล้ว — ใช้เวลาตอนที่บันทึกจริง ไม่ใช่ตอนกดปุ่ม */
     const at = geo ? new Date() : popAt;
     if (!at) return;
+    /* ตรึงโหมดไว้ตลอดการบันทึก แล้วปล่อยเมื่อจบ (สำเร็จหรือไม่ก็ตาม) */
+    setPending(popMode);
+    setSaving(true);
 
     const record: PunchRecord = {
       id: newId(),
@@ -319,7 +330,9 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
     /* ต่อฐานข้อมูลแล้วต้องรอให้บันทึกผ่านก่อนจะบอกว่าสำเร็จ
        ไม่ขึ้นเครื่องหมายถูกทั้งที่ยังไม่ได้ลงฐานข้อมูล */
     const saved = await addRecord(record);
+    setSaving(false);
     if (!saved.ok) {
+      setPending(null);
       setCheck({
         phase: "outside",
         geo: geo ?? { status: "off" },
@@ -330,6 +343,7 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
       return;
     }
     setCheck(null);
+    setPending(null);
 
     const t = `${formatClock(at)} น.`;
     if (popMode === "out") {
@@ -752,6 +766,18 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
               </div>
             ) : check?.phase === "outside" ? (
               <OutsidePanel check={check} onRetry={() => void checkIn()} onCancel={closePop} />
+            ) : saving ? (
+              /* กำลังบันทึกอยู่ — ห้ามมีปุ่มของอีกโหมดให้กด (ATT-P04) */
+              <div className="flex flex-col items-center pt-7" aria-live="polite">
+                <span className="relative grid size-16 place-items-center rounded-full bg-[var(--warning-soft)] text-primary">
+                  <span className="halo absolute size-16 rounded-full bg-primary/25" aria-hidden="true" />
+                  <ClockIcon className="relative size-7" strokeWidth={2} />
+                </span>
+                <h2 id="pop-title" className="mt-4 text-xl font-semibold">
+                  {popMode === "in" ? "กำลังบันทึกเวลาเข้างาน" : "กำลังบันทึกเวลาออกงาน"}
+                </h2>
+                <p className="mt-2 text-[14px] text-muted-foreground">รอสักครู่ อย่าเพิ่งปิดหน้านี้</p>
+              </div>
             ) : popMode === "in" ? (
               /* เข้างานที่ไม่ต้องตรวจพื้นที่บันทึกไปแล้ว รอกล่องสำเร็จขึ้น */
               null
