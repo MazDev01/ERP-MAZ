@@ -112,9 +112,15 @@ export function HrTimesheetPage() {
   });
 
   const period = hr.periods.find((p) => p.month === month)!;
-  /* ปิดรอบทีละกลุ่ม ปุ่มและสถานะจึงอ่านจากแท็บที่เปิดอยู่ */
   const group: PayGroup = tab === "month" ? "month" : "day";
-  const locked = group === "month" ? period.closed : period.dayClosed;
+  /*
+   * ปิดรอบกลุ่มไหนก็ตาม ฐานข้อมูลล็อกทั้งเดือนให้ทุกคน (payroll_locked_until ไม่แยกกลุ่ม)
+   * หน้าจอจึงต้องถือว่าล็อกทั้งหน้า ไม่ใช่ล็อกเฉพาะแท็บที่เปิดอยู่
+   * ของเดิมอีกแท็บยังขึ้นปุ่มเติมเวลา/แก้นาที แล้วกดบันทึกไม่ผ่าน (รายงานปัญหา ATT-P07)
+   */
+  const locked = period.closed || period.dayClosed;
+  /* กลุ่มนี้ปิดไปแล้วหรือยัง — ใช้กับปุ่ม "ปิดรอบ" ของแท็บนี้เท่านั้น */
+  const groupClosed = group === "month" ? period.closed : period.dayClosed;
   const cycle = hrCycle(month);
 
   /* คนที่มีรายการต้องตรวจขึ้นก่อน เพราะนั่นคือสิ่งเดียวที่กั้นไม่ให้ปิดรอบ */
@@ -257,7 +263,7 @@ export function HrTimesheetPage() {
       <section className={`panel glass flex flex-col ${mgroup === null ? "max-md:hidden!" : ""}`}>
         <div className="strip">
           {/* แท็บสลับกลุ่มเอาออก — เลือกกลุ่มจากเมนูย่อย "พนักงาน / ทดลองงาน" แทน (ระบบต้นฉบับ 5 ต.ค. 2569) */}
-          {locked ? (
+          {groupClosed ? (
             /* ปิดแล้วปิดเลย ป้ายแทนที่ปุ่ม ไม่มีทางเปิดกลับ */
             <span className="tag t-ok my-2 ml-auto">
               <i />
@@ -281,7 +287,15 @@ export function HrTimesheetPage() {
         </div>
 
         {/* บนมือถือไม่มีการชี้ค้าง เหตุผลที่ปิดรอบไม่ได้จึงต้องอยู่บนหน้าจอ ไม่ใช่ซ่อนใน title */}
-        {!locked && closeWhy && (
+        {/* อีกกลุ่มปิดไปแล้ว = ทั้งเดือนถูกล็อก ต้องบอกให้รู้ ไม่ใช่ปล่อยให้กดแล้วเด้งว่าบันทึกไม่ได้ */}
+        {locked && !groupClosed && (
+          <p className="border-b border-border px-4 py-2.5 text-[12.5px] text-[var(--warning)]">
+            อีกกลุ่มปิดรอบเดือนนี้ไปแล้ว ({thaiDate(closedAt)}) — แก้เวลาย้อนหลังของเดือนนี้ไม่ได้อีกทุกกลุ่ม
+            ปิดรอบของกลุ่มนี้ได้ตามปกติเพื่อสรุปยอด
+          </p>
+        )}
+
+        {!groupClosed && closeWhy && (
           <p className="border-b border-border px-4 py-2.5 text-[12.5px] text-muted-foreground sm:hidden">
             ยังปิดรอบไม่ได้ — {closeWhy}
           </p>
@@ -359,7 +373,7 @@ export function HrTimesheetPage() {
         </PhoneList>
 
         {/* มือถือ: ปุ่มปิดรอบอยู่ท้ายรายการ เต็มความกว้าง (ต้นแบบ pay-bottom ชุด 1 ต.ค. 2569) */}
-        {!locked && (
+        {!groupClosed && (
           <div className="px-4 pt-3.5 md:hidden">
             <button
               type="button"
@@ -411,7 +425,7 @@ export function HrTimesheetPage() {
         />
       )}
 
-      {closing && !locked && (
+      {closing && !groupClosed && (
         <CloseDialog
           month={month}
           group={group}
@@ -1116,11 +1130,13 @@ function CloseDialog({
                แต่ต้องเห็นก่อนกด ไม่ใช่ไปรู้ตอนมีคนทักว่าตัวเลขไม่ตรง */
             <p className="mt-3 rounded-[11px] border border-[rgba(180,99,11,.25)] bg-[var(--warning-soft)] px-3.5 py-3 text-[12.5px] leading-relaxed text-[var(--warning)]">
               รอบนี้ยังมีใบลาหรือใบโอทีที่ผู้อนุมัติยังไม่ตัดสิน {pending} ใบ
-              ถ้าอนุมัติหลังปิดรอบ ตัวเลขจะไม่ตรงกับที่ปิดไป
+              ปิดรอบแล้วใบที่ตกอยู่ในเดือนนี้จะตัดสินไม่ได้อีก ทั้งใบลา ใบโอที และใบเบิกค่าใช้จ่าย
+              ให้ผู้อนุมัติเคลียร์ให้จบก่อนปิด
             </p>
           )}
           <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground max-sm:rounded-[14px] max-sm:bg-[#FFF6E5] max-sm:px-3.5 max-sm:py-3 max-sm:text-[13px] max-sm:text-[#7A4A07]">
-            ปิดรอบแล้วแก้ไขข้อมูลของกลุ่มนี้ไม่ได้อีก และข้อมูลจะถูกส่งไปยังการคำนวณเงินเดือน ตรวจให้ครบก่อนกดปิด
+            ปิดรอบแล้วเดือนนี้ถูกล็อกทั้งบริษัท — ทุกกลุ่มแก้เวลาย้อนหลังไม่ได้ และใบลา ใบโอที
+            กับใบเบิกค่าใช้จ่ายที่ตกอยู่ในเดือนนี้จะตัดสินไม่ได้อีก · ข้อมูลจะถูกส่งไปยังการคำนวณเงินเดือน ตรวจให้ครบก่อนกดปิด
           </p>
         </>
     </Sheet>
