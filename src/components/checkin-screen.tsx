@@ -97,8 +97,19 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
   const live = useLiveGeo(!isWorking);
   const rounds = toSessions(todayRecords).length;
 
-  const leave = today ? leavesOnDate(leaveRecords, today)[0] : undefined;
+  /*
+   * ยื่นใบลา ≠ ได้ลา (ผู้ใช้ตัดสิน 24 ก.ย. 2569) — กะของวันยุบตามใบที่ "อนุมัติแล้ว" เท่านั้น
+   * ของเดิมหน้านี้ใช้ใบที่ยังรออนุมัติด้วย จึงบอกว่าไม่ต้องตอกบัตรและชั่วโมงเป็น 0
+   * ขณะที่ /records หน้าฝ่ายบุคคล และเงินเดือน นับเฉพาะใบที่อนุมัติแล้ว (ATT-P22)
+   */
+  const okLeave = (day: string) =>
+    leavesOnDate(leaveRecords, day).find((r) => r.status === "อนุมัติแล้ว");
+  const leave = today ? okLeave(today) : undefined;
   const leaveWindow = leaveWindowOf(leave);
+  /** ใบลาของวันนี้ที่ยังไม่มีใครตัดสิน — บอกไว้ให้รู้ แต่ยังไม่ยุบกะ */
+  const leaveWait = today
+    ? leavesOnDate(leaveRecords, today).find((r) => r.status === "รอการอนุมัติ")
+    : undefined;
   const expectIn = expectedInMinutes(leaveWindow);
   const expectOut = expectedOutMinutes(leaveWindow);
   const requiredMin = requiredMinutes(leaveWindow);
@@ -122,7 +133,7 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
   const viewIsToday = viewDay === today;
   const viewRecords = viewDay ? recordsOfDay(records, viewDay) : [];
   const viewLeave =
-    viewIsToday || !viewDay ? leaveWindow : leaveWindowOf(leavesOnDate(leaveRecords, viewDay)[0]);
+    viewIsToday || !viewDay ? leaveWindow : leaveWindowOf(okLeave(viewDay));
   /* ทำงานข้ามคืนอยู่ — ใบเข้างานเป็นของเมื่อวาน แต่ช่อง "เวลาเข้างาน" ของวันนี้ต้องไม่ว่าง
      ไม่งั้นคนที่กำลังทำงานอยู่เห็น --:-- ทั้งที่เพิ่งตอกเข้าไปเมื่อสี่ชั่วโมงก่อน */
   const viewIn =
@@ -177,7 +188,7 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
       const rows = recordsOfDay(records, iso);
       if (!rows.length) continue;
       days += 1;
-      const lv = leaveWindowOf(leavesOnDate(leaveRecords, iso)[0]);
+      const lv = leaveWindowOf(okLeave(iso));
       minutes += Math.round(workedMsOfDay(rows, iso === today ? (tick ?? 0) : 0, lv) / 60000);
       const first = rows.find((r) => r.type === "in");
       if (first) {
@@ -207,7 +218,7 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
         in: inAt ? formatClock(new Date(inAt.at)) : null,
         out: outAt ? formatClock(new Date(outAt.at)) : null,
         minutes: Math.round(
-          workedMsOfDay(rows, iso === today ? (tick ?? 0) : 0, leaveWindowOf(leavesOnDate(leaveRecords, iso)[0])) / 60000,
+          workedMsOfDay(rows, iso === today ? (tick ?? 0) : 0, leaveWindowOf(okLeave(iso))) / 60000,
         ),
       });
     }
@@ -269,11 +280,16 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
     setCheck(null);
   }
 
+  /** ข้อความต่อท้ายเมื่อมีใบลาของวันนี้รออนุมัติอยู่ — ยังไม่ใช่วันลา ต้องตอกบัตรตามปกติ */
+  const waitNote = leaveWait
+    ? ` · ยื่นลาไว้ ${leaveWait.type} เลขที่ ${leaveWait.id} · รออนุมัติ (ยังไม่นับเป็นวันลา)`
+    : "";
+
   function homeNote() {
     if (requiredMin === 0 && leaveWindow)
       return "วันนี้คุณลาทั้งวัน ไม่ต้องตอกบัตร — ถ้าเข้ามาทำงานก็ตอกได้ตามปกติ";
     if (checkedOut)
-      return "ออกงานแล้ววันนี้ — ถ้ากลับเข้ามาทำงานต่อ กดเข้างานได้อีก";
+      return `ออกงานแล้ววันนี้ — ถ้ากลับเข้ามาทำงานต่อ กดเข้างานได้อีก${waitNote}`;
     if (isWorking) {
       if (!popupOn(notify, "checkout"))
         return `เลิกงานเวลา ${formatMinutesOfDay(expectOut)} น. · ปิดการเตือนเช็คเอาท์ไว้`;
@@ -290,7 +306,7 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
     if (pushDev === false)
       return `${head}เครื่องนี้ยังไม่ได้เปิดรับแจ้งเตือน — เปิดที่โปรไฟล์ › การแจ้งเตือน`;
     const lead = formatMinutesOfDay(Math.max(0, expectIn - notify.leadIn));
-    return `${head}ระบบจะเตือนเวลา ${lead} น.`;
+    return `${head}ระบบจะเตือนเวลา ${lead} น.${waitNote}`;
   }
 
   /* ข้อความใต้ปุ่มวงกลม — ตรรกะเดียวกับป้ายพื้นที่ของจอคอม (AreaBadge) */
