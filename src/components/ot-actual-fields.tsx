@@ -11,7 +11,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { useAllPunches } from "@/lib/attendance-store";
+import { useAllPunches, usePunchesByEmp } from "@/lib/attendance-store";
 import { HR_ISSUE_LABEL, ROLE_EMPLOYEE } from "@/lib/hr-data";
 import { EMPLOYEE_ROLE } from "@/lib/hr-link";
 import { useHr } from "@/lib/hr-store";
@@ -38,6 +38,8 @@ export const OT_MIN_HOURS = 0.5;
 /** สถานะของช่องชั่วโมง/เหตุผลของคำขอโอทีหนึ่งใบ */
 export function useOtDecision(req: OtReq | null) {
   const punches = useAllPunches();
+  /* บัตรตอกของคนที่ยื่นใบจริง ๆ — ของเดิมอ่านตามบทบาท จึงได้ของคนอื่นหรือว่างเปล่า (ATT-P03) */
+  const byEmp = usePunchesByEmp();
   const hr = useHr();
 
   const actual: OtActual | null = useMemo(() => {
@@ -45,10 +47,11 @@ export function useOtDecision(req: OtReq | null) {
     const role = req.role ?? (req.emp ? EMPLOYEE_ROLE[req.emp] : undefined);
     const emp = req.emp ?? (req.role ? ROLE_EMPLOYEE[req.role] : undefined);
     const issue = emp ? hr.time[emp]?.issues.find((x) => x.d === req.date) : undefined;
-    return actualOt(req, role ? punches[role] : [], {
+    const mine = (emp ? byEmp[emp] : undefined) ?? (role ? punches[role] : []);
+    return actualOt(req, mine, {
       missing: issue ? issue.note || HR_ISSUE_LABEL[issue.kind] : undefined,
     });
-  }, [req, punches, hr.time]);
+  }, [req, punches, byEmp, hr.time]);
 
   /* null = ยังไม่แตะ ใช้ข้อเสนอของระบบ — บัตรตอกโหลดตามมาทีหลังก็ยังได้ค่าล่าสุด */
   const [edited, setEdited] = useState<string | null>(null);

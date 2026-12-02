@@ -1035,6 +1035,8 @@ export function useTodayAttendance() {
   const hr = useHr();
   const time = useHrTime();
   const punches = useAllPunches();
+  /* ของจริงแยกตามตัวคน — ผู้บริหารกับ GM อ่านได้แล้วตั้งแต่รอบที่ 198 (ATT-P03) */
+  const byEmp = usePunchesByEmp();
   return useMemo(() => {
     const today = todayIso();
     const roleOf = new Map(Object.entries(ROLE_EMPLOYEE).map(([r, id]) => [id, r as Role]));
@@ -1044,9 +1046,14 @@ export function useTodayAttendance() {
         const lv = time[e.id]?.leave.find((l) => l.d === today);
         if (lv) return { e, state: "leave" as AttState, leave: lv.type, time: "" };
         const role = roleOf.get(e.id);
-        const first = role ? toSessions(recordsOfDay(punches[role] ?? [], today))[0]?.in : undefined;
+        const mine = byEmp[e.id] ?? (role ? (punches[role] ?? []) : []);
+        const first = toSessions(recordsOfDay(mine, today))[0]?.in;
         if (!first) {
-          /* ยังไม่มีการตอกบัตรจริง — ใช้ข้อมูลตัวอย่างตามต้นแบบ (เข้างานหลัง 09:00 = สาย) */
+          /*
+           * ต่อฐานข้อมูลแล้ว = ไม่มีการตอกบัตรจริงก็คือยังไม่เข้างาน ห้ามเอาข้อมูลตัวอย่างมาโชว์
+           * (เดิมการ์ดนี้ขึ้นเวลาเข้างานตายตัวทุกวัน แม้วันเสาร์-อาทิตย์ · ATT-P03)
+           */
+          if (hasBackend) return { e, state: "none" as AttState, time: "" };
           if (DEMO_LEAVE_TODAY[e.id]) return { e, state: "leave" as AttState, leave: DEMO_LEAVE_TODAY[e.id], time: "" };
           const demo = DEMO_CHECKIN[e.id];
           if (demo) return { e, state: (demo > "09:00" ? "late" : "ontime") as AttState, time: demo };
@@ -1060,7 +1067,7 @@ export function useTodayAttendance() {
           time: `${pad2(wall.getHours())}:${pad2(wall.getMinutes())}`,
         };
       });
-  }, [hr.emp, time, punches]);
+  }, [hr.emp, time, punches, byEmp]);
 }
 
 /**
