@@ -482,6 +482,12 @@ function Row({ row, hit }: { row: OtRecord; hit?: boolean }) {
       <td>
         <span className="clip">{row.reason}</span>
         {row.comment && <span className="why">หัวหน้า: {row.comment}</span>}
+        {/* ใบที่ตัดสินแล้วต้องเห็นว่าใครเป็นคนกด (ผู้ใช้สั่ง 2 ธ.ค. 2569) */}
+        {row.decidedBy && (row.status === "อนุมัติแล้ว" || row.status === "ไม่อนุมัติ") && (
+          <span className="why">
+            {row.status === "อนุมัติแล้ว" ? "อนุมัติโดย" : "ไม่อนุมัติโดย"} {row.decidedBy}
+          </span>
+        )}
       </td>
       <td>
         <span className={`tag ${STATUS_CLASS[row.status]}`}>
@@ -534,6 +540,11 @@ function MobileCard({ row, hit }: { row: OtRecord; hit?: boolean }) {
       <p className="rsn">
         {row.reason}
         {row.comment && <span className="cm">หัวหน้า: {row.comment}</span>}
+        {row.decidedBy && (row.status === "อนุมัติแล้ว" || row.status === "ไม่อนุมัติ") && (
+          <span className="cm">
+            {row.status === "อนุมัติแล้ว" ? "อนุมัติโดย" : "ไม่อนุมัติโดย"} {row.decidedBy}
+          </span>
+        )}
       </p>
       <hr className="line" />
       <span className="tm num">

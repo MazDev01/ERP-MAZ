@@ -114,6 +114,8 @@ type Request = {
   when?: string;
   /** ใบเบิกที่จ่ายคืนไปแล้วในรอบเงินเดือน — ย้อนไม่ได้ เงินออกไปกับสลิปแล้ว */
   paid?: boolean;
+  /** ชื่อคนที่กดตัดสิน — ผู้บริหารไม่มีแฟ้มพนักงาน จึงอ่านจากชื่อที่ใบจดไว้ (รอบที่ 195) */
+  by?: string;
 };
 
 /** โอทีที่อนุมัติไม่เท่าที่ขอ — คืนชั่วโมงที่อนุมัติ · เท่ากันหรือยังไม่อนุมัติคืน null */
@@ -947,6 +949,7 @@ function RequestDialog({
             }
           />
         )}
+        {done && item.by && <Kv label="ผู้ตัดสิน" value={item.by} />}
         {done && item.why && <Kv label="เหตุผล" value={item.why} />}
       </dl>
 
@@ -1186,6 +1189,7 @@ function fromLeave(
     lines,
     /* ไม่อนุมัติแล้ว comment ของใบลาถูกแทนด้วยเหตุผลของผู้อนุมัติ */
     why: status === "rejected" ? v.comment : "",
+    ...(v.decidedBy ? { by: v.decidedBy } : {}),
     when: v.toDate || v.date,
   };
 }
@@ -1210,6 +1214,7 @@ function fromOt(role: Role, v: OtRecord, as: Role): Request {
     approvedHours: v.approvedHours,
     ot: { date: v.date, startMin: v.startMin, endMin: v.endMin, hours: v.hours, role },
     why: v.comment,
+    ...(v.decidedBy ? { by: v.decidedBy } : {}),
     when: v.date,
   };
 }
@@ -1237,6 +1242,7 @@ function fromClaim(role: Role, v: ExpenseClaim, as: Role): Request {
     line: `${v.no ?? ""} ${lines.join(" ")}`,
     lines,
     why: v.comment,
+    ...(v.decidedBy ? { by: v.decidedBy } : {}),
     paid: Boolean(v.paidIn),
   };
 }

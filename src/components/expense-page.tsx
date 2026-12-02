@@ -195,6 +195,15 @@ export function ExpensePage() {
       {claim.status === "ไม่อนุมัติ" && claim.comment && (
         <p className="no-print max-md:hidden max-md:hidden rounded-xl border border-destructive/20 bg-[var(--destructive-soft)] px-4 py-3 text-sm text-destructive">
           ผู้อนุมัติตีกลับ: {claim.comment} — แก้ไขแล้วยื่นใหม่ได้
+          {claim.decidedBy ? ` · โดย ${claim.decidedBy}` : ""}
+        </p>
+      )}
+
+      {/* อนุมัติแล้วต้องเห็นว่าใครเป็นคนอนุมัติ (ผู้ใช้สั่ง 2 ธ.ค. 2569) */}
+      {claim.status === "อนุมัติแล้ว" && claim.decidedBy && (
+        <p className="no-print rounded-xl px-4 py-3 text-sm" style={{ background: "var(--success-soft)", color: "var(--success)" }}>
+          อนุมัติโดย {claim.decidedBy}
+          {claim.decidedAt ? ` · ${thaiStamp(claim.decidedAt)}` : ""}
         </p>
       )}
 

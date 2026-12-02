@@ -45,13 +45,14 @@ type Row = {
   undone_why: string;
   submitted_at: string;
   decided_at: string | null;
+  decided_by_name: string | null;
   edited_at: string | null;
 };
 
 const COLS =
   "id, no, employee_id, leave_type, from_date, to_date, days, half, start_min, end_min, hours," +
   " reason, status, decision_note, cancel_why, cancelled_at, undone_at, undone_why," +
-  " submitted_at, decided_at, edited_at";
+  " submitted_at, decided_at, decided_by_name, edited_at";
 
 export function toLeave(row: Row): LeaveRecord {
   const status = TO_TH[row.status] ?? "รอการอนุมัติ";
@@ -74,6 +75,7 @@ export function toLeave(row: Row): LeaveRecord {
     comment,
     submittedAt: stamp(row.submitted_at),
     ...(row.decided_at ? { decidedAt: stamp(row.decided_at) } : {}),
+    ...(row.decided_by_name ? { decidedBy: row.decided_by_name } : {}),
     ...(row.cancel_why ? { cancelReason: row.cancel_why } : {}),
     ...(row.cancelled_at ? { cancelledAt: stamp(row.cancelled_at) } : {}),
     ...(row.undone_at ? { undoneAt: stamp(row.undone_at) } : {}),

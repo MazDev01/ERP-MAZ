@@ -58,6 +58,7 @@ type Row = {
   plate: string;
   decision_note: string;
   decided_at: string | null;
+  decided_by_name: string | null;
   paid_in: string | null;
   undone_at: string | null;
   undone_why: string;
@@ -68,7 +69,7 @@ type Row = {
 };
 
 const COLS =
-  "id, no, employee_id, month, status, plate, decision_note, decided_at, paid_in," +
+  "id, no, employee_id, month, status, plate, decision_note, decided_at, decided_by_name, paid_in," +
   " undone_at, undone_why, submitted_at," +
   " expense_fuel_rows (id, on_date, place, work, km, note, sort)," +
   " expense_other_rows (id, on_date, kind, amount, note, sort)," +
@@ -115,6 +116,7 @@ export function toClaim(row: Row): ExpenseClaim {
     submittedAt: stamp(row.submitted_at) ?? "",
     ...(row.no ? { no: row.no } : {}),
     ...(row.decided_at ? { decidedAt: stamp(row.decided_at) } : {}),
+    ...(row.decided_by_name ? { decidedBy: row.decided_by_name } : {}),
     ...(row.paid_in ? { paidIn: row.paid_in } : {}),
     ...(row.undone_at ? { undoneAt: stamp(row.undone_at) } : {}),
     ...(row.undone_why ? { undoneWhy: row.undone_why } : {}),

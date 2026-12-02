@@ -437,6 +437,12 @@ function LeaveRow({ row, hit, onCancel }: { row: LeaveRecord; hit?: boolean; onC
       </td>
       <td>
         <span className="clip">{row.comment || "—"}</span>
+        {/* ใบที่ตัดสินแล้ว ต้องเห็นว่าใครเป็นคนอนุมัติ (ผู้ใช้สั่ง 2 ธ.ค. 2569) */}
+        {row.decidedBy && (row.status === "อนุมัติแล้ว" || row.status === "ไม่อนุมัติ") && (
+          <span className="why">
+            {row.status === "อนุมัติแล้ว" ? "อนุมัติโดย" : "ไม่อนุมัติโดย"} {row.decidedBy}
+          </span>
+        )}
         {/* ใบที่ยกเลิกแล้ว — เหตุผลและผู้ยกเลิกต้องตามรอยย้อนหลังได้ */}
         {row.status === "ยกเลิก" && (
           <span className="why">
