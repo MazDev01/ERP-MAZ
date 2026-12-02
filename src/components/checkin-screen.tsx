@@ -33,7 +33,7 @@ import { canVisit } from "@/lib/nav";
 import { expectedInMinutes, expectedOutMinutes, formatMinutes, formatMinutesOfDay, leaveWindowOf, looksForgotten, minutesOfTime, requiredMinutes } from "@/lib/work-schedule";
 import { popupOn, useNotifySettings } from "@/lib/notify-settings";
 import { deviceReady } from "@/lib/notify-test";
-import { useOnline } from "@/lib/pwa";
+import { useOnline, useHydrated} from "@/lib/pwa";
 import { areaSettings, freshFix, judge, locate, meters, useLiveGeo, type LiveGeo, type PunchGeo } from "@/lib/work-area";
 import { ChevronLeftIcon, ChevronRightIcon, ClockIcon, LeaveIcon, LoginIcon, PinIcon, PlusIcon, PowerIcon } from "./icons";
 import { cancelWfh, noticeWfh, useWfh, wfhReasons } from "@/lib/wfh-store";
@@ -1083,6 +1083,11 @@ function OutsidePanel({
   onCancel: () => void;
 }) {
   const { geo, error } = check;
+  /*
+   * คอมตั้งโต๊ะไม่มี GPS และ "ขยับไปที่โล่ง" ก็ทำไม่ได้ — ต้องบอกทางออกที่ทำได้จริง
+   * ดูจากว่าเครื่องนี้มีจอสัมผัสไหม (อ่านหลัง hydrate เท่านั้น) · ATT-P31
+   */
+  const desktop = useHydrated() && typeof navigator !== "undefined" && navigator.maxTouchPoints === 0;
   const title =
     check.title ??
     (error
@@ -1093,7 +1098,11 @@ function OutsidePanel({
   const detail = error
     ? error
     : geo.status === "weak"
-      ? `ตำแหน่งคลาดเคลื่อนประมาณ ${meters(geo.acc ?? 0)} · ลองขยับไปที่โล่งแล้วตรวจใหม่`
+      ? `ตำแหน่งคลาดเคลื่อนประมาณ ${meters(geo.acc ?? 0)} · ${
+          desktop
+            ? "เครื่องนี้หาตำแหน่งไม่แม่นพอ — ใช้มือถือกดเข้างานแทน หรือเปิด “ตำแหน่งที่ตั้ง” ของ Windows แล้วตรวจใหม่"
+            : "ลองขยับไปที่โล่งแล้วตรวจใหม่"
+        }`
       : `ห่างจากที่ทำงาน ${meters(geo.dist ?? 0)}`;
 
   return (
@@ -1109,6 +1118,15 @@ function OutsidePanel({
       <p className="mt-4 rounded-[12px] bg-[var(--destructive-soft)] px-3.5 py-2.5 text-center text-[13px] text-destructive">
         {check.hint ?? "ต้องอยู่ในพื้นที่ทำงานจึงจะเข้างานได้ · ติดต่อหัวหน้าหากทำงานนอกสถานที่"}
       </p>
+
+      {/* อยากรู้ว่าเครื่องนี้ติดด่านไหน เปิดหน้าตรวจตำแหน่งดูตัวเลขได้เอง (ATT-P31) */}
+      {!error && (
+        <p className="mt-2 text-center text-[12.5px]">
+          <Link href="/gps-check" className="text-primary underline underline-offset-2">
+            ดูตัวเลขตำแหน่งของเครื่องนี้
+          </Link>
+        </p>
+      )}
 
       <div className="mt-5 flex gap-2.5">
         <button
