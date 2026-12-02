@@ -17,6 +17,7 @@ import { type LeaveRecord } from "@/lib/leave-data";
 import { OT_KIND, otKindOf, type OtRecord } from "@/lib/ot-data";
 import { useOtRecords } from "@/lib/ot-store";
 import { useWfh } from "@/lib/wfh-store";
+import { useTimeEdits } from "@/lib/hr-store";
 import { leavesOnDate, useLeaveRecords } from "@/lib/leave-store";
 import {
   formatMinutesOfDay,
@@ -84,6 +85,8 @@ type DayRow = {
   ot: { hours: number; status: string; rate: number } | null;
   /** แจ้งทำงานที่บ้านไว้ของวันนั้น — ข้อความคือเหตุผล */
   wfh: string;
+  /** นาทีมาสายที่ฝ่ายบุคคลแก้ไว้ของวันนั้น (null = ไม่ได้แก้) — ใช้แทนที่เครื่องนับ (ATT-P12) */
+  lateEdit: number | null;
   note: string;
 };
 
@@ -102,6 +105,13 @@ export function AttendanceTable() {
   const otRecords = useOtRecords();
   /* วันที่แจ้งทำงานที่บ้านไว้ — ไม่ให้ขึ้นเป็นขาดบันทึก (รอบที่ 127) */
   const wfhList = useWfh();
+  /*
+   * นาทีมาสายที่ฝ่ายบุคคลแก้ไว้ของตัวเอง — พนักงานอ่านของตัวเองได้ตามสิทธิ์
+   * ของเดิมหน้านี้คิดสายเองจากเวลาเข้างานล้วน ตัวเลขจึงต่างจากที่ฝ่ายบุคคลตรวจ (ATT-P12)
+   */
+  const myLateEdits = useTimeEdits()
+    .filter((x) => x.kind === "late")
+    .map((x) => ({ day: x.day, value: x.value }));
   const now = useMemo(() => (tick ? new Date(tick) : null), [tick]);
 
   /* หน้าการลากับโอทีลิงก์มาหาเดือนของรายการที่กดด้วย ?month=YYYY-MM
@@ -120,8 +130,10 @@ export function AttendanceTable() {
   const todayKey = now ? dayKey(now) : null;
   const rows = useMemo(
     () =>
-      todayKey ? buildRows(viewMonth, todayKey, records, leaveRecords, otRecords, wfhList) : [],
-    [viewMonth, todayKey, records, leaveRecords, otRecords, wfhList],
+      todayKey
+        ? buildRows(viewMonth, todayKey, records, leaveRecords, otRecords, wfhList, myLateEdits)
+        : [],
+    [viewMonth, todayKey, records, leaveRecords, otRecords, wfhList, myLateEdits],
   );
 
   const workdays = useMemo(() => rows.filter((r) => !r.off), [rows]);
@@ -318,7 +330,13 @@ function Row({ row }: { row: DayRow }) {
   const status = statusOf(row);
   /* แสดงชั่วโมงที่อยู่จริง · เงินเดือนคิดเฉพาะในกะ (ไม่เกิน 8 ชม.) ที่ workedMinutesOf */
   const worked = actualMinutesOf(row.inMin, row.outMin);
-  const lateM = status === "late" && row.inMin != null ? row.inMin - s.in : 0;
+  /* ฝ่ายบุคคลแก้นาทีของวันนั้นไว้ ให้ใช้ค่านั้น ไม่ใช่คิดใหม่จากเวลาเข้า (ATT-P12) */
+  const lateM =
+    row.lateEdit != null
+      ? row.lateEdit
+      : status === "late" && row.inMin != null
+        ? row.inMin - s.in
+        : 0;
   const earlyM = status === "early" && row.outMin != null ? s.out - row.outMin : 0;
 
   return (
@@ -469,6 +487,8 @@ function statusOf(r: DayRow): Status {
   // วันนี้ที่ตอกเข้าแล้วแต่ยังไม่ออก ยังไม่ถือว่าขาดบันทึก
   if (r.isToday && r.inMin != null && r.outMin == null) return "working";
   if (r.inMin == null || r.outMin == null) return "miss";
+  /* ฝ่ายบุคคลแก้เป็น 0 แล้ว = วันนั้นไม่ถือว่าสาย (ATT-P12) */
+  if (r.lateEdit != null) return r.lateEdit > 0 ? "late" : r.outMin < s.out ? "early" : "ok";
   if (r.inMin > s.in) return "late";
   if (r.outMin < s.out) return "early";
   return "ok";
@@ -487,6 +507,8 @@ function buildRows(
   leaves: LeaveRecord[],
   otRecords: OtRecord[],
   wfh: { date: string; reason: string }[] = [],
+  /* นาทีมาสายที่ฝ่ายบุคคลแก้ไว้ของเรา (ATT-P12) */
+  lateEdits: { day: string; value: number }[] = [],
 ): DayRow[] {
   const year = month.getFullYear();
   const m = month.getMonth();
@@ -532,6 +554,7 @@ function buildRows(
       leaveName: leave?.type ?? waiting?.type ?? "",
       leaveWaiting: Boolean(waiting),
       wfh: wfh.find((w) => w.date === key)?.reason ?? "",
+      lateEdit: lateEdits.find((x) => x.day === key)?.value ?? null,
       ot: otOfDay.length
         ? {
             hours: Math.round(otHoursOfDay * 100) / 100,

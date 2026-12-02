@@ -84,7 +84,8 @@ function sumOf(list: Line[]): Sum {
   return list.reduce(
     (a, { r }) => ({
       lateMin: a.lateMin + lateMin(r),
-      lateN: a.lateN + r.late.length,
+      /* วันที่ฝ่ายบุคคลแก้เป็น 0 ไม่นับเป็นครั้งที่สาย (ATT-P12) */
+      lateN: a.lateN + r.late.filter((x) => (x.min || 0) > 0).length,
       lv: a.lv + leaveDays(r),
       ot: a.ot + otHours(r),
     }),

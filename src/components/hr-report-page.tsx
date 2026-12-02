@@ -59,7 +59,8 @@ function sumFor(t: TimeRec | undefined, r: Cycle) {
   const inR = (d: string) => d >= r.from && d <= r.to;
   for (const x of t?.leave ?? []) if (inR(x.d)) o[x.type] += x.span === "half" ? 0.5 : 1;
   for (const x of t?.late ?? [])
-    if (inR(x.d)) {
+    /* นับเป็น "ครั้งที่สาย" เฉพาะวันที่ยังเหลือนาทีสายจริง — วันที่ฝ่ายบุคคลแก้เป็น 0 ไม่ใช่วันสาย (ATT-P12) */
+    if (inR(x.d) && (x.min || 0) > 0) {
       o.lateN++;
       o.lateMin += x.min || 0;
     }
