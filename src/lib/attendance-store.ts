@@ -111,7 +111,8 @@ export function clearRecords() {
   bump();
 }
 
-export type SaveResult = { ok: true } | { ok: false; message: string };
+/** record = แถวที่ฐานข้อมูลบันทึกจริง (เวลาของเซิร์ฟเวอร์) — ไม่มีเมื่อยังไม่ต่อฐานข้อมูล */
+export type SaveResult = { ok: true; record?: PunchRecord } | { ok: false; message: string };
 
 /**
  * บันทึกการตอกบัตร
@@ -140,7 +141,9 @@ export async function addRecord(record: PunchRecord): Promise<SaveResult> {
 
   if (!res.ok) {
     remote = (remote ?? EMPTY).filter((r) => r.id !== record.id);
+    /* สถานะในแท็บนี้อาจเก่าไปแล้ว (อีกแท็บตอกไปก่อน) — อ่านใหม่ ไม่ให้ปุ่มค้างจนต้องกด F5 (ATT-P18 ข้อ 5) */
     bump();
+    refreshRecords();
     const detail = PUNCH_REASON[res.reason] ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง";
     const dist = "dist" in res && res.dist !== undefined ? ` · ห่าง ${res.dist} ม.` : "";
     return { ok: false, message: `${detail}${dist}` };
@@ -153,7 +156,8 @@ export async function addRecord(record: PunchRecord): Promise<SaveResult> {
   remoteByEmp = null;
   loadRemoteAll();
   bump();
-  return { ok: true };
+  /* คืนแถวที่ฐานข้อมูลบันทึกไว้ — หน้าจอต้องโชว์เวลาของเซิร์ฟเวอร์ ไม่ใช่นาฬิกาเครื่อง (ATT-P18 ข้อ 2) */
+  return { ok: true, record: res.record };
 }
 
 /*

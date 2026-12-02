@@ -212,7 +212,13 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
       const rows = recordsOfDay(records, iso);
       if (!rows.length) continue;
       const inAt = rows.find((r) => r.type === "in");
-      const outAt = [...rows].reverse().find((r) => r.type === "out");
+      /*
+       * ใบออกท้ายสุดนับเฉพาะเมื่อมันอยู่หลังใบเข้าท้ายสุด
+       * ไม่งั้นระหว่างทำงานรอบที่สอง แถวนี้จะโชว์เวลาออกของรอบแรก ดูเหมือนออกงานไปแล้ว (ATT-P18 ข้อ 9)
+       */
+      const lastInAt = [...rows].reverse().find((r) => r.type === "in");
+      const lastOut = [...rows].reverse().find((r) => r.type === "out");
+      const outAt = lastOut && (!lastInAt || lastOut.at > lastInAt.at) ? lastOut : undefined;
       out.push({
         iso,
         in: inAt ? formatClock(new Date(inAt.at)) : null,
@@ -316,6 +322,8 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
     if (overnight)
       return `เข้างานเมื่อ ${thaiDate(dayKey(new Date(overnight.at)))} ${formatClock(new Date(overnight.at))} น. · กำลังทำงานข้ามคืน`;
     if (isWorking) return lastIn?.geo?.status === "inside" ? "เข้างานในพื้นที่ทำงาน" : "กำลังทำงานอยู่";
+    /* ออกงานแล้วแต่ยังจะกลับเข้ามาได้ — ตำแหน่งปิดอยู่ต้องบอกให้เปิดก่อน (ATT-P18 ข้อ 7) */
+    if (checkedOut && live.phase === "error") return "ออกงานแล้ววันนี้ · เปิดตำแหน่งเพื่อเข้างานอีกรอบ";
     if (checkedOut && live.phase !== "ready") return "ออกงานแล้ววันนี้";
     if (forgotIn) return `ค้างไว้ไม่ได้ตอกออกเมื่อ ${thaiDate(dayKey(new Date(forgotIn.at)))} — แจ้งฝ่ายบุคคลแก้ย้อนหลัง`;
     if (live.phase === "locating") return "กำลังค้นหาพื้นที่ทำงาน…";
@@ -389,14 +397,19 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
     setCheck(null);
     setPending(null);
 
-    const t = `${formatClock(at)} น.`;
+    /*
+     * เวลาที่โชว์และเวลาที่ใช้คิดต้องเป็นของฐานข้อมูล ไม่ใช่นาฬิกาเครื่อง
+     * นาฬิกามือถือเพี้ยนได้ แล้วกล่อง "เช็คเอาท์สำเร็จ" จะบอกเวลาไม่ตรงกับที่บันทึก (ATT-P18 ข้อ 2)
+     */
+    const atSaved = saved.record ? new Date(saved.record.at) : at;
+    const t = `${formatClock(atSaved)} น.`;
     if (popMode === "out") {
       /* นับชั่วโมงจากใบของวันทำงานนั้น — งานข้ามคืนใบเข้าอยู่เมื่อวาน (ATT-P16) */
       const base = overnight ? [overnight, ...todayRecords] : todayRecords;
-      const dayList = [...base, { id: "preview", type: "out" as const, at: at.toISOString(), note: "" }];
+      const dayList = [...base, { id: "preview", type: "out" as const, at: atSaved.toISOString(), note: "" }];
       /* แสดงชั่วโมงจริง · ที่ขาดคิดจากชั่วโมงในกะเหมือนตอนคิดเงิน */
-      const worked = Math.round(actualMsOfDay(dayList, at.getTime()) / 60_000);
-      const paid = Math.round(workedMsOfDay(dayList, at.getTime(), popLeave) / 60_000);
+      const worked = Math.round(actualMsOfDay(dayList, atSaved.getTime()) / 60_000);
+      const paid = Math.round(workedMsOfDay(dayList, atSaved.getTime(), popLeave) / 60_000);
       const missing = Math.max(0, requiredMinutes(popLeave) - paid);
       setDone(
         popEarly > 0
@@ -576,7 +589,12 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
           <section className="glass rounded-[22px] px-5 py-5 text-center">
             <p className="text-[12.5px] text-muted-foreground">{viewDay ? thaiDate(viewDay) : ""}</p>
             <b className="num mt-1 block text-[26px] leading-none font-bold">
-              {viewWorked ? formatMinutes(viewWorked) : "ไม่มีบันทึก"}
+              {/* เข้างานแล้วแต่ไม่มีใบออก ชั่วโมงเป็น 0 — ต้องไม่บอกว่าไม่มีบันทึก (ATT-P18 ข้อ 8) */}
+              {viewWorked
+                ? formatMinutes(viewWorked)
+                : viewIn
+                  ? "ไม่ได้ตอกออก"
+                  : "ไม่มีบันทึก"}
             </b>
             <button
               type="button"
@@ -649,6 +667,8 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
             isWorking={isWorking}
             geo={lastIn?.geo}
             live={live}
+            /* จอคอมเคยไม่มีป้ายบอกว่าไม่มีเน็ต รู้ตัวตอนกดแล้วบันทึกไม่สำเร็จ (ATT-P18 ข้อ 6) */
+            online={online}
           />
 
           <p className="mt-3.5 text-sm leading-relaxed text-muted-foreground lg:text-[14.5px]">
@@ -811,7 +831,12 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
                 </button>
               </div>
             ) : check?.phase === "outside" ? (
-              <OutsidePanel check={check} onRetry={() => void checkIn()} onCancel={closePop} />
+              /* ออกงานไม่ต้องตรวจพื้นที่ — "ตรวจใหม่" ต้องลองบันทึกออกงานอีกครั้ง ไม่ใช่ไปตรวจตำแหน่ง (ATT-P18 ข้อ 1) */
+              <OutsidePanel
+                check={check}
+                onRetry={() => void (popMode === "out" ? confirm() : checkIn())}
+                onCancel={closePop}
+              />
             ) : saving ? (
               /* กำลังบันทึกอยู่ — ห้ามมีปุ่มของอีกโหมดให้กด (ATT-P04) */
               <div className="flex flex-col items-center pt-7" aria-live="polite">
@@ -987,11 +1012,14 @@ function AreaBadge({
   isWorking,
   geo,
   live,
+  online = true,
 }: {
   checkedOut: boolean;
   isWorking: boolean;
   geo?: PunchGeo;
   live: LiveGeo;
+  /** เน็ตหลุด = ตอกบัตรไม่ได้ เพราะเวลาต้องมาจากนาฬิกาของเซิร์ฟเวอร์ */
+  online?: boolean;
 }) {
   /* ยังไม่ได้เข้างาน (รวมออกงานแล้ว จะกลับเข้ามาอีกรอบได้) — บอกตามตำแหน่งสดว่าตอนนี้อยู่ในพื้นที่ไหม */
   const where = (): readonly ["neutral" | "success" | "warning", string] => {
@@ -1003,15 +1031,19 @@ function AreaBadge({
     if (g.status === "weak") return ["warning", "สัญญาณ GPS ไม่แม่น"];
     return ["warning", `อยู่นอกพื้นที่ทำงาน · ห่าง ${meters(g.dist ?? 0)}`];
   };
-  const [tone, text] = isWorking
+  const [tone, text] = !online
+    ? (["warning", "ไม่มีเน็ต — ตอกบัตรไม่ได้"] as const)
+    : isWorking
     ? geo?.status === "inside"
       ? (["success", "เข้างานในพื้นที่ทำงาน"] as const)
       : geo && geo.status !== "off"
         ? (["warning", "เข้างานนอกพื้นที่"] as const)
         : (["success", "กำลังทำงาน"] as const)
-    : checkedOut && live.phase !== "ready"
-      ? (["neutral", "ออกงานแล้ว"] as const)
-      : where();
+    : checkedOut && live.phase === "error"
+      ? (["warning", "ออกงานแล้ว · เปิดตำแหน่งเพื่อเข้างานอีกรอบ"] as const)
+      : checkedOut && live.phase !== "ready"
+        ? (["neutral", "ออกงานแล้ว"] as const)
+        : where();
   const skin = {
     neutral: "bg-[var(--neutral-soft)] text-[var(--neutral)]",
     success: "bg-[var(--success-soft)] text-[var(--success)]",

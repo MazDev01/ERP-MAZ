@@ -287,7 +287,12 @@ export function actualMinutesOf(inMin: number | null, outMin: number | null) {
   return end - inMin - lunch;
 }
 
-/** ชั่วโมงเป็นข้อความสั้น เช่น "7.5 ชม." */
+/**
+ * ชั่วโมงเป็นข้อความสั้น เช่น "7.5 ชม."
+ * น้อยกว่าหนึ่งชั่วโมงบอกเป็นนาที — ทำงาน 1 นาทีเคยขึ้น "0.0 ชม." (ATT-P18 ข้อ 11)
+ */
 export function hoursText(minutes: number) {
-  return `${(minutes / 60).toFixed(1)} ชม.`;
+  const m = Math.round(minutes);
+  if (m > 0 && m < 60) return `${m} นาที`;
+  return `${(m / 60).toFixed(1)} ชม.`;
 }

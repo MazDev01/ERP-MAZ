@@ -110,7 +110,8 @@ export function MyPayslipPage() {
       <div className="max-md:hidden">
         <div className="bar">
           <div>
-            <h1>สลิปเงินเดือนของฉัน</h1>
+            {/* รายวันเรียก "สลิปค่าจ้าง" ทั้งในเมนูและแถบบน ต้องตรงกัน (ATT-P18 ข้อ 13) */}
+            <h1>{me && isDaily(me) ? "สลิปค่าจ้างของฉัน" : "สลิปเงินเดือนของฉัน"}</h1>
           </div>
         </div>
       </div>

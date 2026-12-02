@@ -1111,7 +1111,8 @@ export function buildNotices(input: {
       event: "forgot",
       title: thaiDate(day),
       detail: "มีเวลาเข้างานแต่ไม่มีเวลาออกงาน — ติดต่อฝ่ายบุคคลเพื่อแก้ไข",
-      href: "/records",
+      /* พาไปเดือนของวันนั้น ไม่ใช่เดือนปัจจุบันเสมอ (ATT-P18 ข้อ 12) */
+      href: `/records?month=${day.slice(0, 7)}`,
       date: day,
     });
   }
