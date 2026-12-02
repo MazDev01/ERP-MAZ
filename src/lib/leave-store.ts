@@ -169,6 +169,11 @@ export function useAllLeave() {
   return store.useAll();
 }
 
+/** แยกตามตัวคน — หน้าตรวจเวลาของฝ่ายบุคคลใช้ชุดนี้ (ATT-P02) */
+export function useByEmpLeave() {
+  return store.useByEmp();
+}
+
 /**
  * หัวหน้าอนุมัติใบลา
  * ต่อฐานข้อมูลแล้วฐานข้อมูลตรวจเองว่าคนกดเป็นผู้อนุมัติของใบนี้จริง ไม่ได้อนุมัติใบตัวเอง

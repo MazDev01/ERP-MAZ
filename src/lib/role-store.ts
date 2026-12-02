@@ -29,7 +29,8 @@ export type ByRole<T> = Record<Role, T>;
  * เพราะทั้งสองมาจากคำขอเดียวกัน ยิงสองรอบเปลืองเปล่า ๆ
  */
 export type RemoteSource<T> = {
-  fetch: () => Promise<{ mine: T; byRole: ByRole<T> }>;
+  /* byEmp = ชุดเดียวกันแต่แยกตามตัวคน — ฝ่ายบุคคลต้องดูรายคน ไม่ใช่รายบทบาท (ATT-P02) */
+  fetch: () => Promise<{ mine: T; byRole: ByRole<T>; byEmp?: Record<string, T> }>;
   /**
    * ค่าว่างของข้อมูลหนึ่งบทบาท — ใช้ตอนยังโหลดไม่เสร็จหรือโหลดไม่ได้
    *
@@ -79,6 +80,8 @@ export function createRoleStore<T>(
   const EMPTY_ALL = Object.fromEntries(ROLES.map((r) => [r.key, BLANK])) as ByRole<T>;
   let mine: T | null = null;
   let byRole: ByRole<T> | null = null;
+  let byEmp: Record<string, T> | null = null;
+  const EMPTY_BY_EMP: Record<string, T> = {};
   let loading = false;
   const watchers = new Set<() => void>();
 
@@ -94,12 +97,14 @@ export function createRoleStore<T>(
       .then((got) => {
         mine = got.mine;
         byRole = got.byRole;
+        byEmp = got.byEmp ?? EMPTY_BY_EMP;
       })
       .catch(() => {
         /* อ่านไม่ได้ — ให้เป็นค่าว่างไว้ก่อน ไม่ปล่อยเป็น null
            ไม่งั้นจะวนยิงใหม่ทุกครั้งที่ React อ่าน snapshot */
         mine = BLANK;
         byRole = EMPTY_ALL;
+        byEmp = EMPTY_BY_EMP;
       })
       .finally(() => {
         loading = false;
@@ -111,6 +116,7 @@ export function createRoleStore<T>(
   function refresh() {
     if (!live) return;
     byRole = null;
+    byEmp = null;
     mine = null;
     load();
   }
@@ -128,6 +134,11 @@ export function createRoleStore<T>(
       return byRole ?? EMPTY_ALL;
     }
     return store.get();
+  };
+  const getByEmp = () => {
+    if (!live) return EMPTY_BY_EMP;
+    load();
+    return byEmp ?? EMPTY_BY_EMP;
   };
   const getServer = () => store.getServer().sales;
 
@@ -149,6 +160,8 @@ export function createRoleStore<T>(
      * หน้าอื่นห้ามใช้ ไม่งั้นพนักงานจะเห็นใบลาของคนอื่นไปด้วย
      */
     useAll: () => useSyncExternalStore(subscribe, getAll, store.getServer),
+    /** ข้อมูลแยกตามตัวคน — ใช้เฉพาะหน้าของฝ่ายบุคคล (ว่างเมื่อยังไม่ต่อฐานข้อมูล) */
+    useByEmp: () => useSyncExternalStore(subscribe, getByEmp, () => EMPTY_BY_EMP),
     /** อ่านนอก React */
     current: get,
     /** ทุกบทบาทนอก React — ใช้หาเลขที่เอกสารถัดไป ที่ต้องไม่ซ้ำทั้งบริษัท */

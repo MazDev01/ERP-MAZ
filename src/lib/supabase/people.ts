@@ -103,6 +103,14 @@ export function nameById(id: string): string {
 }
 
 /** บทบาทของคนนั้น — ใช้หั่นข้อมูลให้เข้ารูป Record<Role, T> ที่หน้าจอเดิมใช้ */
+/**
+ * รหัสพนักงานที่หน้าจอใช้เป็นกุญแจ (E05) จาก uuid ของฐานข้อมูล
+ * ทะเบียนฝ่ายบุคคลใช้ emp_no เป็น id ของแถว ข้อมูลที่แยกรายคนจึงต้องคีย์ด้วยค่านี้
+ */
+export function codeById(id: string): string {
+  return (cache ?? []).find((p) => p.id === id)?.empNo ?? id;
+}
+
 export function roleById(id: string): Role | null {
   return personById(id)?.role ?? null;
 }

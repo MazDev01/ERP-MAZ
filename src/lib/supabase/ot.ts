@@ -1,7 +1,7 @@
 "use client";
 
 import { signedIn, supabase } from "./client";
-import { loadPeople, myId, nameById, roleById } from "./people";
+import { codeById, loadPeople, myId, nameById, roleById } from "./people";
 import { stamp } from "./stamp";
 import type { OtRecord, OtStatus } from "../ot-data";
 import { ROLES, type Role } from "../role";
@@ -71,9 +71,10 @@ const EMPTY_BY_ROLE = Object.fromEntries(
 export async function fetchOt(): Promise<{
   mine: OtRecord[];
   byRole: Record<Role, OtRecord[]>;
+  byEmp: Record<string, OtRecord[]>;
 }> {
   const sb = supabase();
-  if (!sb || !(await signedIn())) return { mine: [], byRole: EMPTY_BY_ROLE };
+  if (!sb || !(await signedIn())) return { mine: [], byRole: EMPTY_BY_ROLE, byEmp: {} };
   await loadPeople();
 
   const { data } = await sb
@@ -88,14 +89,17 @@ export async function fetchOt(): Promise<{
   const byRole = Object.fromEntries(
     ROLES.map((r) => [r.key, [] as OtRecord[]]),
   ) as Record<Role, OtRecord[]>;
+  /* แยกตามตัวคนด้วย — ฝ่ายบุคคลต้องเห็นใบของแต่ละคนจริง ไม่ใช่รวมทั้งบทบาท (ATT-P02) */
+  const byEmp: Record<string, OtRecord[]> = {};
 
   for (const row of rows) {
     const rec = toOt(row);
     if (row.employee_id === me) mine.push(rec);
     const role = roleById(row.employee_id);
     if (role && byRole[role]) byRole[role].push(rec);
+    (byEmp[codeById(row.employee_id)] ??= []).push(rec);
   }
-  return { mine, byRole };
+  return { mine, byRole, byEmp };
 }
 
 /* ─── เขียน ────────────────────────────────────────────────────────── */

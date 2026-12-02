@@ -18,7 +18,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dayKey, recordsOfDay, toSessions, type PunchRecord } from "./attendance";
-import { useAllPunches } from "./attendance-store";
+import { useAllPunches, usePunchesByEmp } from "./attendance-store";
 import { hasBackend } from "./supabase/env";
 import { fetchPayrollLines, type DbPayLine } from "./supabase/payroll";
 import { fetchMySlipLines } from "./supabase/payrun";
@@ -52,10 +52,10 @@ import { useAllClaims } from "./expense-store";
 import { useAcc } from "./acc-store";
 import { useHr, useReviews, useTimeEdits, voidPayApproval } from "./hr-store";
 import { usePm } from "./pm-store";
-import { entitlementDays, useAllLeave } from "./leave-store";
+import { entitlementDays, useAllLeave, useByEmpLeave } from "./leave-store";
 import { useEmpRequests, type EmpRequest } from "./emp-requests";
-import { otKindOf, paidHours } from "./ot-data";
-import { useAllOt } from "./ot-store";
+import { otKindOf, paidHours, type OtRecord } from "./ot-data";
+import { useAllOt, useByEmpOt } from "./ot-store";
 import { addDays, baht, bkkOf, pad2, parseIsoDate, thaiMonth, toIsoDate, todayIso } from "./format";
 import { isWorkday } from "./holidays";
 import { useRole, type Role } from "./role";
@@ -256,6 +256,10 @@ export function useHrTime(): Record<string, TimeRec> {
   const leave = useAllLeave();
   const ot = useAllOt();
   const punches = useAllPunches();
+  /* ชุดที่แยกตามตัวคนจริง — ใช้เป็นหลักเมื่อต่อฐานข้อมูลแล้ว (ATT-P02) */
+  const leaveByEmp = useByEmpLeave();
+  const otByEmp = useByEmpOt();
+  const punchByEmp = usePunchesByEmp();
   const reqs = useEmpRequests();
   const reviews = useReviews();
   const edits = useTimeEdits();
@@ -264,26 +268,38 @@ export function useHrTime(): Record<string, TimeRec> {
 
   return useMemo(() => {
     const out: Record<string, TimeRec> = { ...hr.time };
-    /* คนหนึ่งควบได้สองบทบาท (เช่น บัญชีและบุคคลเป็นคนเดียวกัน)
-       ต้องรวมใบของทุกบทบาทที่เขาถือก่อนแล้วค่อยทับทีเดียว ไม่ใช่ทับทีละบทบาท
-       ไม่งั้นใบของบทบาทที่วนถึงก่อนจะหายไปทั้งก้อน — โอทีที่อนุมัติแล้วจะไม่ได้เงิน */
+    /*
+     * เดิมจัดข้อมูลตามบทบาท แล้วยกทั้งก้อนไปใส่ให้คนเดียวที่ผูกไว้กับบทบาทนั้น
+     * พนักงานคนอื่นในบทบาทเดียวกันจึงไม่มีข้อมูลของตัวเอง และของทุกคนไปกองที่คนเดียว
+     * (รายงานปัญหา ATT-P02) · ต่อฐานข้อมูลแล้วจึงไล่ตามรายชื่อพนักงานจริงทีละคน
+     *
+     * โหมดไม่มีฐานข้อมูลยังใช้ ROLE_EMPLOYEE เหมือนเดิม เพราะข้อมูลตั้งต้นผูกกับบทบาท
+     */
+    const liveByEmp = Object.keys(punchByEmp).length > 0
+      || Object.keys(leaveByEmp).length > 0
+      || Object.keys(otByEmp).length > 0;
+
     const rolesOf = new Map<string, Role[]>();
-    for (const [role, id] of Object.entries(ROLE_EMPLOYEE))
-      rolesOf.set(id, [...(rolesOf.get(id) ?? []), role as Role]);
+    if (liveByEmp) {
+      for (const e of emp) rolesOf.set(e.id, []);
+    } else {
+      for (const [role, id] of Object.entries(ROLE_EMPLOYEE))
+        rolesOf.set(id, [...(rolesOf.get(id) ?? []), role as Role]);
+    }
 
     for (const [id, roles] of rolesOf) {
       const base = out[id] ?? { late: [], leave: [], ot: [], issues: [] };
       /* วันลาซ้ำวันเดียวกันจากสองบทบาทนับครั้งเดียว — วันหนึ่งลาได้ใบเดียว */
       const days = new Set<string>();
-      /* วันที่ไม่ได้ค่าจ้างคิดจากใบของทุกบทบาทรวมกัน สิทธิ์เป็นของ "คน" ไม่ใช่ของบทบาท */
-      const mineLeave = roles.flatMap((r) => leave[r]);
+      /* วันที่ไม่ได้ค่าจ้างคิดจากใบของคนนั้นทั้งหมด สิทธิ์เป็นของ "คน" ไม่ใช่ของบทบาท */
+      const mineLeave = liveByEmp ? (leaveByEmp[id] ?? []) : roles.flatMap((r) => leave[r]);
       const cut = unpaidDaysOf(mineLeave, id);
-      const lv = roles
-        .flatMap((r) => leave[r].filter(counted).flatMap((x) => spread(x, cut)))
+      const lv = (mineLeave as LeaveRecord[])
+        .filter(counted)
+        .flatMap((x: LeaveRecord) => spread(x, cut))
         .filter((x) => !days.has(x.d) && days.add(x.d));
-      /* วันที่ต้องให้ฝ่ายบุคคลตรวจ — คิดจากการตอกบัตรจริง ไม่ใช่รายการที่ฝังมากับข้อมูลตัวอย่าง
-         (ของเดิมมาจาก hr.time เท่านั้น พนักงานจริงที่ลืมตอกออกจึงไม่เคยโผล่ให้ตรวจเลย) */
-      const minePunch = roles.flatMap((r) => punches[r]);
+      /* วันที่ต้องให้ฝ่ายบุคคลตรวจ — คิดจากการตอกบัตรจริง ไม่ใช่รายการที่ฝังมากับข้อมูลตัวอย่าง */
+      const minePunch = liveByEmp ? (punchByEmp[id] ?? []) : roles.flatMap((r) => punches[r]);
       const built = issuesFromPunches(minePunch, lv, emp.find((e) => e.id === id)?.startedAt ?? "", today);
       const issues = built.length
         ? built.map((x) => {
@@ -291,32 +307,31 @@ export function useHrTime(): Record<string, TimeRec> {
             return hit ? { ...x, note: hit.note, absent: hit.absent } : x;
           })
         : base.issues;
+      const mineOt = liveByEmp ? (otByEmp[id] ?? []) : roles.flatMap((r) => ot[r]);
 
       out[id] = {
         ...base,
         issues,
         /* ฝ่ายบุคคลแก้นาทีมาสายได้ และต้องเห็นค่าเดิมคู่กัน (was) ว่าเครื่องบันทึกมาเท่าไร */
         late: withEdits(
-          roles.reduce((acc, r) => mergeLate(acc, punches[r]), base.late),
+          mergeLate(base.late, minePunch),
           edits.filter((e) => e.emp === id && e.kind === "late"),
         ),
         leave: lv,
-        ot: roles.flatMap((r) =>
-          ot[r]
-            .filter((x) => paidHours(x) > 0)
-            .map((x) => ({
-              d: x.date,
-              h: paidHours(x),
-              /* ประเภทโอทีคิดจากวันที่ตามปฏิทิน ไม่ใช่ให้พนักงานเลือกเอง */
-              kind: ((k) => (k === "weekday" ? "after_work" : k))(otKindOf(x.date)),
-              no: x.id,
-            })),
-        ),
+        ot: (mineOt as OtRecord[])
+          .filter((x: OtRecord) => paidHours(x) > 0)
+          .map((x: OtRecord) => ({
+            d: x.date,
+            h: paidHours(x),
+            /* ประเภทโอทีคิดจากวันที่ตามปฏิทิน ไม่ใช่ให้พนักงานเลือกเอง */
+            kind: ((k) => (k === "weekday" ? "after_work" : k))(otKindOf(x.date)),
+            no: x.id,
+          })),
       };
     }
     addEmpRequests(out, reqs);
     return out;
-  }, [hr.time, leave, ot, punches, reqs, reviews, edits, emp, today]);
+  }, [hr.time, leave, ot, punches, leaveByEmp, otByEmp, punchByEmp, reqs, reviews, edits, emp, today]);
 }
 
 /** ทาบค่าที่ฝ่ายบุคคลแก้ลงบนตัวเลขที่เครื่องคำนวณได้ */

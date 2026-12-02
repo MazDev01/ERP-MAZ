@@ -69,6 +69,7 @@ export function refreshRecords() {
   if (!hasBackend) return;
   remote = null;
   remoteAll = null;
+  remoteByEmp = null;
   loadRemote();
   loadRemoteAll();
 }
@@ -149,6 +150,7 @@ export async function addRecord(record: PunchRecord): Promise<SaveResult> {
   remote = (remote ?? EMPTY).map((r) => (r.id === record.id ? res.record : r));
   /* ตารางของฝ่ายบุคคลอ่านคนละชุด ต้องสั่งอ่านใหม่ด้วย ไม่งั้นเวลาที่เพิ่งตอกไม่ขึ้น */
   remoteAll = null;
+  remoteByEmp = null;
   loadRemoteAll();
   bump();
   return { ok: true };
@@ -171,6 +173,9 @@ const EMPTY_ALL = Object.fromEntries(ROLES.map((r) => [r.key, EMPTY])) as Record
 
 /* ของทุกคนจากฐานข้อมูล — ฝ่ายบุคคลเท่านั้นที่ได้ครบ คนอื่นได้แต่ของตัวเอง (RLS) */
 let remoteAll: Record<Role, PunchRecord[]> | null = null;
+/* ชุดเดียวกันแต่แยกตามตัวคน — หน้าตรวจเวลาของฝ่ายบุคคลใช้ชุดนี้ (ATT-P02) */
+let remoteByEmp: Record<string, PunchRecord[]> | null = null;
+const EMPTY_BY_EMP: Record<string, PunchRecord[]> = {};
 let loadingAll = false;
 
 function loadRemoteAll() {
@@ -178,16 +183,29 @@ function loadRemoteAll() {
   loadingAll = true;
   void fetchAllPunches()
     .then((all) => {
-      remoteAll = all;
+      remoteAll = all.byRole;
+      remoteByEmp = all.byEmp;
     })
     .catch(() => {
       /* อ่านไม่ได้ — ให้เป็นค่าว่างไว้ก่อน ไม่ปล่อยเป็น null ไม่งั้นจะวนยิงใหม่ไม่จบ */
       remoteAll = EMPTY_ALL;
+      remoteByEmp = EMPTY_BY_EMP;
     })
     .finally(() => {
       loadingAll = false;
       bump();
     });
+}
+
+function getByEmpSnapshot(): Record<string, PunchRecord[]> {
+  if (!hasBackend) return EMPTY_BY_EMP;
+  loadRemoteAll();
+  return remoteByEmp ?? EMPTY_BY_EMP;
+}
+
+/** การตอกบัตรแยกตามตัวคน — ใช้เฉพาะหน้าของฝ่ายบุคคล */
+export function usePunchesByEmp() {
+  return useSyncExternalStore(subscribeRecords, getByEmpSnapshot, () => EMPTY_BY_EMP);
 }
 
 function getAllSnapshot(): Record<Role, PunchRecord[]> {

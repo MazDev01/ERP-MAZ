@@ -1,7 +1,7 @@
 "use client";
 
 import { signedIn, supabase } from "./client";
-import { loadPeople, myId, roleById } from "./people";
+import { codeById, loadPeople, myId, roleById } from "./people";
 import type { PunchRecord, PunchType } from "../attendance";
 import type { PunchGeo } from "../work-area";
 import { ROLES, type Role } from "../role";
@@ -85,13 +85,18 @@ export async function fetchMyPunches(): Promise<PunchRecord[]> {
  * ใครยังไม่ผูกบทบาท (พนักงานที่ไม่มีบัญชีเข้าระบบ) ก็ตกไป — เวลาทำงานของคนกลุ่มนั้น
  * ยังมาจากทะเบียนของฝ่ายบุคคลเหมือนเดิม
  */
-export async function fetchAllPunches(): Promise<Record<Role, PunchRecord[]>> {
-  const out = Object.fromEntries(
+export async function fetchAllPunches(): Promise<{
+  byRole: Record<Role, PunchRecord[]>;
+  /** แยกตามตัวคน — ฝ่ายบุคคลต้องเห็นของแต่ละคนจริง ไม่ใช่รวมทั้งบทบาท (ATT-P02) */
+  byEmp: Record<string, PunchRecord[]>;
+}> {
+  const byRole = Object.fromEntries(
     ROLES.map((r) => [r.key, [] as PunchRecord[]]),
   ) as Record<Role, PunchRecord[]>;
+  const byEmp: Record<string, PunchRecord[]> = {};
 
   const sb = supabase();
-  if (!sb || !(await signedIn())) return out;
+  if (!sb || !(await signedIn())) return { byRole, byEmp };
   await loadPeople();
 
   const { data, error } = await sb
@@ -99,13 +104,15 @@ export async function fetchAllPunches(): Promise<Record<Role, PunchRecord[]>> {
     .select(COLS + ", employee_id")
     .order("at", { ascending: true })
     .limit(5000);
-  if (error || !data) return out;
+  if (error || !data) return { byRole, byEmp };
 
   for (const row of data as unknown as (Row & { employee_id: string })[]) {
+    const rec = toRecord(row);
     const role = roleById(row.employee_id);
-    if (role && out[role]) out[role].push(toRecord(row));
+    if (role && byRole[role]) byRole[role].push(rec);
+    (byEmp[codeById(row.employee_id)] ??= []).push(rec);
   }
-  return out;
+  return { byRole, byEmp };
 }
 
 export type PunchResult =

@@ -1,7 +1,7 @@
 "use client";
 
 import { signedIn, supabase } from "./client";
-import { loadPeople, myId, nameById, roleById } from "./people";
+import { codeById, loadPeople, myId, nameById, roleById } from "./people";
 import { stamp } from "./stamp";
 import type { LeaveRecord, LeaveStatus } from "../leave-data";
 import { ROLES, type Role } from "../role";
@@ -96,9 +96,10 @@ const EMPTY_BY_ROLE = Object.fromEntries(
 export async function fetchLeave(): Promise<{
   mine: LeaveRecord[];
   byRole: Record<Role, LeaveRecord[]>;
+  byEmp: Record<string, LeaveRecord[]>;
 }> {
   const sb = supabase();
-  if (!sb || !(await signedIn())) return { mine: [], byRole: EMPTY_BY_ROLE };
+  if (!sb || !(await signedIn())) return { mine: [], byRole: EMPTY_BY_ROLE, byEmp: {} };
   await loadPeople();
 
   const { data } = await sb
@@ -114,14 +115,17 @@ export async function fetchLeave(): Promise<{
     Role,
     LeaveRecord[]
   >;
+  /* แยกตามตัวคนด้วย — ฝ่ายบุคคลต้องเห็นใบของแต่ละคนจริง ไม่ใช่รวมทั้งบทบาท (ATT-P02) */
+  const byEmp: Record<string, LeaveRecord[]> = {};
 
   for (const row of rows) {
     const rec = toLeave(row);
     if (row.employee_id === me) mine.push(rec);
     const role = roleById(row.employee_id);
     if (role && byRole[role]) byRole[role].push(rec);
+    (byEmp[codeById(row.employee_id)] ??= []).push(rec);
   }
-  return { mine, byRole };
+  return { mine, byRole, byEmp };
 }
 
 /* ─── เขียน ────────────────────────────────────────────────────────── */
