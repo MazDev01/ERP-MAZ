@@ -1,7 +1,7 @@
 "use client";
 
 import { signedIn, supabase } from "./client";
-import { loadPeople, roleById } from "./people";
+import { loadPeople, myId, roleById } from "./people";
 import type { PunchRecord, PunchType } from "../attendance";
 import type { PunchGeo } from "../work-area";
 import { ROLES, type Role } from "../role";
@@ -54,15 +54,24 @@ export function toRecord(row: Row): PunchRecord {
 }
 
 /**
- * การตอกบัตรของคนที่ล็อกอินอยู่ — RLS คัดให้แล้วว่าเห็นได้แค่ของตัวเอง
- * จึงไม่ต้องใส่เงื่อนไข employee_id ที่นี่ (ใส่ไปก็ไม่ผิด แต่ซ้ำซ้อน)
+ * การตอกบัตรของคนที่ล็อกอินอยู่
+ *
+ * ต้องกรองด้วยรหัสพนักงานของตัวเองเสมอ — ห้ามพึ่ง RLS อย่างเดียว
+ * เพราะ punches_read ให้ฝ่ายบุคคล (และผู้บริหาร) อ่านของทุกคน
+ * ถ้าไม่กรอง หน้าของตัวเองของฝ่ายบุคคลจะเอาการตอกบัตรของคนอื่นมาคิดเป็นของตัวเอง
+ * จนปุ่มเข้า-ออกงานสลับข้างและกดไม่ได้ (รายงานปัญหา ATT-P01 · แก้รอบที่ 196)
  */
 export async function fetchMyPunches(): Promise<PunchRecord[]> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return [];
+  await loadPeople();
+  const me = myId();
+  /* ยังไม่รู้ว่าเราเป็นใคร = ไม่คืนอะไรเลย ดีกว่าคืนของคนอื่น */
+  if (!me) return [];
   const { data, error } = await sb
     .from("punches")
     .select(COLS)
+    .eq("employee_id", me)
     .order("at", { ascending: true })
     .limit(2000);
   if (error || !data) return [];

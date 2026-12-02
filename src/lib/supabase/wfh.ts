@@ -1,6 +1,7 @@
 "use client";
 
 import { signedIn, supabase } from "./client";
+import { loadPeople, myId } from "./people";
 
 /*
  * แจ้งทำงานที่บ้านช่วงฉุกเฉิน (รอบที่ 127)
@@ -21,13 +22,23 @@ export type WfhNotice = {
 
 type Row = { employee_id: string; on_date: string; reason: string; note: string };
 
-/** รายการที่เห็นได้ — พนักงานได้ของตัวเอง ฝ่ายบุคคลกับผู้บริหารได้ของทุกคน (ชั้น RLS คัดให้) */
+/**
+ * รายการแจ้งทำงานที่บ้าน "ของตัวเอง"
+ *
+ * กรองด้วยรหัสพนักงานเสมอ — ชั้น RLS ให้ฝ่ายบุคคล ผู้บริหาร และ GM อ่านของทุกคน
+ * ถ้าไม่กรอง การ์ดในหน้าเวลาทำงานของคนกลุ่มนี้จะขึ้นรายการของคนอื่นเป็นของตัวเอง
+ * กดถอนก็ไม่ได้เพราะฐานข้อมูลลบได้เฉพาะของตัวเอง (รายงานปัญหา ATT-P01 · แก้รอบที่ 196)
+ */
 export async function fetchWfh(): Promise<WfhNotice[]> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return [];
+  await loadPeople();
+  const me = myId();
+  if (!me) return [];
   const got = await sb
     .from("wfh_notices")
     .select("employee_id, on_date, reason, note")
+    .eq("employee_id", me)
     .order("on_date", { ascending: false });
   if (got.error) return [];
   return ((got.data ?? []) as unknown as Row[]).map((r) => ({
