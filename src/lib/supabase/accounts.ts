@@ -2,7 +2,7 @@ import { passwordOk } from "../password-rule";
 import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
-import { SUPABASE_URL, hasBackend } from "./env";
+import { SUPABASE_ANON_KEY, SUPABASE_URL, hasBackend } from "./env";
 import { serverSupabase } from "./server";
 
 /*
@@ -171,7 +171,11 @@ export async function resetPassword(input: {
  * เจ้าตัวตั้งรหัสใหม่ — ใช้ทั้งตอนเข้าระบบครั้งแรกและตอนอยากเปลี่ยนเอง
  * ต้องล็อกอินอยู่แล้ว จึงเปลี่ยนผ่าน session ของตัวเอง ไม่ใช่กุญแจ service role
  */
-export async function setOwnPassword(newPassword: string): Promise<AccountResult> {
+export async function setOwnPassword(
+  newPassword: string,
+  /* รหัสเดิม — หน้าโปรไฟล์ส่งมาด้วย ตอนตั้งรหัสครั้งแรก (/set-password) ไม่มี */
+  currentPassword = "",
+): Promise<AccountResult> {
   const sb = await serverSupabase();
   const admin = adminAuth();
   if (!sb || !admin) return { ok: false, reason: "no_backend" };
@@ -180,6 +184,23 @@ export async function setOwnPassword(newPassword: string): Promise<AccountResult
 
   const { data: me } = await sb.auth.getUser();
   if (!me.user) return { ok: false, reason: "not_signed_in" };
+
+  /*
+   * ส่งรหัสเดิมมาด้วย = ต้องถูกจริงก่อนจึงเปลี่ยนให้
+   * ตรวจด้วยตัวต่อชั่วคราว (ไม่เก็บ session) จะได้ไม่เตะ session ที่ผู้ใช้ถืออยู่
+   * เครื่องที่เปิดค้างไว้แล้วมีคนมาเปลี่ยนรหัสผ่านต่อหน้าจึงทำไม่ได้
+   */
+  if (currentPassword) {
+    if (!me.user.email) return { ok: false, reason: "no_account" };
+    const probe = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { error: wrong } = await probe.auth.signInWithPassword({
+      email: me.user.email,
+      password: currentPassword,
+    });
+    if (wrong) return { ok: false, reason: "bad_current" };
+  }
 
   const { error } = await sb.auth.updateUser({ password: newPassword });
   if (error) return { ok: false, reason: error.message };

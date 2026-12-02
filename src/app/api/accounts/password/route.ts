@@ -9,6 +9,6 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, reason: "bad_json" }, { status: 400 });
   }
 
-  const result = await setOwnPassword(String(body.password ?? ""));
+  const result = await setOwnPassword(String(body.password ?? ""), String(body.current ?? ""));
   return Response.json(result, { status: result.ok ? 200 : 400 });
 }

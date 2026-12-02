@@ -992,23 +992,59 @@ function Switch({
 }
 
 // ─── รหัสผ่าน ─────────────────────────────────────────────────────
+/** เหตุที่เปลี่ยนรหัสไม่สำเร็จ — ชุดเดียวกับ /set-password บวกเรื่องรหัสเดิม */
+const PW_SAY: Record<string, string> = {
+  no_backend: "ยังไม่ได้ต่อฐานข้อมูล",
+  not_signed_in: "เซสชันหมดอายุ — เข้าสู่ระบบใหม่แล้วลองอีกครั้ง",
+  weak_password: "รหัสผ่านใหม่ยังไม่ตรงตามกติกา",
+  bad_current: "รหัสผ่านปัจจุบันไม่ถูกต้อง",
+  no_account: "บัญชีนี้ตั้งรหัสเองไม่ได้ — แจ้งฝ่ายบุคคล",
+};
+
 function SecurityPane({ onSaved }: { onSaved: (m: string) => void }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
   const [touched, setTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState("");
 
   const nextProblem = next ? passwordProblem(next) : "";
   const mismatch = confirm.length > 0 && confirm !== next;
 
-  function save() {
+  /*
+   * เปลี่ยนรหัสผ่านจริงที่ระบบ auth (api/accounts/password)
+   * ของเดิมล้างช่องแล้วบอกว่า "เรียบร้อย (ยังไม่มีระบบหลังบ้าน)" ทั้งที่รหัสไม่เปลี่ยน
+   * คนที่เชื่อข้อความนั้นจะเข้าระบบด้วยรหัสใหม่ไม่ได้ และนึกว่ารหัสเก่าใช้ไม่ได้แล้ว
+   */
+  async function save() {
     setTouched(true);
-    if (!current || !next || nextProblem || confirm !== next) return;
+    setFailed("");
+    if (!current || !next || nextProblem || confirm !== next || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/accounts/password", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ password: next, current }),
+      });
+      const out = (await res.json().catch(() => null)) as { ok?: boolean; reason?: string } | null;
+      if (!out?.ok) {
+        setBusy(false);
+        setFailed(PW_SAY[out?.reason ?? ""] ?? "เปลี่ยนรหัสผ่านไม่สำเร็จ ลองใหม่อีกครั้ง");
+        return;
+      }
+    } catch {
+      setBusy(false);
+      setFailed("ติดต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง");
+      return;
+    }
+    setBusy(false);
     setCurrent("");
     setNext("");
     setConfirm("");
     setTouched(false);
-    onSaved("เปลี่ยนรหัสผ่านเรียบร้อย (ยังไม่มีระบบหลังบ้าน)");
+    onSaved("เปลี่ยนรหัสผ่านเรียบร้อย — ครั้งต่อไปให้เข้าสู่ระบบด้วยรหัสใหม่");
   }
 
   return (
@@ -1090,12 +1126,19 @@ function SecurityPane({ onSaved }: { onSaved: (m: string) => void }) {
         </button>
         <button
           type="button"
-          className="btn-solid h-12 rounded-[14px] text-[14.5px] font-semibold"
-          onClick={save}
+          className="btn-solid h-12 rounded-[14px] text-[14.5px] font-semibold disabled:opacity-45"
+          disabled={busy}
+          onClick={() => void save()}
         >
-          เปลี่ยนรหัสผ่าน
+          {busy ? "กำลังเปลี่ยน…" : "เปลี่ยนรหัสผ่าน"}
         </button>
       </div>
+
+      {failed && (
+        <p role="status" className="mt-3 text-[12.5px] font-semibold text-destructive">
+          {failed}
+        </p>
+      )}
     </section>
   );
 }
