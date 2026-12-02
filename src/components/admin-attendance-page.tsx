@@ -623,9 +623,16 @@ function RoleShifts({ d }: { d: SectionDraft<"schedule"> }) {
   const keys = Object.keys(shifts) as Role[];
   const rest = ROLES.filter((r) => !keys.includes(r.key));
 
+  /* เวลาเลิกก่อนเวลาเข้าเคยถูกเมินเงียบ ๆ ต้องบอกว่าทำไมไม่เปลี่ยน (รายงานปัญหา ATT-P09) */
+  const [warn, setWarn] = useState("");
+
   /* แก้ลงร่างเฉย ๆ แล้วไปบันทึกพร้อมทั้งหน้าที่แถบล่าง (ผู้ใช้สั่ง 1 ธ.ค. 2569) */
   function set(role: string, start: string, end: string) {
-    if (start && end && minutesOfDay(end) <= minutesOfDay(start)) return;
+    if (start && end && minutesOfDay(end) <= minutesOfDay(start)) {
+      setWarn(`${roleName(role)}: เวลาเลิกงานต้องหลังเวลาเข้างาน`);
+      return;
+    }
+    setWarn("");
     const next = { ...(d.draft.shifts ?? {}) };
     if (start && end) next[role] = { start, end };
     else delete next[role];
@@ -634,6 +641,11 @@ function RoleShifts({ d }: { d: SectionDraft<"schedule"> }) {
 
   return (
     <div className="space-y-3">
+      {warn && (
+        <p role="status" className="rounded-[11px] bg-[var(--destructive-soft)] px-3.5 py-2.5 text-[12.5px] font-semibold text-destructive">
+          {warn}
+        </p>
+      )}
       {keys.length === 0 && (
         <p className="text-[12.5px] text-muted-foreground">ยังไม่มีบทบาทที่ใช้เวลาต่างจากบริษัท</p>
       )}
@@ -654,8 +666,13 @@ function RoleShifts({ d }: { d: SectionDraft<"schedule"> }) {
               className={`${inputCls} num`}
             />
           </Input2>
-          <button type="button" className="btn glass-thin mb-0.5" onClick={() => set(role, "", "")}>
-            ใช้เวลาบริษัท
+          <button
+            type="button"
+            className="btn glass-thin mb-0.5"
+            title="เอากะของบทบาทนี้ออก แล้วกลับไปใช้เวลาของบริษัท (ยังไม่มีผลจนกว่าจะกดบันทึก)"
+            onClick={() => set(role, "", "")}
+          >
+            เอากะนี้ออก
           </button>
         </div>
       ))}

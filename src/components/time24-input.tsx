@@ -39,7 +39,16 @@ function parseTime(raw: string): string | null {
   return `${pad(hh)}:${pad(mm)}`;
 }
 
-/** จัดรูปข้อความระหว่างพิมพ์ — เก็บแค่ตัวเลข ใส่ ":" ให้เอง */
+/**
+ * จัดรูปข้อความระหว่างพิมพ์ — เก็บแค่ตัวเลขกับ ":" ที่ผู้ใช้พิมพ์เอง
+ *
+ * ของเดิมใส่ ":" ให้ตั้งแต่ตัวเลขตัวที่ 3 (183 → "1:83") พอพิมพ์ตัวที่ 4
+ * ข้อความมี ":" อยู่แล้ว นาทีจึงถูกตัดเหลือสองตัว ตัวที่ 4 หาย
+ * พิมพ์ 1830 ติดกันเลยได้ "1:83" ซึ่งอ่านไม่ออก แล้วเด้งกลับค่าเดิมเงียบ ๆ
+ * (รายงานปัญหา ATT-P09)
+ *
+ * กติกาใหม่: ไม่ใส่ ":" ให้จนกว่าจะครบ 4 ตัว · ผู้ใช้พิมพ์ ":" เองก็ยังใช้ได้เหมือนเดิม
+ */
 function shapeDraft(raw: string): string {
   const cleaned = raw.replace(/[^\d:]/g, "");
   if (cleaned.includes(":")) {
@@ -47,9 +56,7 @@ function shapeDraft(raw: string): string {
     return `${h.slice(0, 2)}:${rest.join("").slice(0, 2)}`;
   }
   const d = cleaned.slice(0, 4);
-  if (d.length <= 2) return d;
-  if (d.length === 3) return `${d[0]}:${d.slice(1)}`;
-  return `${d.slice(0, 2)}:${d.slice(2)}`;
+  return d.length === 4 ? `${d.slice(0, 2)}:${d.slice(2)}` : d;
 }
 
 /** ปัดเวลาให้ลงช่วง step นาที (ไม่เกิน 23:59) */
@@ -110,13 +117,23 @@ export function Time24Input({
     onChange?.({ target: { value: v } });
   };
 
+  /* พิมพ์เวลาที่เป็นไปไม่ได้ (เช่น 25:70) ต้องบอก ไม่ใช่เด้งกลับค่าเดิมเงียบ ๆ (ATT-P09) */
+  const [bad, setBad] = useState(false);
+
   const commit = () => {
     if (draft === null) return;
     const t = draft.trim();
-    if (!t) emit("");
-    else {
+    if (!t) {
+      emit("");
+      setBad(false);
+    } else {
       const p = parseTime(t);
-      if (p) emit(stepMin ? roundTo(p, stepMin) : p);
+      if (p) {
+        emit(stepMin ? roundTo(p, stepMin) : p);
+        setBad(false);
+      } else {
+        setBad(true);
+      }
     }
     setDraft(null);
   };
@@ -197,7 +214,12 @@ export function Time24Input({
         disabled={disabled}
         value={draft ?? value}
         maxLength={5}
-        onFocus={() => setDraft(value)}
+        onFocus={() => {
+          setDraft(value);
+          setBad(false);
+        }}
+        aria-invalid={bad || undefined}
+        title={bad ? `เวลาที่พิมพ์ไม่ถูกต้อง ใช้ค่าเดิม ${value || "ว่าง"} ไว้ก่อน — พิมพ์เป็นตัวเลขสี่หลัก เช่น 1830` : undefined}
         onChange={(e) => {
           const d = shapeDraft(e.target.value);
           setDraft(d);
@@ -214,7 +236,7 @@ export function Time24Input({
             commit();
           }
         }}
-        className={className}
+        className={`${className}${bad ? " border-destructive! text-destructive" : ""}`}
         /* เว้นที่ขวาให้ไอคอนนาฬิกา — ใส่ใน style เพราะ .field-control อยู่นอก @layer ชนะคลาส Tailwind */
         style={{ ...style, paddingRight: 30 }}
       />
