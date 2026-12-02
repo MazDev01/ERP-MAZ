@@ -236,7 +236,11 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
   const popLeave = leaveWindow;
   const popExpectOut = expectedOutMinutes(popLeave);
   const popMin = popAt ? minutesOfTime(popAt) : 0;
-  const popEarly = popMode === "out" ? Math.max(0, popExpectOut - popMin) : 0;
+  /*
+   * งานข้ามคืน — ตอกออกหลังเที่ยงคืนยังเป็นของวันที่เข้างาน
+   * ห้ามเทียบกับเวลาเลิกงานของวันใหม่ ไม่งั้นขึ้นว่า "ออกก่อนเวลา 17 ชั่วโมง" (ATT-P16)
+   */
+  const popEarly = popMode === "out" && !overnight ? Math.max(0, popExpectOut - popMin) : 0;
 
   function closePop() {
     attempt.current += 1;
@@ -347,7 +351,9 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
 
     const t = `${formatClock(at)} น.`;
     if (popMode === "out") {
-      const dayList = [...todayRecords, { id: "preview", type: "out" as const, at: at.toISOString(), note: "" }];
+      /* นับชั่วโมงจากใบของวันทำงานนั้น — งานข้ามคืนใบเข้าอยู่เมื่อวาน (ATT-P16) */
+      const base = overnight ? [overnight, ...todayRecords] : todayRecords;
+      const dayList = [...base, { id: "preview", type: "out" as const, at: at.toISOString(), note: "" }];
       /* แสดงชั่วโมงจริง · ที่ขาดคิดจากชั่วโมงในกะเหมือนตอนคิดเงิน */
       const worked = Math.round(actualMsOfDay(dayList, at.getTime()) / 60_000);
       const paid = Math.round(workedMsOfDay(dayList, at.getTime(), popLeave) / 60_000);

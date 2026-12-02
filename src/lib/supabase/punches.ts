@@ -28,11 +28,12 @@ type Row = {
   geo_status: PunchGeo["status"] | null;
   area_name: string | null;
   dist_m: number | null;
+  work_date: string | null;
   by_hr: boolean | null;
   hr_why: string | null;
 };
 
-const COLS = "id, type, at, note, lat, lng, acc, geo_status, area_name, dist_m, by_hr, hr_why";
+const COLS = "id, type, at, work_date, note, lat, lng, acc, geo_status, area_name, dist_m, by_hr, hr_why";
 
 /** แถวฐานข้อมูล → PunchRecord ที่หน้าจอใช้ */
 export function toRecord(row: Row): PunchRecord {
@@ -50,6 +51,7 @@ export function toRecord(row: Row): PunchRecord {
     id: row.id,
     type: row.type,
     at: new Date(row.at).toISOString(),
+    ...(row.work_date ? { workDate: row.work_date } : {}),
     ...(row.by_hr ? { byHr: true, hrWhy: row.hr_why ?? "" } : {}),
     note: row.note ?? "",
     ...(geo ? { geo } : {}),

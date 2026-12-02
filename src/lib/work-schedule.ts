@@ -90,11 +90,19 @@ export function scheduleTimeOn(sameDayAs: Date, hhmm: string) {
   return fromBkk(wall);
 }
 
-/** สายกี่นาที (0 = ไม่สาย) โดยหักเวลาผ่อนผันแล้ว */
-export function lateMinutes(punchIn: Date) {
-  const start = scheduleTimeOn(punchIn, WORK_SCHEDULE.start);
+/**
+ * สายกี่นาที (0 = ไม่สาย) โดยหักเวลาผ่อนผันแล้ว
+ *
+ * role = บทบาทของ "เจ้าของเวลา" — ต้องส่งมาเสมอเมื่อคิดให้คนอื่น (เช่นหน้าฝ่ายบุคคล)
+ * ไม่ส่งมา = คิดด้วยกะของคนที่ล็อกอินอยู่ ซึ่งถูกเฉพาะตอนคิดเวลาของตัวเอง
+ * ของเดิมหน้าฝ่ายบุคคลคิดสายของทุกคนด้วยกะของคนเปิดดู แม่บ้านเข้า 08:00 จึงไม่เคยขึ้นว่าสาย
+ * ขณะที่เงินเดือนหักจริง (รายงานปัญหา ATT-P15)
+ */
+export function lateMinutes(punchIn: Date, role?: string) {
+  const sc = settings().schedule;
+  const start = scheduleTimeOn(punchIn, role === undefined ? WORK_SCHEDULE.start : roleShift(role).start);
   const diff = Math.floor((punchIn.getTime() - start.getTime()) / 60_000);
-  return diff > WORK_SCHEDULE.lateGraceMinutes ? diff : 0;
+  return diff > sc.lateGraceMinutes ? diff : 0;
 }
 
 /** ออกก่อนเวลากี่นาที (0 = ไม่ได้ออกก่อน) */
@@ -252,9 +260,12 @@ export function workedMinutesOf(
  * ใช้แสดงผลเท่านั้น · เงินเดือนคิดจาก workedMinutesOf ที่ตัดให้อยู่ในกะ
  */
 export function actualMinutesOf(inMin: number | null, outMin: number | null) {
-  if (inMin == null || outMin == null || outMin <= inMin) return 0;
-  const lunch = Math.max(0, Math.min(outMin, lunchTo()) - Math.max(inMin, lunchFrom()));
-  return outMin - inMin - lunch;
+  if (inMin == null || outMin == null) return 0;
+  /* ตอกออกหลังเที่ยงคืน (เวลาออกน้อยกว่าเวลาเข้า) คือกะข้ามคืน — นับต่อจากวันที่เข้างาน (ATT-P16) */
+  const end = outMin < inMin ? outMin + 1440 : outMin;
+  if (end <= inMin) return 0;
+  const lunch = Math.max(0, Math.min(end, lunchTo()) - Math.max(inMin, lunchFrom()));
+  return end - inMin - lunch;
 }
 
 /** ชั่วโมงเป็นข้อความสั้น เช่น "7.5 ชม." */

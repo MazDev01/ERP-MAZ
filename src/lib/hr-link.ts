@@ -17,7 +17,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { dayKey, recordsOfDay, toSessions, type PunchRecord } from "./attendance";
+import { recordsOfDay, toSessions, workDayOf, type PunchRecord } from "./attendance";
 import { useAllPunches, usePunchesByEmp } from "./attendance-store";
 import { hasBackend } from "./supabase/env";
 import { fetchPayrollLines, type DbPayLine } from "./supabase/payroll";
@@ -25,23 +25,24 @@ import { fetchMySlipLines } from "./supabase/payrun";
 import { peopleNow } from "./supabase/people";
 import { lateMinutes } from "./work-schedule";
 import {
-  ROLE_EMPLOYEE,
-  HR_REIMB,
   DEMO_CHECKIN,
   DEMO_LEAVE_TODAY,
+  HR_REIMB,
+  ROLE_EMPLOYEE,
   accountRoles,
   commissionBase,
   hrCycle,
   linesOfGroup,
   payLines,
   recInRange,
+  rolesOfEmployee,
   sumOfGroup,
   type ComSource,
   type Cycle,
-  type LeaveKind,
-  type PayGroup,
   type IssueRow,
   type LateRow,
+  type LeaveKind,
+  type PayGroup,
   type PayLine,
   type TimeRec,
 } from "./hr-data";
@@ -99,10 +100,10 @@ const LEAVE_GROUP: Record<string, LeaveKind> = {
  * แต่ **ไม่ล้างวันอื่นทิ้ง** เพราะทะเบียนมีวันก่อนเริ่มใช้ระบบอยู่ด้วย
  * ถ้าใช้วิธีแทนที่ทั้งก้อนแบบใบลา ประวัติมาสายเก่าจะหายหมดทันทีที่ผูกบทบาท
  */
-function mergeLate(seed: TimeRec["late"], records: PunchRecord[]) {
+function mergeLate(seed: TimeRec["late"], records: PunchRecord[], role?: string) {
   const byDay = new Map<string, PunchRecord[]>();
   for (const r of records) {
-    const day = dayKey(new Date(r.at));
+    const day = workDayOf(r);
     byDay.set(day, [...(byDay.get(day) ?? []), r]);
   }
 
@@ -112,7 +113,7 @@ function mergeLate(seed: TimeRec["late"], records: PunchRecord[]) {
     if (!first) continue;
     /* มาทำงานวันหยุดหรือเสาร์-อาทิตย์ไม่ถือว่าสาย — วันนั้นไม่มีเวลาเข้างานที่ต้องมาให้ทัน */
     if (!isWorkday(new Date(`${day}T00:00:00`), day)) continue;
-    const min = lateMinutes(new Date(first.at));
+    const min = lateMinutes(new Date(first.at), role);
     /* ตอกบัตรทันเวลาก็ต้องบันทึกว่าวันนั้นไม่สาย ไม่ใช่ปล่อยให้ค่าของทะเบียนค้างอยู่ */
     real.set(day, min > 0 ? min : 0);
   }
@@ -318,7 +319,7 @@ export function useHrTime(): Record<string, TimeRec> {
             ...new Set([
               ...minePunch
                 .filter((r) => r.type === "in")
-                .map((r) => dayKey(new Date(r.at)))
+                .map((r) => workDayOf(r))
                 .filter((d) => isWorkday(new Date(`${d}T00:00:00`), d)),
               ...reviews.filter((r) => r.emp === id && !r.absent).map((r) => r.day),
             ]),
@@ -331,7 +332,8 @@ export function useHrTime(): Record<string, TimeRec> {
         ...(worked ? { worked } : {}),
         /* ฝ่ายบุคคลแก้นาทีมาสายได้ และต้องเห็นค่าเดิมคู่กัน (was) ว่าเครื่องบันทึกมาเท่าไร */
         late: withEdits(
-          mergeLate(base.late, minePunch),
+          /* คิดสายตามกะของเจ้าของเวลา ไม่ใช่กะของคนที่เปิดดู (ATT-P15) */
+          mergeLate(base.late, minePunch, rolesOfEmployee(emp.find((e) => e.id === id) ?? { pos: "" })[0] ?? ""),
           edits.filter((e) => e.emp === id && e.kind === "late"),
         ),
         leave: lv,
@@ -383,7 +385,7 @@ function issuesFromPunches(
 
   const byDay = new Map<string, { in: boolean; out: boolean }>();
   for (const p of list) {
-    const d = dayKey(new Date(p.at));
+    const d = workDayOf(p);
     const cur = byDay.get(d) ?? { in: false, out: false };
     if (p.type === "in") cur.in = true;
     else cur.out = true;
@@ -1080,7 +1082,7 @@ export function useTodayAttendance() {
         const wall = bkkOf(at);
         return {
           e,
-          state: (lateMinutes(at) > 0 ? "late" : "ontime") as AttState,
+          state: (lateMinutes(at, rolesOfEmployee(e)[0] ?? "") > 0 ? "late" : "ontime") as AttState,
           time: `${pad2(wall.getHours())}:${pad2(wall.getMinutes())}`,
         };
       });

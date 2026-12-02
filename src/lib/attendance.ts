@@ -19,6 +19,11 @@ export type PunchRecord = {
   note: string;
   /** ผลตรวจพื้นที่ตอนเข้างาน — ไม่มีคือบันทึกก่อนมีระบบพื้นที่ หรือเป็นการออกงาน */
   geo?: PunchGeo;
+  /**
+   * วันทำงานที่ฐานข้อมูลผูกใบนี้ไว้ (yyyy-mm-dd) — งานข้ามคืน ใบออกหลังเที่ยงคืน
+   * ยังเป็นของวันที่เข้างาน ไม่ใช่วันตามปฏิทินของเวลานั้น (ATT-P16)
+   */
+  workDate?: string;
   /** ฝ่ายบุคคลเป็นคนเติมให้ (ไม่ใช่พนักงานตอกเอง) — ลบได้เฉพาะแถวแบบนี้ (ATT-P27) */
   byHr?: boolean;
   /** เหตุผลที่ฝ่ายบุคคลเติม */
@@ -83,9 +88,19 @@ export function dayKey(instant: Date) {
   return toIsoDate(bkkOf(instant));
 }
 
+/** วันทำงานของใบตอกใบนี้ — ใช้ของฐานข้อมูลก่อน ไม่มีค่อยใช้วันตามปฏิทิน (ATT-P16) */
+export function workDayOf(r: PunchRecord) {
+  return r.workDate ?? dayKey(new Date(r.at));
+}
+
+/**
+ * ใบตอกของวันทำงานหนึ่ง — ใช้ "วันทำงาน" ที่ฐานข้อมูลผูกไว้ก่อนเสมอ
+ * ไม่มี (ข้อมูลเก่าหรือโหมดไม่มีฐานข้อมูล) ค่อยใช้วันตามปฏิทินของเวลาที่ตอก
+ * ของเดิมใช้วันตามปฏิทินอย่างเดียว ใบออกหลังเที่ยงคืนจึงไปอยู่วันถัดไป (ATT-P16)
+ */
 export function recordsOfDay(records: PunchRecord[], day: string) {
   return records
-    .filter((r) => dayKey(new Date(r.at)) === day)
+    .filter((r) => workDayOf(r) === day)
     .sort((a, b) => a.at.localeCompare(b.at));
 }
 
@@ -112,10 +127,10 @@ export function currentStatus(
   now: Date = new Date(),
 ) {
   const sorted = [...records].sort((a, b) => a.at.localeCompare(b.at));
-  const today = sorted.filter((r) => dayKey(new Date(r.at)) === day);
+  const today = sorted.filter((r) => workDayOf(r) === day);
   const last = today.at(-1) ?? null;
 
-  const before = sorted.filter((r) => dayKey(new Date(r.at)) < day).at(-1) ?? null;
+  const before = sorted.filter((r) => workDayOf(r) < day).at(-1) ?? null;
   /* ใบเข้างานของเมื่อวานที่ยังไม่ถูกปิด และยังอยู่ในช่วงที่กดออกได้ */
   const overnight =
     !today.length && before?.type === "in" && now.getTime() - new Date(before.at).getTime() <= OVERNIGHT_MS

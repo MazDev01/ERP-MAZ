@@ -3,7 +3,7 @@
  * ทุกรายการคำนวณจากข้อมูลจริง ไม่ได้เก็บแยก — งานเสร็จเมื่อไร แจ้งเตือนหายเอง
  */
 
-import { dayKey, recordsOfDay, toSessions, type PunchRecord } from "./attendance";
+import { recordsOfDay, toSessions, workDayOf, type PunchRecord } from "./attendance";
 import {
   EXPIRING_DAYS,
   PRESALES_OPEN,
@@ -1098,7 +1098,8 @@ export function buildNotices(input: {
   }
 
   // ── วันที่ตอกเข้าแล้วลืมตอกออก (ไม่นับวันนี้ที่ยังทำงานอยู่) ──
-  const punchDays = new Set(punches.map((r) => dayKey(new Date(r.at))));
+  /* จัดกลุ่มตามวันทำงานที่ฐานข้อมูลผูกไว้ — งานข้ามคืนจะได้ไม่ขึ้นว่าลืมตอกออก (ATT-P16) */
+  const punchDays = new Set(punches.map((r) => workDayOf(r)));
   for (const day of punchDays) {
     if (day >= today) continue;
     const sessions = toSessions(recordsOfDay(punches, day));
