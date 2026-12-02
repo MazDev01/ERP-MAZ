@@ -424,8 +424,11 @@ function PositionsPane({ tabs }: { tabs: ReactNode }) {
         isDefault={!(cat.saved.positions?.length ?? 0) && !Object.keys(route.saved).length}
         error={cat.error || route.error || routeErr}
         onSave={() => {
-          if (cat.dirty) cat.save();
-          if (route.dirty) route.save();
+          /* เขียนทีละหมวดและรอให้จบ ไม่งั้นก้อนหลังทับก้อนแรก (ATT-P10) */
+          void (async () => {
+            if (cat.dirty) await cat.save();
+            if (route.dirty) await route.save();
+          })();
           /* ร่างเพิ่งบันทึกลงสโตร์ — รอรอบวาดถัดไปแล้วค่อยคิดสายอนุมัติที่ใช้จริงส่งขึ้นฐานข้อมูล */
           void Promise.resolve().then(async () => {
             const r = await pushRoutes();

@@ -21,7 +21,20 @@ export const SETTINGS_REASON: Record<string, string> = {
   no_backend: "ยังไม่ได้ต่อฐานข้อมูล",
   not_hr: "แก้ตั้งค่าระบบได้เฉพาะฝ่ายบุคคล",
   empty: "ยังไม่มีค่าตั้งค่าในฐานข้อมูล",
+  /* มีคนแก้ค่าชุดนี้ไปก่อนเราแล้ว — บันทึกทับจะลบของเขาทิ้งเงียบ ๆ (ATT-P10) */
+  stale: "มีคนแก้ตั้งค่าระบบไปก่อนแล้ว หน้านี้ถือค่าเก่าอยู่ — โหลดหน้าใหม่แล้วแก้อีกครั้ง",
 };
+
+/*
+ * รุ่นของค่าที่หน้านี้ถืออยู่ — ฐานข้อมูลเดินเลขรุ่นให้เองทุกครั้งที่บันทึก (ทริกเกอร์ touch_settings)
+ * ใช้กันหน้าที่เปิดค้างไว้บันทึกทับของที่อีกเครื่องเพิ่งแก้ (ATT-P10)
+ */
+let version: number | null = null;
+
+/** รุ่นล่าสุดที่อ่านมาได้ — ใช้ตรวจว่ามีคนแก้ไปก่อนไหม */
+export function settingsVersion() {
+  return version;
+}
 
 /**
  * ค่าที่ตั้งไว้ในฐานข้อมูล — null คือยังไม่เคยบันทึก (ใช้ค่าตั้งต้นของระบบไปก่อน)
@@ -33,11 +46,13 @@ export async function fetchSettings(): Promise<Partial<SystemSettings> | null> {
 
   const { data, error } = await sb
     .from("system_settings")
-    .select("data")
+    .select("data, version")
     .eq("id", true)
     .maybeSingle();
   if (error || !data) return null;
 
+  const v = (data as { version?: number | null }).version;
+  version = typeof v === "number" ? v : null;
   const blob = (data as { data?: unknown }).data;
   if (!blob || typeof blob !== "object" || Array.isArray(blob)) return null;
   const out = blob as Partial<SystemSettings>;
@@ -55,14 +70,24 @@ export async function saveSettings(
   const sb = supabase();
   if (!sb || !(await signedIn())) return { ok: false, reason: "no_backend" };
 
-  const { error } = await sb
-    .from("system_settings")
-    .update({ data: next, updated_at: new Date().toISOString() })
-    .eq("id", true);
+  const stamp = new Date().toISOString();
+  /*
+   * เขียนทับได้เฉพาะเมื่อแถวยังเป็นรุ่นเดียวกับที่หน้านี้อ่านมา
+   * ไม่งั้นหน้าที่เปิดค้างไว้จะบันทึกค่าเก่าทับของที่อีกเครื่องเพิ่งแก้ โดยไม่มีใครรู้ (ATT-P10)
+   */
+  let q = sb.from("system_settings").update({ data: next, updated_at: stamp }).eq("id", true);
+  if (version !== null) q = q.eq("version", version);
+  const { data: rows, error } = await q.select("version");
   if (error) {
     /* RLS ปฏิเสธจะไม่ส่ง error กลับมา แต่ไม่มีแถวถูกแก้ — ข้อความนี้ไว้ดักกรณีอื่น */
     return { ok: false, reason: error.message };
   }
+  if (version !== null && (!rows || rows.length === 0)) {
+    /* แถวยังอยู่แต่เลขรุ่นไม่ตรง = มีคนแก้ไปก่อน ต้องไม่เขียนทับ */
+    return { ok: false, reason: "stale" };
+  }
+  const got = ((rows ?? [])[0] as { version?: number | null } | undefined)?.version;
+  version = typeof got === "number" ? got : version;
 
   /*
    * ค่าก่อน-หลังถูกลงประวัติโดยทริกเกอร์ของฐานข้อมูลเองทุกครั้งที่อัปเดต (touch_settings)

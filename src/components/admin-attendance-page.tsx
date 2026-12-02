@@ -179,6 +179,7 @@ export function AdminAttendancePage() {
      * ตั้งวันเริ่มใช้ไว้ล่วงหน้า = เวลาชุดใหม่ต้องอยู่ในประวัติเท่านั้น ยังไม่เขียนลงค่าที่ใช้อยู่
      * ไม่งั้นถ้าวันไหนไม่มีชุดเก่าในประวัติคลุมอยู่ เวลาใหม่จะมีผลทันทีทั้งที่ยังไม่ถึงวัน
      */
+    /* เขียนทีละหมวดและรอให้จบก่อนขึ้นหมวดถัดไป ไม่งั้นก้อนหลังทับก้อนแรก (ATT-P10) */
     if (sched.dirty) {
       if (timesDirty && at > todayIso()) {
         const keep = {
@@ -197,10 +198,10 @@ export function AdminAttendancePage() {
         }
         sched.setDraft(keep);
       } else {
-        sched.save();
+        await sched.save();
       }
     }
-    if (rate.dirty) rate.save();
+    if (rate.dirty) await rate.save();
     setBusy(false);
     setErr("");
     setDone(

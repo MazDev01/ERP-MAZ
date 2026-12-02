@@ -336,11 +336,15 @@ export function AdminLeavePage() {
         invalid={bad || (badCarry ? "จำนวนวันยกยอดต้องเป็นจำนวนเต็ม 0 ถึง 365" : "")}
         error={d.error || c.error}
         onSave={() => {
-          if (d.dirty) d.save();
-          if (c.dirty) c.save();
-          if (perEmpDirty) {
-            void savePerEmpQuota(perEmp).then(() => setPerEmp({}));
-          }
+          /* เขียนทีละหมวดและรอให้จบ ไม่งั้นก้อนหลังทับก้อนแรก (ATT-P10) */
+          void (async () => {
+            if (d.dirty) await d.save();
+            if (c.dirty) await c.save();
+            if (perEmpDirty) {
+              await savePerEmpQuota(perEmp);
+              setPerEmp({});
+            }
+          })();
         }}
         onCancel={() => {
           d.cancel();

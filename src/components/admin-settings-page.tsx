@@ -10,6 +10,7 @@
 import { useEffect } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { SETTINGS_SECTIONS, settingsKeyOf, type SettingsKey } from "@/lib/nav";
+import { refreshSettings } from "@/lib/system-settings";
 import { AdminProposalPage } from "./admin-proposal-page";
 import { AdminOptionsPage } from "./admin-options-page";
 import { AdminPositionsPage } from "./admin-positions-page";
@@ -55,6 +56,14 @@ export function AdminSettingsPage() {
   const here = usePathname();
   const router = useRouter();
   const sec = settingsKeyOf(q);
+
+  /*
+   * เปิดหน้าตั้งค่าเมื่อไร อ่านค่าล่าสุดจากฐานข้อมูลใหม่เสมอ
+   * แท็บที่เปิดค้างไว้นาน ๆ จะได้ไม่ถือค่าเก่าแล้วชนกับคนอื่นตอนกดบันทึก (ATT-P10)
+   */
+  useEffect(() => {
+    refreshSettings();
+  }, []);
 
   /* ลิงก์เก่าแบบ #hash (เช่น /admin/settings#holidays) ยังใช้ได้ — อ่านครั้งเดียวแล้วเปลี่ยนเป็น ?s= */
   useEffect(() => {

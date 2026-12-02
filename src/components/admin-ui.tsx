@@ -253,12 +253,13 @@ export function useSectionDraft<K extends keyof SystemSettings>(
     dirty,
     isDefault,
     error,
-    save: () => void save(),
+    /* คืน promise ให้หน้าที่มีหลายหมวดรอทีละอันได้ — เขียนพร้อมกันแล้วก้อนหลังทับก้อนแรก (ATT-P10) */
+    save: () => save(),
     cancel: () => {
       setDraft(saved);
       setError("");
     },
-    toDefault: () => void toDefault(),
+    toDefault: () => toDefault(),
   };
 }
 

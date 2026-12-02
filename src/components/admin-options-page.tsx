@@ -558,10 +558,13 @@ export function AdminOptionsPage({ only }: { only?: CatKey } = {}) {
         invalid={OPTION_GROUPS.some((g) => d.draft[g.key].length === 0) ? "ทุกรายการต้องมีอย่างน้อยหนึ่งตัวเลือก" : ""}
         error={d.error || cat.error || wht.error || d2.error}
         onSave={() => {
-          if (d.dirty) d.save();
-          if (cat.dirty) cat.save();
-          if (wht.dirty) wht.save();
-          if (d2.dirty) d2.save();
+          /* เขียนทีละหมวดและรอให้จบ ไม่งั้นก้อนหลังทับก้อนแรก (ATT-P10) */
+          void (async () => {
+            if (d.dirty) await d.save();
+            if (cat.dirty) await cat.save();
+            if (wht.dirty) await wht.save();
+            if (d2.dirty) await d2.save();
+          })();
         }}
         onCancel={() => {
           d.cancel();

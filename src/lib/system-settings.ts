@@ -595,15 +595,24 @@ async function apply(
   fn: (s: SystemSettings) => SystemSettings,
   log?: { area: string; detail: string },
 ): Promise<SettingsResult> {
-  const before = store.get();
-  store.update(fn);
-  if (!dbOn) return { ok: true };
+  if (!dbOn) {
+    store.update(fn);
+    return { ok: true };
+  }
 
-  const res = await saveSettings(store.get(), log);
-  if (res.ok) return { ok: true };
-  store.set(before);
+  /*
+   * เขียนขึ้นฐานข้อมูลก่อน แล้วค่อยขยับค่าในเครื่องเมื่อผ่าน
+   *
+   * ของเดิมขยับในเครื่องก่อนแล้วถอยกลับเมื่อพลาด — การขยับนั้นทำให้เปลือกแอปวาดหน้าใหม่
+   * ร่างที่ผู้ใช้กรอกค้างไว้กับข้อความบอกเหตุผลจึงหายไปพร้อมกัน ผู้ใช้เห็นแค่ "บันทึกแล้ว"
+   * ทั้งที่ฐานข้อมูลไม่รับ (เจอตอนไล่ทดสอบ ATT-P10 · 2 ธ.ค. 2569)
+   */
+  const next = fn(store.get());
+  const res = await saveSettings(next, log);
+  if (!res.ok) return { ok: false, message: SETTINGS_REASON[res.reason] ?? res.reason };
+  store.set(next);
   for (const l of liveListeners) l();
-  return { ok: false, message: SETTINGS_REASON[res.reason] ?? res.reason };
+  return { ok: true };
 }
 
 /** ผลของการบันทึกค่าตั้งค่า — หน้าจอเอาไปบอกผู้ใช้ได้ */
