@@ -649,6 +649,8 @@ const EXTRA_OWNER: Record<string, Role | Role[]> = {
    * พนักงานทุกคนยังเปิดแจ้งเตือนและกดส่งทดสอบได้ที่หน้า /install เหมือนเดิม
    */
   "/notify-test": ["hr", "ceo"],
+  /* หน้าตรวจตำแหน่งของเครื่อง — ทุกคนที่ต้องตอกบัตรเปิดดูได้ ไม่บันทึกอะไรลงระบบ (ATT-P31) */
+  "/gps-check": ["sales", "ps", "pm", "acc", "hr", "gm", "staff", "intern", "maid", "ceo"],
   "/hr/payroll": "hr",
   "/hr/payslip": "hr",
   "/hr/cycles": "hr",
@@ -708,6 +710,7 @@ const PAGE_NAME: Record<string, string> = {
   "/my-reviews": "งานที่รอฉันตรวจ",
   "/notifications": "แจ้งเตือน",
   "/notify-test": "ทดสอบแจ้งเตือน",
+  "/gps-check": "ตรวจตำแหน่งของเครื่องนี้",
   "/profile": "โปรไฟล์ของฉัน",
 };
 
