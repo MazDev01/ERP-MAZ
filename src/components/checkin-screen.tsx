@@ -26,6 +26,7 @@ import {
   subscribeRecords,
 } from "@/lib/attendance-store";
 import { bkkOf, toIsoDate, thaiDate, TH_MONTHS_FULL } from "@/lib/format";
+import { isWorkday } from "@/lib/holidays";
 import { leavesOnDate, useLeaveRecords } from "@/lib/leave-store";
 import { useRole } from "@/lib/role";
 import { canVisit } from "@/lib/nav";
@@ -193,8 +194,15 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
       const first = rows.find((r) => r.type === "in");
       if (first) {
         const at = bkkOf(new Date(first.at));
-        const over = at.getHours() * 60 + at.getMinutes() - expectedInMinutes(lv);
-        if (over > 0) late += over;
+        /*
+         * เสาร์-อาทิตย์และวันหยุดบริษัทไม่มีเวลาเข้างานที่ต้องมาให้ทัน จึงไม่นับสาย
+         * (ATT-P23 · เจ้าของยืนยัน 2 ธ.ค. 2569 ว่าเสาร์-อาทิตย์เป็นวันหยุด ทำงานวันนั้นคือโอที)
+         * เกณฑ์เดียวกับหน้าฝ่ายบุคคลและการคิดเงิน ที่ใช้ isWorkday เหมือนกัน
+         */
+        if (isWorkday(new Date(`${iso}T00:00:00`), iso)) {
+          const over = at.getHours() * 60 + at.getMinutes() - expectedInMinutes(lv);
+          if (over > 0) late += over;
+        }
       }
     }
     return { from: toIsoDate(start), to: toIsoDate(end), minutes, days, late };

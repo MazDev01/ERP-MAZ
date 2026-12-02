@@ -333,14 +333,15 @@ function Row({ row }: { row: DayRow }) {
   const status = statusOf(row);
   /* แสดงชั่วโมงที่อยู่จริง · เงินเดือนคิดเฉพาะในกะ (ไม่เกิน 8 ชม.) ที่ workedMinutesOf */
   const worked = row.workedMin;
-  /* ฝ่ายบุคคลแก้นาทีของวันนั้นไว้ ให้ใช้ค่านั้น ไม่ใช่คิดใหม่จากเวลาเข้า (ATT-P12) */
-  const lateM =
-    row.lateEdit != null
-      ? row.lateEdit
-      : status === "late" && row.inMin != null
-        ? row.inMin - s.in
-        : 0;
-  const earlyM = status === "early" && row.outMin != null ? s.out - row.outMin : 0;
+  /*
+   * นาทีสายกับนาทีที่ออกก่อนคิดแยกกัน ไม่ผูกกับสถานะเดียวของวัน
+   * วันที่ทั้งสายและออกก่อน เคยขึ้นแค่ "มาสาย" และไม่มีเลข −N ให้เห็น
+   * (ATT-P33 · เจ้าของเลือก "ขึ้นทั้งสองอย่าง" 2 ธ.ค. 2569)
+   */
+  const lateM = lateMinOf(row, s);
+  const earlyM = earlyMinOf(row, s);
+  /* ป้ายคู่ขึ้นเฉพาะวันที่ตัดสินแล้วว่าเป็นวันทำงานปกติ ไม่ใช่วันลา วันหยุด หรือวันนี้ */
+  const both = (status === "late" || status === "early") && lateM > 0 && earlyM > 0;
 
   return (
     <tr className={row.isToday ? "today" : undefined}>
@@ -391,6 +392,12 @@ function Row({ row }: { row: DayRow }) {
           <i />
           {STATUS[status].label}
         </span>
+        {both && (
+          <span className={`tag mt-1 ${STATUS.early.cls}`}>
+            <i />
+            {STATUS.early.label}
+          </span>
+        )}
       </td>
       <td className="muted">{row.note || "—"}</td>
     </tr>
@@ -402,8 +409,8 @@ function MobileRow({ row }: { row: DayRow }) {
   const s = shiftOf(row.leave, row.key);
   const status = statusOf(row);
   const worked = row.workedMin;
-  const lateM = status === "late" && row.inMin != null ? row.inMin - s.in : 0;
-  const earlyM = status === "early" && row.outMin != null ? s.out - row.outMin : 0;
+  const lateM = lateMinOf(row, s);
+  const earlyM = earlyMinOf(row, s);
   /* กะของวันนี้ต่างจากกะมาตรฐานไหม — ต่างเมื่อวันนั้นมีใบลาครึ่งวันหรือลาทั้งวัน */
   const std = shiftOf(null, row.key);
   const offShift = s.in !== std.in || s.out !== std.out;
@@ -419,9 +426,18 @@ function MobileRow({ row }: { row: DayRow }) {
             วัน{TH_DAYS[row.date.getDay()]}
           </span>
         </b>
-        <span className={`tag shrink-0 ${STATUS[status].cls}`}>
-          <i />
-          {STATUS[status].label}
+        <span className="flex shrink-0 flex-wrap justify-end gap-1">
+          <span className={`tag ${STATUS[status].cls}`}>
+            <i />
+            {STATUS[status].label}
+          </span>
+          {/* ทั้งสายและออกก่อน ขึ้นสองป้าย (ATT-P33) */}
+          {(status === "late" || status === "early") && lateM > 0 && earlyM > 0 && (
+            <span className={`tag ${STATUS.early.cls}`}>
+              <i />
+              {STATUS.early.label}
+            </span>
+          )}
         </span>
       </div>
 
@@ -474,6 +490,21 @@ function MobileRow({ row }: { row: DayRow }) {
 // ─── ตรรกะ ────────────────────────────────────────────────────────
 function hhmm(m: number | null) {
   return m == null ? "—" : formatMinutesOfDay(m);
+}
+
+/** นาทีที่มาสายของวันนั้น — ฝ่ายบุคคลแก้ไว้ใช้ค่านั้น (ATT-P12) */
+function lateMinOf(r: DayRow, s: { in: number; out: number }) {
+  if (r.lateEdit != null) return r.lateEdit;
+  const st = statusOf(r);
+  if (st !== "late" && st !== "early") return 0;
+  return r.inMin != null && r.inMin > s.in ? r.inMin - s.in : 0;
+}
+
+/** นาทีที่ออกก่อนเวลาของวันนั้น */
+function earlyMinOf(r: DayRow, s: { in: number; out: number }) {
+  const st = statusOf(r);
+  if (st !== "late" && st !== "early") return 0;
+  return r.outMin != null && r.outMin < s.out ? s.out - r.outMin : 0;
 }
 
 function statusOf(r: DayRow): Status {
