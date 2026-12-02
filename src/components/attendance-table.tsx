@@ -43,7 +43,10 @@ const TH_DAYS = [
   "อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์",
 ];
 
-type Status = "ok" | "late" | "early" | "leave" | "leaveWait" | "miss" | "working" | "holiday" | "wfh";
+type Status =
+  | "ok" | "late" | "early" | "leave" | "leaveWait" | "miss" | "working" | "holiday" | "wfh"
+  /* วันนี้ที่ยังไม่จบ — ยังไม่ตัดสินว่าสาย ออกก่อน หรือขาดบันทึก (ATT-P21 · เจ้าของตัดสิน 2 ธ.ค. 2569) */
+  | "today";
 
 const STATUS: Record<Status, { label: string; cls: string }> = {
   ok: { label: "ปกติ", cls: "t-ok" },
@@ -54,6 +57,8 @@ const STATUS: Record<Status, { label: string; cls: string }> = {
   leaveWait: { label: "รออนุมัติลา", cls: "t-early" },
   miss: { label: "ขาดบันทึก", cls: "t-miss" },
   working: { label: "กำลังทำงาน", cls: "t-work" },
+  /* วันนี้ยังไม่จบ จะตัดสินพรุ่งนี้ — ของเดิมขึ้น "ขาดบันทึก" ตั้งแต่เช้า (ATT-P21) */
+  today: { label: "ยังไม่สิ้นสุดวัน", cls: "t-work" },
   holiday: { label: "วันหยุด", cls: "t-info" },
   /* แจ้งทำงานที่บ้านช่วงฉุกเฉิน (รอบที่ 127) — ไม่ต้องอนุมัติ และไม่ใช่ขาดบันทึก */
   wfh: { label: "ทำงานที่บ้าน", cls: "t-info" },
@@ -484,6 +489,11 @@ function statusOf(r: DayRow): Status {
   if (r.holiday && r.inMin == null) return "holiday";
   // วันนี้ที่ตอกเข้าแล้วแต่ยังไม่ออก ยังไม่ถือว่าขาดบันทึก
   if (r.isToday && r.inMin != null && r.outMin == null) return "working";
+  /*
+   * วันนี้ยังไม่จบ ห้ามตัดสิน — ก่อน 09:00 เคยขึ้น "ขาดบันทึก" และกลางวันที่ออกไปข้างนอก
+   * เคยขึ้น "ออกก่อนเวลา" จากเวลาออกของรอบแรก (ATT-P21 · เจ้าของเลือก "รอให้วันจบ" 2 ธ.ค. 2569)
+   */
+  if (r.isToday) return "today";
   if (r.inMin == null || r.outMin == null) return "miss";
   /* ฝ่ายบุคคลแก้เป็น 0 แล้ว = วันนั้นไม่ถือว่าสาย (ATT-P12) */
   if (r.lateEdit != null) return r.lateEdit > 0 ? "late" : r.outMin < s.out ? "early" : "ok";
@@ -493,6 +503,8 @@ function statusOf(r: DayRow): Status {
 }
 
 function isIssue(r: DayRow) {
+  /* วันนี้ยังไม่จบ ไม่นับเป็นรายการต้องตรวจ (ATT-P21) */
+  if (r.isToday) return false;
   const st = statusOf(r);
   return st === "late" || st === "early" || st === "miss";
 }

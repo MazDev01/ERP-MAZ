@@ -406,7 +406,12 @@ function issuesFromPunches(
   const onLeave = new Set(leaveRows.map((x) => x.d));
 
   const out: IssueRow[] = [];
-  for (const d = parseIsoDate(first); toIsoDate(d) <= today; d.setDate(d.getDate() + 1)) {
+  /*
+   * ไล่ถึง "เมื่อวาน" เท่านั้น — วันนี้ยังไม่จบ ยังตอกออกได้อยู่
+   * ของเดิมไล่ถึงวันนี้ ฝ่ายบุคคลจึงเห็นวันนี้เป็นงานต้องตรวจตั้งแต่ก่อนเวลาเข้างาน
+   * และกดว่า "ขาดงาน" ได้ทั้งที่คนนั้นกำลังเดินทางมา (ATT-P21 · เจ้าของตัดสิน 2 ธ.ค. 2569)
+   */
+  for (const d = parseIsoDate(first); toIsoDate(d) < today; d.setDate(d.getDate() + 1)) {
     const iso = toIsoDate(d);
     const rec = byDay.get(iso);
     if (rec) {
