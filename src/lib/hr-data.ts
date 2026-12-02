@@ -852,6 +852,11 @@ export type TimeRec = {
   leave: LeaveRow[];
   ot: OtRow[];
   issues: IssueRow[];
+  /**
+   * วันทำการที่มาทำงานจริง (yyyy-mm-dd) — มีตอกบัตรเข้า หรือฝ่ายบุคคลยืนยันว่ามาทำงานจริง
+   * มีเฉพาะตอนต่อฐานข้อมูลแล้ว · ใช้คิดค่าจ้างรายวันให้ตรงกับที่ฐานข้อมูลคิด (ATT-P25)
+   */
+  worked?: string[];
 };
 
 /*
@@ -1212,6 +1217,8 @@ export function recInRange(
     leave: r.leave.filter(on),
     ot: r.ot.filter(on),
     issues: r.issues.filter(on),
+    /* วันที่มาทำงานจริงต้องถูกตัดตามช่วงรอบเหมือนช่องอื่น (ATT-P25) */
+    ...(r.worked ? { worked: r.worked.filter((d) => d >= c.from && d <= c.to) } : {}),
   };
 }
 
@@ -1328,6 +1335,25 @@ export function workedDaysIn(
      (เอกสารสอบถามเพิ่มเติมฝ่ายบุคคล ข้อ 1.5 — ทดลองงานได้ค่าจ้างเฉพาะวันที่มางาน)
      เดิมไม่หักเลย และ absentDeduction ก็ข้ามคนจ่ายรายวันไป วันขาดของทดลองงานจึงได้เงินเต็ม */
   const absent = recInRange(time, e.id, c).issues.filter((x) => x.absent && upTo(x.d)).length;
+
+  /*
+   * ต่อฐานข้อมูลแล้วนับ "วันที่มาทำงานจริง" ให้ตรงกับที่ฐานข้อมูลใช้คิดเงิน
+   * คือวันที่มีตอกบัตรเข้า บวกวันที่ฝ่ายบุคคลยืนยันว่ามาทำงานจริง (เจ้าของเลือก 2 ธ.ค. 2569)
+   * ของเดิมนับวันตามปฏิทินแล้วหักลา/ขาดงาน สองฝั่งจึงไม่ตรงกัน (รายงานปัญหา ATT-P25)
+   */
+  const rec = recInRange(time, e.id, c);
+  if (rec.worked) {
+    const came = new Set(rec.worked.filter(upTo));
+    const whole = new Set(
+      rec.leave.filter((x) => upTo(x.d) && x.hours == null && x.span !== "half").map((x) => x.d),
+    );
+    /* วันที่ลาเต็มวันไม่นับเป็นวันมาทำงาน ส่วนลาไม่เต็มวันหักเป็นสัดส่วนเหมือนเดิม */
+    const part = rec.leave
+      .filter((x) => upTo(x.d) && !whole.has(x.d) && came.has(x.d))
+      .reduce((a, x) => a + (x.hours != null ? Math.min(1, x.hours / HR_OT_DIVISOR.hours) : 0.5), 0);
+    const n = [...came].filter((d) => !whole.has(d)).length;
+    return round2(Math.max(0, n - part));
+  }
   return round2(Math.max(0, days - leave - absent));
 }
 

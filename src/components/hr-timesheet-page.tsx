@@ -972,7 +972,7 @@ function DayDetail({
                     type="button"
                     className="btn solid btn-solid flex-none disabled:opacity-45 max-sm:h-[46px]! max-sm:w-full max-sm:justify-center max-sm:rounded-[12px]!"
                     disabled={!(notes[x.d] ?? "").trim() || busy === x.d}
-                    title="หักเงินเต็มวันตามค่าจ้างรายวันในรอบนี้"
+                    title="หักเงินเต็มวันหนึ่งวัน — พนักงานรายเดือนหักเงินเดือน ÷ 30 ส่วนคนจ่ายรายวันไม่ได้ค่าจ้างของวันนั้นอยู่แล้ว"
                     onClick={() => void decide(emp.id, x.d, true)}
                   >
                     ขาดงาน

@@ -309,9 +309,26 @@ export function useHrTime(): Record<string, TimeRec> {
         : base.issues;
       const mineOt = liveByEmp ? (otByEmp[id] ?? []) : roles.flatMap((r) => ot[r]);
 
+      /*
+       * วันที่มาทำงานจริง — วันทำการที่มีตอกบัตรเข้า บวกวันที่ฝ่ายบุคคลยืนยันว่ามาทำงานจริง
+       * ใช้คิดค่าจ้างรายวันให้ตรงกับฐานข้อมูล (ATT-P25 · เจ้าของเลือก 2 ธ.ค. 2569)
+       */
+      const worked = liveByEmp
+        ? [
+            ...new Set([
+              ...minePunch
+                .filter((r) => r.type === "in")
+                .map((r) => dayKey(new Date(r.at)))
+                .filter((d) => isWorkday(new Date(`${d}T00:00:00`), d)),
+              ...reviews.filter((r) => r.emp === id && !r.absent).map((r) => r.day),
+            ]),
+          ].sort()
+        : undefined;
+
       out[id] = {
         ...base,
         issues,
+        ...(worked ? { worked } : {}),
         /* ฝ่ายบุคคลแก้นาทีมาสายได้ และต้องเห็นค่าเดิมคู่กัน (was) ว่าเครื่องบันทึกมาเท่าไร */
         late: withEdits(
           mergeLate(base.late, minePunch),

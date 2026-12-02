@@ -528,7 +528,12 @@ function PayAndLate({ d, r }: { d: SectionDraft<"schedule">; r: SectionDraft<"ra
   const s = d.draft;
   const late = r.draft;
   const mode = modeOf(late.lateMode);
-  const wagePerMin = SAMPLE_SALARY / HR_OT_DIVISOR.days / HR_OT_DIVISOR.hours / 60;
+  /*
+   * ตัวอย่างต้องคิดด้วยสูตรเดียวกับที่หักจริง — หักมาสายใช้ค่าแรงต่อวัน = เงินเดือน ÷ วันทำงานต่อเดือน
+   * (lateDeduction) ของเดิมหารด้วย 30 ตัวเลขบนจอจึงต่ำกว่าที่หักจริง (รายงานปัญหา ATT-P26)
+   */
+  const workDays = r.draft.workDaysPerMonth || 22;
+  const wagePerMin = SAMPLE_SALARY / workDays / HR_OT_DIVISOR.hours / 60;
   const bad = payLateProblem(s, late);
   const set = <K extends keyof ScheduleSettings>(k: K, v: ScheduleSettings[K]) => d.setDraft({ ...s, [k]: v });
   const [cy, cm] = SAMPLE_MONTH.split("-").map(Number);
@@ -565,7 +570,11 @@ function PayAndLate({ d, r }: { d: SectionDraft<"schedule">; r: SectionDraft<"ra
           </UiInput2>
           <UiInput2
             label="หักเงินเมื่อมาสาย"
-            hint={mode === "wage" ? `เงินเดือน ${baht(SAMPLE_SALARY)} บาท → นาทีละ ${baht(wagePerMin)} บาท` : undefined}
+            hint={
+              mode === "wage"
+                ? `เงินเดือน ${baht(SAMPLE_SALARY)} บาท ÷ ${workDays} วัน ÷ ${HR_OT_DIVISOR.hours} ชม. → นาทีละ ${baht(wagePerMin)} บาท`
+                : undefined
+            }
           >
             <select
               value={mode}
