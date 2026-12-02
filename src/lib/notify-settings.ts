@@ -4,21 +4,32 @@
  */
 
 import { useSyncExternalStore } from "react";
+import { settings } from "./system-settings";
 import { createPersistedStore } from "./persisted-store";
 import { hasBackend } from "./supabase/env";
-import { fetchNotifySettings, saveNotifySettingsRemote } from "./supabase/notify";
+import { fetchNotifyOwned, saveNotifySettingsRemote } from "./supabase/notify";
 
 /** เรื่องที่แจ้งเตือนได้ — คีย์เดียวกับที่การแจ้งเตือนในกระดิ่งใช้จัดกลุ่ม */
 export const NOTIFY_EVENTS = [
   { key: "checkin", title: "เตือนเช็คอินเข้างาน", detail: "แจ้งเมื่อถึงเวลาเข้างานและอยู่ในพื้นที่ทำงาน" },
   { key: "checkout", title: "เตือนเช็คเอาท์ออกงาน", detail: "แจ้งตอนครบเวลาเลิกงานของกะวันนั้น" },
-  { key: "forgot", title: "ลืมเช็คเอาท์", detail: "เตือนอีกครั้ง 30 นาทีหลังเลิกงานถ้ายังไม่กด" },
+  { key: "forgot", title: "ลืมเช็คเอาท์", detail: "เตือนอีกครั้งเมื่อเลยเวลาเลิกงานไปแล้วตามที่ตั้งไว้" },
   { key: "leave", title: "ผลอนุมัติใบลา", detail: "เมื่อหัวหน้าอนุมัติหรือไม่อนุมัติใบลาของคุณ" },
   { key: "presales", title: "คำขอก่อนการขายส่งกลับ", detail: "เมื่อ BD หรือ SA ส่งข้อเสนอกลับมาให้คุณ" },
   { key: "quotexp", title: "ใบเสนอราคาใกล้หมดอายุ", detail: "เตือนล่วงหน้าก่อนใบเสนอราคาที่คุณออกจะหมดอายุ" },
 ] as const;
 
 export type NotifyEventKey = (typeof NOTIFY_EVENTS)[number]["key"];
+
+/**
+ * คำอธิบายของเรื่องนั้นบนหน้าจอ — เรื่อง "ลืมเช็คเอาท์" ต้องบอกชั่วโมงจริงจากหน้าตั้งค่า
+ * ของเดิมเขียน "30 นาที" ตายตัวทั้งที่ตั้งไว้ 3 ชม. (ATT-P20)
+ */
+export function eventDetail(e: { key: NotifyEventKey; detail: string }) {
+  return e.key === "forgot"
+    ? `เตือนอีกครั้ง ${settings().schedule.forgotPunchOutAfterHours} ชม. หลังเลิกงานถ้ายังไม่กด`
+    : e.detail;
+}
 
 export const NOTIFY_CHANNELS = [
   { key: "popup", label: "ป๊อปอัป" },
@@ -79,15 +90,26 @@ const store = createPersistedStore<NotifySettings>(
 const live = hasBackend;
 let pulled = false;
 let pulling = false;
+/** ค่าในสโตร์เป็นของพนักงานคนไหน — เปลี่ยนคนแล้วต้องไม่ใช้ค่าของคนก่อน (ATT-P20) */
+let pulledFor: string | null = null;
 const watchers = new Set<() => void>();
 
 function pull() {
   if (!live || pulling || pulled) return;
   pulling = true;
-  void fetchNotifySettings()
+  void fetchNotifyOwned()
     .then((got) => {
       pulled = true;
-      if (got) store.set({ ...DEFAULT_NOTIFY, ...(got as Partial<NotifySettings>) });
+      if (!got) return;
+      /* คนนี้ยังไม่เคยบันทึก = ใช้ค่าตั้งต้น ไม่ใช่ค่าที่คนก่อนทิ้งไว้ในเครื่องนี้ */
+      if (got.id !== pulledFor) {
+        pulledFor = got.id;
+        store.set(
+          got.data
+            ? { ...DEFAULT_NOTIFY, ...(got.data as Partial<NotifySettings>) }
+            : DEFAULT_NOTIFY,
+        );
+      }
     })
     .catch(() => {
       pulled = true;
@@ -96,6 +118,18 @@ function pull() {
       pulling = false;
       for (const fn of watchers) fn();
     });
+}
+
+/** โหลดค่าของเจ้าตัวเสร็จแล้วหรือยัง — หน้าโปรไฟล์รอให้เสร็จก่อนจึงให้บันทึกได้ */
+export function notifyReady() {
+  return !live || pulled;
+}
+
+/** เปลี่ยนบัญชีในแท็บเดิม — ลืมของคนก่อนแล้วโหลดใหม่ */
+export function forgetNotifyOwner() {
+  pulled = false;
+  pulledFor = null;
+  store.set(DEFAULT_NOTIFY);
 }
 
 function subscribe(onChange: () => void) {

@@ -54,6 +54,20 @@ export async function markReadRemote(keys: string[]): Promise<boolean> {
   return !error;
 }
 
+/**
+ * ตั้งค่าการแจ้งเตือนของคนที่ล็อกอินอยู่ พร้อมรหัสพนักงานของเจ้าของค่า
+ * ต้องรู้ว่าเป็นของใคร ไม่งั้นค่าที่ค้างในเครื่องของคนก่อนจะกลายเป็นของคนใหม่ (ATT-P20)
+ * null = ยังไม่ล็อกอินหรือไม่ใช่พนักงาน · data = null คือคนนี้ยังไม่เคยบันทึก
+ */
+export async function fetchNotifyOwned(): Promise<{
+  id: string;
+  data: Record<string, unknown> | null;
+} | null> {
+  const id = await mine();
+  if (!id) return null;
+  return { id, data: await fetchNotifySettings() };
+}
+
 /** ตั้งค่าการแจ้งเตือนของคนนี้ — null คือยังไม่เคยบันทึก (ใช้ค่าตั้งต้น) */
 export async function fetchNotifySettings(): Promise<Record<string, unknown> | null> {
   const sb = supabase();

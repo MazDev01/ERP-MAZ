@@ -31,6 +31,7 @@ import { useRole } from "@/lib/role";
 import { canVisit } from "@/lib/nav";
 import { expectedInMinutes, expectedOutMinutes, formatMinutes, formatMinutesOfDay, leaveWindowOf, looksForgotten, minutesOfTime, requiredMinutes } from "@/lib/work-schedule";
 import { popupOn, useNotifySettings } from "@/lib/notify-settings";
+import { deviceReady } from "@/lib/notify-test";
 import { useOnline } from "@/lib/pwa";
 import { areaSettings, freshFix, judge, locate, meters, useLiveGeo, type LiveGeo, type PunchGeo } from "@/lib/work-area";
 import { ChevronLeftIcon, ChevronRightIcon, ClockIcon, LeaveIcon, LoginIcon, PinIcon, PlusIcon, PowerIcon } from "./icons";
@@ -232,6 +233,25 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
    * ระหว่างบันทึกการเข้างาน แถวใหม่ถูกใส่ล่วงหน้า isWorking จึงกลายเป็นจริงทันที
    * กล่องเลยสลับไปเป็นหน้าจอ "ยืนยันออกงาน" ทั้งที่ยังบันทึกเข้างานไม่เสร็จ (ATT-P04)
    */
+  /*
+   * เครื่องนี้เปิดรับแจ้งเตือนไว้หรือยัง — ยังไม่เปิดก็ต้องไม่สัญญาว่าจะเตือน (ATT-P20)
+   * null = ยังไม่รู้ (กำลังถาม) ระหว่างนั้นเขียนข้อความเดิมไว้ก่อน
+   */
+  const [pushDev, setPushDev] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void deviceReady()
+      .then((e) => {
+        if (alive) setPushDev(Boolean(e));
+      })
+      .catch(() => {
+        if (alive) setPushDev(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const popMode = pending ?? mode;
   const popLeave = leaveWindow;
   const popExpectOut = expectedOutMinutes(popLeave);
@@ -257,6 +277,8 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
     if (isWorking) {
       if (!popupOn(notify, "checkout"))
         return `เลิกงานเวลา ${formatMinutesOfDay(expectOut)} น. · ปิดการเตือนเช็คเอาท์ไว้`;
+      if (pushDev === false)
+        return `เลิกงานเวลา ${formatMinutesOfDay(expectOut)} น. · เครื่องนี้ยังไม่ได้เปิดรับแจ้งเตือน`;
       const outAt = formatMinutesOfDay(Math.max(0, expectOut - notify.leadOut));
       return `ระบบจะเตือนให้เช็คเอาท์เวลา ${outAt} น.`;
     }
@@ -265,6 +287,8 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
       : "";
     if (!popupOn(notify, "checkin"))
       return `${head}ปิดการเตือนเช็คอินไว้ — กดเข้างานเองได้ตลอด`;
+    if (pushDev === false)
+      return `${head}เครื่องนี้ยังไม่ได้เปิดรับแจ้งเตือน — เปิดที่โปรไฟล์ › การแจ้งเตือน`;
     const lead = formatMinutesOfDay(Math.max(0, expectIn - notify.leadIn));
     return `${head}ระบบจะเตือนเวลา ${lead} น.`;
   }

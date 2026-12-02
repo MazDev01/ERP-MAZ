@@ -1,4 +1,5 @@
 import { notifyDoc } from "@/lib/supabase/push";
+import { notifyPunchDue } from "@/lib/supabase/push-punch";
 
 /*
  * ฐานข้อมูลเรียกเข้ามาเองเมื่อสถานะใบเปลี่ยน (ทริกเกอร์ notify_push_hook)
@@ -20,6 +21,11 @@ export async function POST(request: Request) {
   }
 
   const kind = String(body.kind ?? "");
+  /* นาฬิกาเตือนลงเวลา — ฐานข้อมูลยิงมาเมื่อมีคนถึงคิว ไม่มีเลขใบ (รอบที่ 211) */
+  if (kind === "punch_tick") {
+    const tick = await notifyPunchDue();
+    return Response.json(tick, { status: tick.ok ? 200 : 400 });
+  }
   if (kind !== "leave" && kind !== "ot" && kind !== "expense") {
     return Response.json({ ok: false, reason: "bad_kind" }, { status: 400 });
   }

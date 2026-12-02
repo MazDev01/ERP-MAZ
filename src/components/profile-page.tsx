@@ -19,6 +19,7 @@ import {
   saveNotifySettings,
   useNotifySettings,
   type NotifySettings,
+  eventDetail,
 } from "@/lib/notify-settings";
 import { dataUrlToBlob, saveProfilePhoto, useProfilePhoto } from "@/lib/profile-store";
 import {
@@ -776,6 +777,13 @@ function NotifyPane({ onSaved }: { onSaved: (m: string) => void }) {
   const stored = useNotifySettings();
   /* แก้ในหน้าก่อน กดบันทึกแล้วค่อยเขียนลงสโตร์ที่หน้าอื่นอ่าน */
   const [draft, setDraft] = useState<NotifySettings>(stored);
+  /* ค่าของเจ้าตัวโหลดมาทีหลัง (ครั้งแรกเป็นค่าตั้งต้น) — ร่างต้องตามไปด้วย
+     ไม่งั้นกดบันทึกแล้วค่าของคนก่อนในเครื่องนี้กลายเป็นของเราเอง (ATT-P20) */
+  const [seen, setSeen] = useState(stored);
+  if (seen !== stored) {
+    setSeen(stored);
+    setDraft(stored);
+  }
   const { on, leadIn, leadOut, repeat, quietLunch: quiet, channels } = draft;
   const patch = (v: Partial<NotifySettings>) => setDraft((d) => ({ ...d, ...v }));
   const setOn = (v: boolean) => patch({ on: v });
@@ -830,7 +838,7 @@ function NotifyPane({ onSaved }: { onSaved: (m: string) => void }) {
             <span className="pf-ev-txt">
               <b className="block text-[13.5px] font-semibold">{e.title}</b>
               <span className="mt-[3px] block text-xs leading-relaxed text-muted-foreground">
-                {e.detail}
+                {eventDetail(e)}
               </span>
             </span>
             {NOTIFY_CHANNELS.map((c) => (
