@@ -1432,9 +1432,14 @@ export function earnOf(gross: number, adj: number) {
   return round2(gross - adj);
 }
 
-/** รวมรายการหักทั้งสามช่อง — ปรับปรุงเข้ามาด้วยเครื่องหมายกลับข้าง */
-export function cutOf(p: { ss: number; late: number; adj: number }) {
-  return round2(p.ss + p.late - p.adj);
+/**
+ * รวมรายการหักทั้งหมด — ปรับปรุงเข้ามาด้วยเครื่องหมายกลับข้าง
+ *
+ * ต้องรวมหักขาดงานกับลาไม่รับค่าจ้างด้วย เพราะยอดสุทธิหักสองอย่างนี้ไปแล้ว
+ * ของเดิมรวมแค่สามช่อง ตัวเลขบนสลิปจึงบวกลบแล้วไม่เท่ายอดสุทธิ (รายงานปัญหา ATT-P13)
+ */
+export function cutOf(p: { ss: number; late: number; adj: number; absent?: number; unpaid?: number }) {
+  return round2(p.ss + p.late + (p.absent ?? 0) + (p.unpaid ?? 0) - p.adj);
 }
 
 /**

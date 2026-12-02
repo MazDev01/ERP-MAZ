@@ -673,6 +673,13 @@ export function HrPayrollPage() {
                 c.late
                   ? { label: "หักมาสาย", value: `-${baht(c.late)}`, tone: "text-destructive" }
                   : { label: "หักมาสาย", value: "—", muted: true },
+                /* ยอดสุทธิหักขาดงานกับลาไม่รับค่าจ้างไปแล้ว ต้องมีบรรทัดให้บวกลบตามได้ (ATT-P13) */
+                c.absent
+                  ? { label: "หักขาดงาน", value: `-${baht(c.absent)}`, tone: "text-destructive" }
+                  : { label: "หักขาดงาน", value: "—", muted: true },
+                c.unpaid
+                  ? { label: "หักลาไม่รับค่าจ้าง", value: `-${baht(c.unpaid)}`, tone: "text-destructive" }
+                  : { label: "หักลาไม่รับค่าจ้าง", value: "—", muted: true },
                 c.reimb
                   ? { label: "ค่าใช้จ่ายคืน", value: `+${baht(c.reimb)}` }
                   : { label: "ค่าใช้จ่ายคืน", value: "—", muted: true },
@@ -1153,6 +1160,17 @@ function PayDetail({
           <Row k="รวมรายได้" v={`${baht(earnOf(c.gross, c.adj))} บาท`} num />
           <Row k="หักประกันสังคม" v={`-${baht(c.ss)} บาท`} num />
           <Row k="หักมาสาย" v={c.late ? `-${baht(c.late)} บาท` : "—"} num />
+          {/* ยอดสุทธิหักสองอย่างนี้ไปแล้ว ต้องขึ้นให้เห็น ไม่งั้นบวกลบไม่เท่ากัน (ATT-P13) */}
+          <Row
+            k={`หักขาดงาน${c.absentDays ? ` ${c.absentDays} วัน` : ""}`}
+            v={c.absent ? `-${baht(c.absent)} บาท` : "—"}
+            num
+          />
+          <Row
+            k={`หักลาไม่รับค่าจ้าง${c.unpaidDays ? ` ${c.unpaidDays} วัน` : ""}`}
+            v={c.unpaid ? `-${baht(c.unpaid)} บาท` : "—"}
+            num
+          />
           <Row
             k="รายการปรับปรุงอื่น"
             v={c.adj ? `${c.adj < 0 ? "-" : "+"}${baht(Math.abs(c.adj))} บาท` : "—"}

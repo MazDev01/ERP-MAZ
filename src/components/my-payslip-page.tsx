@@ -379,6 +379,9 @@ function SlipDialog({
   const cuts: [string, number][] = [
     ["ประกันสังคม", x.ss],
     ["หักมาสาย", x.late],
+    /* ยอดสุทธิหักสองอย่างนี้ไปแล้ว สลิปต้องมีบรรทัดให้พนักงานตรวจได้ (ATT-P13) */
+    [x.absentDays ? `หักขาดงาน ${x.absentDays} วัน` : "หักขาดงาน", x.absent ?? 0],
+    [x.unpaidDays ? `หักลาไม่รับค่าจ้าง ${x.unpaidDays} วัน` : "หักลาไม่รับค่าจ้าง", x.unpaid ?? 0],
     ...(x.adjust && x.adjust.length
       ? x.adjust.map((a): [string, number] => [`รายการปรับปรุงอื่น · ${a.why}`, -a.amt || 0])
       /* -0 ไม่ใช่ตัวเลขที่คนอ่านออก บังคับให้เป็น 0 ก่อนพิมพ์ */
