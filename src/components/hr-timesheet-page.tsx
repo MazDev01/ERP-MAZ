@@ -780,6 +780,18 @@ function DayDetail({
     byDay.set(d, [...(byDay.get(d) ?? []), node]);
   };
 
+  /* วันที่แจ้งทำงานที่บ้านไว้ — ไม่ใช่งานที่ต้องตาม แต่ต้องเห็นว่าวันนั้นเกิดอะไร (ATT-P24) */
+  for (const x of rec.wfh ?? []) {
+    push(
+      x.d,
+      <span key={`wfh-${x.d}`} className="tag t-info">
+        <i />
+        ทำงานที่บ้าน{x.reason ? ` · ${x.reason}` : ""}
+        {x.note ? ` · ${x.note}` : ""}
+      </span>,
+    );
+  }
+
   for (const x of rec.late) {
     push(
       x.d,

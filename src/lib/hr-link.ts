@@ -57,6 +57,7 @@ import { entitlementDays, useAllLeave, useByEmpLeave } from "./leave-store";
 import { useEmpRequests, type EmpRequest } from "./emp-requests";
 import { otKindOf, paidHours, type OtRecord } from "./ot-data";
 import { useAllOt, useByEmpOt } from "./ot-store";
+import { useWfhByEmp } from "./wfh-store";
 import { addDays, baht, bkkOf, pad2, parseIsoDate, thaiMonth, toIsoDate, todayIso } from "./format";
 import { isWorkday } from "./holidays";
 import { useRole, type Role } from "./role";
@@ -261,6 +262,8 @@ export function useHrTime(): Record<string, TimeRec> {
   const leaveByEmp = useByEmpLeave();
   const otByEmp = useByEmpOt();
   const punchByEmp = usePunchesByEmp();
+  /* แจ้งทำงานที่บ้านของทุกคน — วันที่แจ้งไว้ไม่ใช่วันที่ต้องตาม (ATT-P24) */
+  const wfhByEmp = useWfhByEmp();
   const reqs = useEmpRequests();
   const reviews = useReviews();
   const edits = useTimeEdits();
@@ -301,7 +304,15 @@ export function useHrTime(): Record<string, TimeRec> {
         .filter((x) => !days.has(x.d) && days.add(x.d));
       /* วันที่ต้องให้ฝ่ายบุคคลตรวจ — คิดจากการตอกบัตรจริง ไม่ใช่รายการที่ฝังมากับข้อมูลตัวอย่าง */
       const minePunch = liveByEmp ? (punchByEmp[id] ?? []) : roles.flatMap((r) => punches[r]);
-      const built = issuesFromPunches(minePunch, lv, emp.find((e) => e.id === id)?.startedAt ?? "", today);
+      /* ฝ่ายบุคคลอ่านด้วย uuid ส่วนรหัสบนหน้าจอเป็น emp_no — รายการแจ้งมาเป็น uuid */
+      const mineWfh = (wfhByEmp[empUuid(id) ?? id] ?? []).concat(wfhByEmp[id] ?? []);
+      const built = issuesFromPunches(
+        minePunch,
+        lv,
+        emp.find((e) => e.id === id)?.startedAt ?? "",
+        today,
+        new Set(mineWfh.map((w) => w.date)),
+      );
       const issues = built.length
         ? built.map((x) => {
             const hit = reviews.find((r) => r.emp === id && r.day === x.d);
@@ -330,6 +341,13 @@ export function useHrTime(): Record<string, TimeRec> {
         ...base,
         issues,
         ...(worked ? { worked } : {}),
+        ...(mineWfh.length
+          ? {
+              wfh: [...mineWfh]
+                .sort((a, b) => a.date.localeCompare(b.date))
+                .map((w) => ({ d: w.date, reason: w.reason, note: w.note })),
+            }
+          : {}),
         /* ฝ่ายบุคคลแก้นาทีมาสายได้ และต้องเห็นค่าเดิมคู่กัน (was) ว่าเครื่องบันทึกมาเท่าไร */
         late: withEdits(
           /* คิดสายตามกะของเจ้าของเวลา ไม่ใช่กะของคนที่เปิดดู (ATT-P15) */
@@ -350,7 +368,7 @@ export function useHrTime(): Record<string, TimeRec> {
     }
     addEmpRequests(out, reqs);
     return out;
-  }, [hr.time, leave, ot, punches, leaveByEmp, otByEmp, punchByEmp, reqs, reviews, edits, emp, today]);
+  }, [hr.time, leave, ot, punches, leaveByEmp, otByEmp, punchByEmp, wfhByEmp, reqs, reviews, edits, emp, today]);
 }
 
 /** ทาบค่าที่ฝ่ายบุคคลแก้ลงบนตัวเลขที่เครื่องคำนวณได้ */
@@ -380,15 +398,23 @@ function issuesFromPunches(
   leaveRows: { d: string }[],
   startedAt: string,
   today: string,
+  /** วันที่คนนี้แจ้งทำงานที่บ้านไว้ — ไม่ใช่วันที่ต้องตาม (ATT-P24) */
+  wfhDays: Set<string> = new Set(),
 ): IssueRow[] {
   if (!list.length && !startedAt) return [];
 
-  const byDay = new Map<string, { in: boolean; out: boolean }>();
-  for (const p of list) {
+  /*
+   * lastIn = การกดครั้งสุดท้ายของวันเป็น "เข้างาน"
+   * ของเดิมเก็บแค่ว่าวันนั้นมีกดเข้าและมีกดออกไหม คนที่ออกไปทำธุระแล้วกลับมากดเข้า
+   * อีกรอบแล้วลืมกดออก จึงไม่ขึ้นให้ฝ่ายบุคคลตรวจเลย (ATT-P34)
+   */
+  const byDay = new Map<string, { in: boolean; out: boolean; lastIn: boolean }>();
+  for (const p of [...list].sort((a, b) => a.at.localeCompare(b.at))) {
     const d = workDayOf(p);
-    const cur = byDay.get(d) ?? { in: false, out: false };
+    const cur = byDay.get(d) ?? { in: false, out: false, lastIn: false };
     if (p.type === "in") cur.in = true;
     else cur.out = true;
+    cur.lastIn = p.type === "in";
     byDay.set(d, cur);
   }
 
@@ -415,11 +441,12 @@ function issuesFromPunches(
     const iso = toIsoDate(d);
     const rec = byDay.get(iso);
     if (rec) {
-      if (rec.in && !rec.out) out.push({ d: iso, kind: "nopair", note: "" });
+      /* ลืมกดออก = ไม่มีใบออกเลย หรือใบสุดท้ายของวันเป็นใบเข้า (ATT-P34) */
+      if (rec.in && (!rec.out || rec.lastIn)) out.push({ d: iso, kind: "nopair", note: "" });
       continue;
     }
-    /* วันหยุดและวันที่มีใบลาไม่ใช่เรื่องต้องตรวจ */
-    if (!isWorkday(d, iso) || onLeave.has(iso)) continue;
+    /* วันหยุด วันที่มีใบลา และวันที่แจ้งทำงานที่บ้านไว้ ไม่ใช่เรื่องต้องตรวจ */
+    if (!isWorkday(d, iso) || onLeave.has(iso) || wfhDays.has(iso)) continue;
     out.push({ d: iso, kind: "norecord", note: "" });
   }
   return out;

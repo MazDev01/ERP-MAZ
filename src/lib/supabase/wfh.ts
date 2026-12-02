@@ -49,6 +49,31 @@ export async function fetchWfh(): Promise<WfhNotice[]> {
   }));
 }
 
+/**
+ * รายการแจ้งทำงานที่บ้าน "ของทุกคนที่เรามีสิทธิ์เห็น" แยกตามรหัสพนักงาน
+ * ฝ่ายบุคคลต้องเห็น เพราะวันที่แจ้งไว้ต้องไม่ขึ้นเป็นวันไม่มีบันทึกให้ตามอีก (ATT-P24)
+ * RLS wfh_read เปิดให้ hr ผู้บริหาร และ GM อ่านของทุกคนอยู่แล้ว (รอบที่ 127)
+ */
+export async function fetchWfhByEmp(): Promise<Record<string, WfhNotice[]>> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return {};
+  const got = await sb
+    .from("wfh_notices")
+    .select("employee_id, on_date, reason, note")
+    .order("on_date", { ascending: false })
+    .limit(2000);
+  if (got.error) return {};
+  const out: Record<string, WfhNotice[]> = {};
+  for (const r of (got.data ?? []) as unknown as Row[])
+    (out[r.employee_id] ??= []).push({
+      empId: r.employee_id,
+      date: r.on_date,
+      reason: r.reason,
+      note: r.note,
+    });
+  return out;
+}
+
 export type WfhWrite = { ok: true } | { ok: false; reason: string };
 
 export async function sbWfhNotice(date: string, reason: string, note = ""): Promise<WfhWrite> {

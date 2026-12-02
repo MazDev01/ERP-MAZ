@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { hasBackend } from "./supabase/env";
-import { fetchWfh, sbWfhCancel, sbWfhNotice, type WfhNotice } from "./supabase/wfh";
+import { fetchWfh, fetchWfhByEmp, sbWfhCancel, sbWfhNotice, type WfhNotice } from "./supabase/wfh";
 import { optionsOf } from "./options";
 import { todayIso } from "./format";
 
@@ -43,7 +43,9 @@ function load() {
 /** สั่งอ่านใหม่ — ใช้หลังกดแจ้งหรือถอน */
 export function refreshWfh() {
   loaded = false;
+  byLoaded = false;
   load();
+  loadBy();
 }
 
 function subscribe(onChange: () => void) {
@@ -62,6 +64,47 @@ const server = () => EMPTY;
 export function useWfh() {
   void useSyncExternalStore(subscribe, () => version, () => 0);
   return useSyncExternalStore(subscribe, snapshot, server);
+}
+
+/*
+ * ─── ของทุกคน แยกตามรหัสพนักงาน (หน้าฝ่ายบุคคล) ──────────────────
+ * แยกแคชจากของตัวเอง เพราะหน้าพนักงานต้องได้เฉพาะของตัวเองเสมอ (ATT-P01)
+ */
+const EMPTY_BY: Record<string, WfhNotice[]> = {};
+let byCache: Record<string, WfhNotice[]> = EMPTY_BY;
+let byLoaded = false;
+let byLoading = false;
+let byVersion = 0;
+const byListeners = new Set<() => void>();
+
+function loadBy() {
+  if (!hasBackend || byLoaded || byLoading) return;
+  byLoading = true;
+  void fetchWfhByEmp()
+    .then((rows) => {
+      byCache = rows;
+      byLoaded = true;
+    })
+    .finally(() => {
+      byLoading = false;
+      byVersion += 1;
+      for (const l of byListeners) l();
+    });
+}
+
+function subscribeBy(onChange: () => void) {
+  byListeners.add(onChange);
+  loadBy();
+  return () => byListeners.delete(onChange);
+}
+
+/** แจ้งทำงานที่บ้านของทุกคนที่เรามีสิทธิ์เห็น — ว่างถ้าไม่มีสิทธิ์ (ฐานข้อมูลคัดให้) */
+export function useWfhByEmp() {
+  void useSyncExternalStore(subscribeBy, () => byVersion, () => 0);
+  return useSyncExternalStore(subscribeBy, () => {
+    loadBy();
+    return byCache;
+  }, () => EMPTY_BY);
 }
 
 /** เหตุผลที่เลือกได้ — ผู้ดูแลระบบเพิ่มได้ที่หน้าตัวเลือกในรายการ */
