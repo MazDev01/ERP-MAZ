@@ -71,3 +71,24 @@ export async function writeChangeLog(area: string, detail: string, byName: strin
   });
   return !error;
 }
+
+/**
+ * ประกาศการตั้งค่าที่ทุกบทบาทอ่านได้ — ใช้สร้างรายการในกระดิ่ง (ATT-P30)
+ * ประวัติทั้งแถวเปิดให้ทุกคนอ่านไม่ได้ (มีค่าก่อน-หลังของทุกหมวด)
+ * ฟังก์ชันในฐานข้อมูลจึงคัดเฉพาะหมวดที่เป็นประกาศถึงคนทำงาน
+ */
+export async function fetchSettingNotices(days = 7): Promise<ChangeRow[]> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return [];
+
+  const { data, error } = await sb.rpc("setting_notices", { p_days: days });
+  if (error || !data) return [];
+  type NoticeRow = { id: string; at: string; by_name: string; area: string; detail: string };
+  return (data as NoticeRow[]).map((r) => ({
+    id: String(r.id),
+    at: stamp(r.at),
+    by: r.by_name || "",
+    area: r.area,
+    detail: r.detail,
+  }));
+}

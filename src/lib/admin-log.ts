@@ -16,7 +16,7 @@ import { bkkStamp } from "./format";
 import { RETIRED_ADMIN_NAME, USERS } from "./mock-data";
 import { createPersistedStore } from "./persisted-store";
 import { hasBackend } from "./supabase/env";
-import { fetchChangeLog, writeChangeLog } from "./supabase/audit";
+import { fetchSettingNotices, fetchChangeLog, writeChangeLog } from "./supabase/audit";
 import { hasAnyRole, subscribeMe } from "./supabase/me";
 import { currentProfile } from "./profile-data";
 
@@ -65,6 +65,8 @@ const store = createPersistedStore<LogEntry[]>(
 
 /* ─── ประวัติจากฐานข้อมูล ──────────────────────────────────────── */
 const live = hasBackend;
+/** กระดิ่งแจ้งย้อนหลังกี่วัน — ตรงกับ ADMIN_NOTICE_DAYS ในกระดิ่ง (notifications.ts) */
+const NOTICE_DAYS = 7;
 let rows: LogEntry[] | null = null;
 let loading = false;
 const watchers = new Set<() => void>();
@@ -77,14 +79,15 @@ function tell() {
 function load() {
   if (!live || loading || rows !== null) return;
   /*
-   * ประวัติการตั้งค่าเป็นของฝ่ายบุคคลและผู้บริหาร (RLS คัดอยู่แล้ว)
-   * คนอื่นเปิดแอปแล้วยิงคำขอนี้ไปก็ได้รายการเปล่ากลับมาเสมอ — เสียรอบเน็ตฟรี ๆ บนมือถือ
+   * ฝ่ายบุคคลและผู้บริหารอ่านประวัติเต็ม (มีค่าก่อน-หลัง) ไว้ใช้ในหน้าตั้งค่า
+   * บทบาทอื่นอ่านเฉพาะ "ประกาศ" ผ่าน setting_notices() เพื่อให้กระดิ่งขึ้นเรื่อง
+   * ที่มีผลกับเขา เช่นผู้ดูแลปรับเวลาทำงาน (ATT-P30 · รอบที่ 216)
    * ยังไม่รู้ว่าเป็นใคร (null) ก็ยังไม่ยิง รอจนรู้แล้วค่อยโหลด (loadMe แจ้งให้วาดใหม่เอง)
    */
   const allowed = hasAnyRole("hr", "ceo");
-  if (allowed !== true) return;
+  if (allowed === null) return;
   loading = true;
-  void fetchChangeLog(LOG_LIMIT)
+  void (allowed ? fetchChangeLog(LOG_LIMIT) : fetchSettingNotices(NOTICE_DAYS))
     .then((list) => {
       rows = list.map((r) => ({
         id: r.id,

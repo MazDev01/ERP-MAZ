@@ -35,7 +35,7 @@ import type { NotifyEventKey } from "./notify-settings";
 import type { OtRecord } from "./ot-data";
 import { canBill, invoiceDue, invoiceStatus, type AccState } from "./acc-store";
 import { isRef, lastSub, projectHref, type ProjectTask } from "./pm-data";
-import { canVisit } from "./nav";
+import { canVisit, homeOf } from "./nav";
 import { memberName, openNudge } from "./pm-store";
 import { eventChangeNotices, eventNotices, type PmEvent } from "./pm-schedule-data";
 import type { PmState } from "./pm-store";
@@ -1188,13 +1188,14 @@ const ADMIN_AUDIENCE: Record<LogArea, ((role: Role) => string | null) | null> = 
   ตัวเลือกในรายการ: null,
   /* ยกเลิกการอนุมัติ — ผู้ยื่นรู้จากคิวคำขอของตัวเองอยู่แล้ว บรรทัดนี้เก็บไว้ให้ผู้ดูแลสืบย้อน */
   คำขออนุมัติ: null,
-  บทบาทและสิทธิ์: () => "/",
+  บทบาทและสิทธิ์: (r) => (canVisit("/", r) ? "/" : homeOf(r)),
   /* เปลี่ยนผู้อนุมัติรายตำแหน่ง มีผลกับใบที่ทุกคนยื่น จึงพาไปหน้าการลา */
-  ตำแหน่งและสายอนุมัติ: () => "/leave",
-  เวลาทำงาน: () => "/records",
-  วันหยุดบริษัท: () => "/leave",
-  การลา: () => "/leave",
-  พื้นที่เข้างาน: () => "/",
+  ตำแหน่งและสายอนุมัติ: (r) => (canVisit("/leave", r) ? "/leave" : homeOf(r)),
+  /* บทบาทที่ไม่มีหน้าบันทึกเวลา (เช่นผู้บริหาร) ต้องไม่ถูกกรองทิ้ง — พาไปหน้าแรกของบทบาทนั้น (ATT-P30) */
+  เวลาทำงาน: (r) => (canVisit("/records", r) ? "/records" : homeOf(r)),
+  วันหยุดบริษัท: (r) => (canVisit("/leave", r) ? "/leave" : homeOf(r)),
+  การลา: (r) => (canVisit("/leave", r) ? "/leave" : homeOf(r)),
+  พื้นที่เข้างาน: (r) => (canVisit("/", r) ? "/" : homeOf(r)),
   ข้อมูลบริษัท: (r) => (r === "sales" ? "/quotations" : r === "acc" ? "/acc/billing" : null),
   เลขที่เอกสาร: (r) => (r === "sales" ? "/quotations" : r === "acc" ? "/acc/billing" : null),
   /* อัตราโอที ประกันสังคม และหักมาสายกระทบสลิปของทุกคน ส่วน VAT กับค่าคอมกระทบงานของขายและบัญชี */
