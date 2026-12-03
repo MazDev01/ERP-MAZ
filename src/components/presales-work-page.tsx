@@ -35,7 +35,8 @@ import {
 } from "@/lib/presales-work";
 import { markReadKey, unreadByKey, useTalkRead } from "@/lib/talk-read";
 import { useHydrated } from "@/lib/pwa";
-import { FileDrop, type PickedFile } from "./file-drop";
+import { FileDrop, fileSize, type PickedFile } from "./file-drop";
+import { fileUrl, listAttachments, type Attachment } from "@/lib/supabase/files";
 import { Sheet } from "./lead-dialogs";
 import { useAddOption } from "./add-option";
 import { ReadOnlyNote, usePmReadOnly } from "./pm-readonly";
@@ -367,6 +368,23 @@ function WorkDialog({
   useEffect(() => {
     markReadKey("ps", psThreadKey(r.no), otherCount);
   }, [r.no, otherCount]);
+  /*
+   * ไฟล์ที่ฝ่ายขายแนบมากับคำขอใบนี้ (ขึ้นถังจริงตั้งแต่รอบที่ 228)
+   * ใบเก่าที่เก็บไว้แต่ชื่อไฟล์ยังไม่มีของในถัง — ชื่อที่ไม่เจอไฟล์จึงขึ้นเป็นข้อความเฉย ๆ
+   */
+  const [docs, setDocs] = useState<Attachment[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void listAttachments("presales", r.id)
+      .then((list) => {
+        if (alive) setDocs(list);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [r.id]);
+
   /* ไฟล์และลิงก์ที่แนบในรอบนี้ — ต้องมีอย่างน้อยหนึ่งรายการ */
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [hours, setHours] = useState("");
@@ -541,21 +559,26 @@ function WorkDialog({
             <dd className="num">{thaiDate(r.due)}</dd>
             <dt className={dt}>งบประมาณโดยประมาณ</dt>
             <dd className="num">{(r.budget || 0).toLocaleString("en-US")} บาท</dd>
-            {r.attachments.length > 0 && (
+            {(docs.length > 0 || r.attachments.length > 0) && (
               <>
                 <dt className={dt}>ไฟล์แนบจากฝ่ายขาย</dt>
                 <dd className="flex flex-col gap-0.5 max-sm:items-end">
-                  {r.attachments.map((a) =>
-                    /^https?:\/\//.test(a) ? (
-                      <a key={a} href={a} target="_blank" rel="noreferrer" className="break-all underline">
-                        {a}
-                      </a>
-                    ) : (
-                      <span key={a} className="break-all">
-                        {a}
-                      </span>
-                    ),
-                  )}
+                  {/* ไฟล์ที่อยู่ในถังจริง กดเปิดได้ (รอบที่ 228) */}
+                  {docs.map((f) => (
+                    <RequestFile key={f.id} name={f.name} files={docs} />
+                  ))}
+                  {/* ลิงก์และชื่อไฟล์เก่าที่ใบเก็บไว้ — ชื่อที่มีไฟล์ในถังแล้วไม่ต้องขึ้นซ้ำ */}
+                  {r.attachments
+                    .filter((a) => !docs.some((f) => f.name === a))
+                    .map((a) =>
+                      /^https?:\/\//.test(a) ? (
+                        <a key={a} href={a} target="_blank" rel="noreferrer" className="break-all underline">
+                          {a}
+                        </a>
+                      ) : (
+                        <RequestFile key={a} name={a} files={docs} />
+                      ),
+                    )}
                 </dd>
               </>
             )}
@@ -800,6 +823,31 @@ export function PsChatBox({ no, side, by }: { no: string; side: PsNote["side"]; 
 }
 
 /** ปุ่มกลับไปอ่านโจทย์ระหว่างกรอกฟอร์ม — ไม่ปิดหน้าต่าง สิ่งที่กรอกไว้จึงยังอยู่ */
+/**
+ * ชื่อไฟล์ที่ฝ่ายขายแนบมา — ถ้ามีของจริงในถังให้กดเปิดได้ (ลิงก์ชั่วคราว 5 นาที)
+ * ใบเก่าก่อนรอบที่ 228 เก็บไว้แต่ชื่อ จึงขึ้นเป็นข้อความพร้อมบอกว่าไม่มีไฟล์ให้เปิด
+ */
+function RequestFile({ name, files }: { name: string; files: Attachment[] }) {
+  const hit = files.find((f) => f.name === name);
+  if (!hit)
+    return (
+      <span className="break-all">
+        {name}
+        <small className="ml-1.5 text-[11.5px] text-muted-foreground">(ไม่มีไฟล์ในระบบ)</small>
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      className="break-all text-left underline underline-offset-2"
+      onClick={() => void fileUrl(hit.path).then((u) => u && window.open(u, "_blank", "noopener"))}
+    >
+      {name}
+      <small className="ml-1.5 text-[11.5px] text-muted-foreground">{fileSize(hit.size)}</small>
+    </button>
+  );
+}
+
 function BackToDetail({ onBack }: { onBack: () => void }) {
   return (
     <button

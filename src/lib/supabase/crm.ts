@@ -215,7 +215,8 @@ export async function fetchSalesParties(): Promise<SalesParties> {
 
 /* ─── เขียน ─────────────────────────────────────────────────────── */
 
-export type CrmWrite = { ok: true; code?: string } | { ok: false; reason: string };
+/** id = รหัสแถวจริงในฐานข้อมูล — ใช้ผูกไฟล์แนบเข้ากับใบที่เพิ่งสร้าง (รอบที่ 228) */
+export type CrmWrite = { ok: true; code?: string; id?: string } | { ok: false; reason: string };
 
 const NO_BACKEND: CrmWrite = { ok: false, reason: "no_backend" };
 
@@ -489,10 +490,11 @@ export async function sbAddPresales(input: {
       budget: input.budget,
       created_by: myId(),
     })
-    .select("no")
+    .select("no, id")
     .single();
   if (got.error) return { ok: false, reason: sayWhy(got.error.message) };
-  return { ok: true, code: (got.data as { no: string }).no };
+  const made = got.data as { no: string; id: string };
+  return { ok: true, code: made.no, id: made.id };
 }
 
 export async function sbEditPresales(no: string, patch: Record<string, unknown>): Promise<CrmWrite> {

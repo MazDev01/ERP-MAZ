@@ -2,6 +2,7 @@
 
 import type { ServiceKey } from "./pm-data";
 import { settings } from "./system-settings";
+import { uploadAttachment } from "./supabase/files";
 import { useSyncExternalStore } from "react";
 import {
   ACTIVITIES,
@@ -554,7 +555,10 @@ export async function addPresalesRequest(input: {
   urgency: Urgency;
   urgentReason: string;
   budget: number;
+  /** ชื่อไฟล์และลิงก์ที่โชว์บนใบ */
   attachments: string[];
+  /** ตัวไฟล์จริงที่ต้องส่งขึ้นถัง (รอบที่ 228) */
+  upload?: File[];
 }) {
   /* ผู้รับผิดชอบตั้งต้นตามคิวของแต่ละประเภท (ต้นแบบ presales.html) */
   const firstAssignee = input.kind === "SA" ? "ปิยะวัฒน์ (SA)" : "ธนดล (BD)";
@@ -570,6 +574,10 @@ export async function addPresalesRequest(input: {
       urgentReason: input.urgentReason,
       budget: input.budget,
     });
+    /* ไฟล์ที่ฝ่ายขายแนบมาต้องขึ้นถังจริง ผูกกับใบที่เพิ่งสร้าง (รอบที่ 228)
+       ใบออกไปแล้ว ถ้าไฟล์พลาดจึงไม่ถอนใบ — แนบเพิ่มทีหลังได้ */
+    if (made.ok && made.id && input.upload?.length)
+      for (const f of input.upload) await uploadAttachment("presales", made.id, f);
     refreshParties();
     return made.ok && made.code ? made.code : "";
   }
