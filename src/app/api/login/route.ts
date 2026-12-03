@@ -63,6 +63,15 @@ export async function POST(request: Request) {
 
   const { error } = await sb.auth.signInWithPassword({ email, password });
 
+  /*
+   * ระบบยืนยันตัวตนจำกัดจำนวนครั้งต่อหนึ่งที่อยู่อินเทอร์เน็ต (429) — ทั้งออฟฟิศออกเน็ตทางเดียวกัน
+   * ถ้านับรวมเป็น "รหัสผิด" คนที่พิมพ์รหัสถูกแต่โดนจำกัดจะถูกนับไปเรื่อย ๆ ครบ 5 ครั้ง
+   * บัญชีจะถูกระงับทั้งที่ไม่ได้ทำอะไรผิด (ตรวจระบบ 3 ธ.ค. 2569)
+   */
+  if (error?.status === 429) {
+    return Response.json({ ok: false, reason: "too_many" }, { status: 429 });
+  }
+
   if (error) {
     const { data: fail } = await sv.rpc("register_login_failure", { p_username: username });
     const tries = (fail as { attempts?: number } | null)?.attempts ?? 0;

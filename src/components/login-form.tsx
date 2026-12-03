@@ -195,6 +195,11 @@ export function LoginForm() {
         setBusy(false);
 
         if (res.reason === "suspended") return setLocked("admin");
+        /* ระบบยืนยันตัวตนจำกัดจำนวนครั้ง ไม่ใช่รหัสผิด — บอกให้รอแล้วลองใหม่ (รอบที่ 249) */
+        if (res.reason === "too_many") {
+          setPassword("");
+          return setCredError("ระบบกำลังมีคนเข้าพร้อมกันมาก รอสักครู่แล้วลองใหม่อีกครั้ง");
+        }
         if (!res.ok) {
           const n = fails + 1;
           setFails(n);
