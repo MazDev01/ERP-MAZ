@@ -146,7 +146,9 @@ export async function addRecord(record: PunchRecord): Promise<SaveResult> {
     refreshRecords();
     const detail = PUNCH_REASON[res.reason] ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง";
     const dist = "dist" in res && res.dist !== undefined ? ` · ห่าง ${res.dist} ม.` : "";
-    return { ok: false, message: `${detail}${dist}` };
+    /* กดถี่เกินไป — บอกให้ชัดว่าต้องรออีกกี่นาที (รอบที่ 248) */
+    const wait = "wait" in res && res.wait !== undefined ? ` · รออีก ${res.wait} นาที` : "";
+    return { ok: false, message: `${detail}${dist}${wait}` };
   }
 
   /* เวลาที่แสดงต้องเป็นของฐานข้อมูล ไม่ใช่ของเครื่องผู้ใช้ จึงแทนแถวที่ใส่ไว้ก่อน */

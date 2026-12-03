@@ -34,6 +34,8 @@ export type ScheduleSettings = {
   forgotPunchOutAfterHours: number;
   /** เตือนงานที่ใกล้ถึงกำหนดล่วงหน้ากี่วัน (0 = เตือนเฉพาะที่เลยกำหนด) */
   taskSoonDays: number;
+  /** ตอกบัตรสองใบของคนเดียวกันต้องห่างกันอย่างน้อยกี่นาที (0 = ไม่กัน) */
+  punchGapMinutes: number;
   /** วันที่ตัดรอบเงินเดือน — รอบถัดไปเริ่มวันรุ่งขึ้น (25 = 26 เดือนก่อน ถึง 25 เดือนนี้) */
   payCutDay: number;
   /*
@@ -335,6 +337,8 @@ export const DEFAULT_SETTINGS: SystemSettings = {
     forgotPunchOutAfterHours: 3,
     /* เตือนงานที่ยังไม่เสร็จล่วงหน้ากี่วัน — เจ้าของกำหนด 2 วัน (3 ธ.ค. 2569) */
     taskSoonDays: 2,
+    /* กันกดเข้า-ออกรัว ๆ (เจ้าของสั่ง 3 ธ.ค. 2569) — ใบใหม่ต้องห่างใบก่อนหน้าอย่างน้อยเท่านี้ */
+    punchGapMinutes: 5,
     payCutDay: 25,
     /* แม่บ้านเข้างานเช้ากว่าคนอื่นหนึ่งชั่วโมง (ผู้ใช้สั่ง 7 ต.ค. 2569) */
     shifts: { maid: { start: "08:00", end: "17:00" } },

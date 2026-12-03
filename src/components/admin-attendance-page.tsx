@@ -493,6 +493,7 @@ const SCHED_LABEL: Partial<Record<keyof ScheduleSettings, string>> = {
   otStart: "เริ่มนับโอทีวันทำงาน",
   forgotPunchOutAfterHours: "เตือนลืมตอกออก (ชม.หลังเลิกงาน)",
   taskSoonDays: "เตือนงานใกล้ถึงกำหนด (วัน)",
+  punchGapMinutes: "เว้นระยะตอกบัตร (นาที)",
   payCutDay: "วันตัดรอบเงินเดือน",
 };
 const LATE_MODE_LABEL: Record<"wage" | "fixed", string> = {
@@ -526,6 +527,8 @@ export function payLateProblem(s: ScheduleSettings, late: RateSettings) {
       ? "เตือนลืมตอกออกได้ 1–12 ชั่วโมง"
       : !(Number.isInteger(s.taskSoonDays) && s.taskSoonDays >= 0 && s.taskSoonDays <= 30)
         ? "เตือนงานใกล้ถึงกำหนดได้ 0–30 วัน"
+        : !(Number.isInteger(s.punchGapMinutes) && s.punchGapMinutes >= 0 && s.punchGapMinutes <= 60)
+          ? "เว้นระยะตอกบัตรได้ 0–60 นาที"
       : mode === "fixed" && !(late.latePerMinute > 0 && late.latePerMinute <= 100)
         ? "หักมาสายนาทีละต้องมากกว่า 0 และไม่เกิน 100 บาท"
         : "";
@@ -577,6 +580,20 @@ function PayAndLate({ d, r }: { d: SectionDraft<"schedule">; r: SectionDraft<"ra
               max={12}
               value={s.forgotPunchOutAfterHours}
               onChange={(e) => set("forgotPunchOutAfterHours", Number(e.target.value))}
+              className={`${inputCls} num`}
+            />
+          </UiInput2>
+          {/* กดเข้า-ออกถี่เกินไปไม่ใช่การทำงานจริง (เจ้าของสั่ง 3 ธ.ค. 2569) */}
+          <UiInput2
+            label={SCHED_LABEL.punchGapMinutes ?? ""}
+            hint="ตอกบัตรใบใหม่ต้องห่างจากใบก่อนหน้าอย่างน้อยเท่านี้ · 0 = ไม่กัน"
+          >
+            <input
+              type="number"
+              min={0}
+              max={60}
+              value={s.punchGapMinutes}
+              onChange={(e) => set("punchGapMinutes", Number(e.target.value))}
               className={`${inputCls} num`}
             />
           </UiInput2>

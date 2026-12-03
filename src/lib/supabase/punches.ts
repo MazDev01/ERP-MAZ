@@ -151,7 +151,7 @@ export async function fetchAllPunches(): Promise<{
 
 export type PunchResult =
   | { ok: true; record: PunchRecord }
-  | { ok: false; reason: string; dist?: number; area?: string; radius?: number };
+  | { ok: false; reason: string; dist?: number; area?: string; radius?: number; wait?: number };
 
 /** ข้อความอธิบายเหตุที่ฐานข้อมูลไม่รับ — ใช้คำเดียวกับที่หน้าจอใช้อยู่ */
 export const PUNCH_REASON: Record<string, string> = {
@@ -169,6 +169,8 @@ export const PUNCH_REASON: Record<string, string> = {
   no_area: "ยังไม่ได้ตั้งพื้นที่ทำงาน — แจ้งฝ่ายบุคคล",
   outside: "อยู่นอกพื้นที่ทำงาน",
   weak: "สัญญาณ GPS ไม่แม่น ลองใหม่อีกครั้ง",
+  /* กดเข้า-ออกถี่เกินไป (รอบที่ 248) — ข้อความจริงเติมนาทีที่ต้องรอให้ตอนเรียก */
+  too_soon: "เพิ่งตอกบัตรไป รออีกสักครู่แล้วค่อยกดใหม่",
   closed: "รอบเวลานี้ปิดแล้ว",
   /* เวลาเข้างานต้องมาจากนาฬิกาของเซิร์ฟเวอร์ จะเก็บไว้ในเครื่องแล้วส่งทีหลังไม่ได้
      ไม่งั้นเวลาที่บันทึกจะเป็นเวลาที่ผู้ใช้เลือกเอง ซึ่งเป็นเรื่องเงิน */
@@ -221,6 +223,7 @@ export async function sendPunch(
     dist?: number;
     area?: string;
     radius?: number;
+    wait?: number;
   };
   if (!res.ok || !res.punch) {
     return {
@@ -229,6 +232,7 @@ export async function sendPunch(
       ...(res.dist !== undefined ? { dist: res.dist } : {}),
       ...(res.area !== undefined ? { area: res.area } : {}),
       ...(res.radius !== undefined ? { radius: res.radius } : {}),
+      ...(res.wait !== undefined ? { wait: res.wait } : {}),
     };
   }
   return { ok: true, record: toRecord(res.punch) };
