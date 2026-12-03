@@ -169,6 +169,16 @@ export function fuelKmOver(r: FuelRow) {
   return kmMax() > 0 && num(r.km) > kmMax();
 }
 
+/** ข้อความเตือนตอนระยะทางเกินเพดาน — ใช้ข้อความเดียวกับตอนกดยื่น */
+export function kmOverWhy() {
+  return `ระยะทางต่อครั้งไม่เกิน ${commas(kmMax())} กม. — ตรวจดูว่าพิมพ์เกินหรือเปล่า`;
+}
+
+/** ข้อความเตือนตอนจำนวนเงินต่อรายการเกินเพดาน */
+export function amountOverWhy() {
+  return `จำนวนเงินต่อรายการไม่เกิน ${commas(itemMax())} บาท — ตรวจดูว่าพิมพ์เกินหรือเปล่า`;
+}
+
 export function otherAmountOver(r: OtherRow) {
   return itemMax() > 0 && num(r.amount) > itemMax();
 }

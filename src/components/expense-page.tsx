@@ -10,6 +10,8 @@ import {
   fuelAmount,
   fuelRowMiss,
   fuelKmOver,
+  kmOverWhy,
+  amountOverWhy,
   otherAmountOver,
   overLimitRows,
   claimParts,
@@ -495,7 +497,9 @@ function OtherCard({
                     />
                   )}
                 </label>
-                {(tried || over) && why && <p className="text-[12px] text-destructive sm:col-span-4">{why}</p>}
+                {((tried && why) || over) && (
+                  <p className="text-[12px] text-destructive sm:col-span-4">{over ? amountOverWhy() : why}</p>
+                )}
               </li>
             );
           })}
@@ -664,7 +668,8 @@ function FuelTable({
                     ) : (
                       <input className="c num" data-miss={bad("km") ? "1" : undefined} inputMode="decimal" value={r.km} placeholder="0" aria-label={`ระยะทาง ครั้งที่ ${i + 1}`} onChange={(e) => set(r.id, { km: onlyNumber(e.target.value) })} />
                     )}
-                    {bad("km") && <span className="over">{why}</span>}
+                    {/* เกินเพดานเตือนทันที ถึงแถวนั้นจะยังกรอกช่องอื่นไม่ครบก็ตาม (FE-01) */}
+                    {(bad("km") || over) && <span className="over">{over ? kmOverWhy() : why}</span>}
                   </td>
                   <td className="r num">{baht(fuelAmount(r))}</td>
                   <td>
