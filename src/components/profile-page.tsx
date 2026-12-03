@@ -60,7 +60,7 @@ import {
   type Attachment,
 } from "@/lib/supabase/files";
 import { loadPeople, myId } from "@/lib/supabase/people";
-import { MY_PROFILE_REASON, saveMyProfile } from "@/lib/supabase/my-profile";
+import { fetchMyProfile, MY_PROFILE_REASON, saveMyProfile } from "@/lib/supabase/my-profile";
 import { PhotoCropper } from "./photo-cropper";
 
 import { DateField } from "./thai-date-picker";
@@ -523,12 +523,48 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
   const [officePhone, setOfficePhone] = useState(me.officePhone);
   const [emPhone, setEmPhone] = useState(me.emergencyPhone);
   const [birth, setBirth] = useState(me.birth);
-  const [nums, setNums] = useState({ weight: "", height: "", sibs: "", order: "" });
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [bad, setBad] = useState<{ name?: boolean; phone?: boolean }>({});
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState("");
   const age = ageFrom(birth);
+
+  /*
+   * ช่องแบบฟอร์มที่เหลือเก็บเป็นก้อนเดียวในทะเบียน (employees.personal · รอบที่ 230)
+   * ของเดิมช่องพวกนี้ไม่มีที่เก็บเลย พิมพ์แล้วรีเฟรชก็หาย
+   */
+  const [ex, setEx] = useState<Record<string, string>>({});
+  const [edu, setEdu] = useState<Record<string, Record<string, string>>>({});
+  const [sos, setSos] = useState({ name: "", rel: "" });
+  const put = (k: string) => (v: string) => setEx((o) => ({ ...o, [k]: v }));
+  const eduPut = (lv: string, k: string) => (v: string) =>
+    setEdu((o) => ({ ...o, [lv]: { ...(o[lv] ?? {}), [k]: v } }));
+
+  /* เปิดหน้ามาต้องเห็นของจริงในทะเบียน ไม่ใช่ค่าที่ค้างในเครื่อง */
+  useEffect(() => {
+    let alive = true;
+    void fetchMyProfile()
+      .then((row) => {
+        if (!alive || !row) return;
+        if (row.name) setName(row.name);
+        if (row.phone) setPhone(row.phone);
+        if (row.birth) setBirth(row.birth);
+        if (row.sos.phone) setEmPhone(row.sos.phone);
+        setSos({ name: row.sos.name, rel: row.sos.rel });
+        const p = row.personal as Record<string, unknown>;
+        const text: Record<string, string> = {};
+        for (const [k, v] of Object.entries(p))
+          if (typeof v === "string" || typeof v === "number") text[k] = String(v);
+        setEx({ ...text, firstEn: row.firstEn, lastEn: row.lastEn, nick: row.nick, sex: row.sex, email: text.email ?? "", address: row.address });
+        const list = p.education as Record<string, Record<string, string>> | undefined;
+        if (list && typeof list === "object") setEdu(list);
+        if (typeof text.officePhone === "string") setOfficePhone(text.officePhone);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   /*
    * บันทึกเข้าทะเบียนพนักงานจริง (เจ้าของสั่ง 3 ธ.ค. 2569 ให้พนักงานแก้เองได้)
@@ -546,7 +582,33 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
       name: name.trim(),
       phone,
       birth,
+      nick: ex.nick,
+      sex: ex.sex,
+      firstEn: ex.firstEn,
+      lastEn: ex.lastEn,
+      address: ex.address,
       emergencyPhone: emPhone,
+      emergencyName: sos.name,
+      emergencyRel: sos.rel,
+      /* ช่องแบบฟอร์มที่เหลือไปเป็นก้อนเดียว — ส่งทั้งชุดที่หน้านี้ดูแล (รอบที่ 230) */
+      personal: {
+        officePhone,
+        personalEmail: ex.personalEmail ?? "",
+        lineId: ex.lineId ?? "",
+        marital: ex.marital ?? "",
+        weight: ex.weight ?? "",
+        height: ex.height ?? "",
+        race: ex.race ?? "",
+        nationality: ex.nationality ?? "",
+        military: ex.military ?? "",
+        fatherName: ex.fatherName ?? "",
+        fatherJob: ex.fatherJob ?? "",
+        motherName: ex.motherName ?? "",
+        motherJob: ex.motherJob ?? "",
+        siblings: ex.siblings ?? "",
+        birthOrder: ex.birthOrder ?? "",
+        education: edu,
+      },
     });
     setSaving(false);
     if (!res.ok) {
@@ -591,10 +653,22 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
           />
         </F>
         <F label="ชื่อ–สกุล (ภาษาอังกฤษ)" wide>
-          <Input placeholder="Chitpon Panyanon" />
+          <Input
+            placeholder="Chitpon Panyanon"
+            value={`${ex.firstEn ?? ""}${ex.lastEn ? ` ${ex.lastEn}` : ""}`.trim()}
+            onChange={(v) => {
+              const full = v.replace(/\s+/g, " ").trimStart();
+              const cut = full.indexOf(" ");
+              setEx((o) => ({
+                ...o,
+                firstEn: cut < 0 ? full : full.slice(0, cut),
+                lastEn: cut < 0 ? "" : full.slice(cut + 1),
+              }));
+            }}
+          />
         </F>
         <F label="ชื่อเล่น">
-          <Input />
+          <Input value={ex.nick ?? ""} onChange={put("nick")} />
         </F>
         <F label="เพศ">
           {/* มือถือ: ปุ่มเรดิโอกลายเป็นแถบเลือกแบบแบ่งช่อง (pf-seg) ด้วย CSS ล้วน */}
@@ -623,6 +697,8 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
               aria-label="ที่อยู่ที่ติดต่อได้"
               className="field-control h-[86px] resize-y rounded-xl px-[15px] py-3 text-sm leading-relaxed"
               placeholder="บ้านเลขที่ ถนน ตำบล อำเภอ จังหวัด รหัสไปรษณีย์"
+              value={ex.address ?? ""}
+              onChange={(e) => setEx((o) => ({ ...o, address: e.target.value }))}
             />
           </F>
         </div>
@@ -650,13 +726,13 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
           />
         </F>
         <F label="E-mail (ส่วนตัว)" wide>
-          <Input type="email" placeholder="name@example.com" />
+          <Input type="email" placeholder="name@example.com" value={ex.personalEmail ?? ""} onChange={put("personalEmail")} />
         </F>
         <F label="E-mail (บริษัท)" wide>
           <Input defaultValue={me.email} readOnly />
         </F>
         <F label="ID LINE" wide>
-          <Input placeholder="@lineid" />
+          <Input placeholder="@lineid" value={ex.lineId ?? ""} onChange={put("lineId")} />
         </F>
         <F label="วัน/เดือน/ปีเกิด">
           <DateField
@@ -672,29 +748,29 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
           <Input value={age} readOnly />
         </F>
         <F label="สถานภาพสมรส" wide>
-          <Select options={["โสด", "สมรส", "หย่าร้าง", "หม้าย"]} />
+          <Select options={["โสด", "สมรส", "หย่าร้าง", "หม้าย"]} value={ex.marital} onChange={put("marital")} />
         </F>
         <F label="น้ำหนัก (กก.)">
           <Input
             inputMode="numeric"
             placeholder="0"
-            value={nums.weight}
-            onChange={(v) => setNums((n) => ({ ...n, weight: digits3(v) }))}
+            value={ex.weight ?? ""}
+            onChange={(v) => put("weight")(digits3(v))}
           />
         </F>
         <F label="ส่วนสูง (ซม.)">
           <Input
             inputMode="numeric"
             placeholder="0"
-            value={nums.height}
-            onChange={(v) => setNums((n) => ({ ...n, height: digits3(v) }))}
+            value={ex.height ?? ""}
+            onChange={(v) => put("height")(digits3(v))}
           />
         </F>
         <F label="เชื้อชาติ">
-          <Input placeholder="ไทย" />
+          <Input value={ex.race ?? ""} onChange={put("race")} placeholder="ไทย" />
         </F>
         <F label="สัญชาติ">
-          <Input placeholder="ไทย" />
+          <Input value={ex.nationality ?? ""} onChange={put("nationality")} placeholder="ไทย" />
         </F>
         <F label="การรับราชการทหาร" wide>
           <Select
@@ -704,6 +780,8 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
               "ยังไม่ได้เกณฑ์",
               "ไม่เกี่ยวข้อง",
             ]}
+            value={ex.military}
+            onChange={put("military")}
           />
         </F>
       </div>
@@ -713,31 +791,31 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
       <H3>ข้อมูลครอบครัว</H3>
       <div className="pf-grid grid gap-4 sm:grid-cols-2 sm:gap-x-5">
         <F label="ชื่อบิดา">
-          <Input />
+          <Input value={ex.fatherName ?? ""} onChange={put("fatherName")} />
         </F>
         <F label="อาชีพบิดา">
-          <Input />
+          <Input value={ex.fatherJob ?? ""} onChange={put("fatherJob")} />
         </F>
         <F label="ชื่อมารดา">
-          <Input />
+          <Input value={ex.motherName ?? ""} onChange={put("motherName")} />
         </F>
         <F label="อาชีพมารดา">
-          <Input />
+          <Input value={ex.motherJob ?? ""} onChange={put("motherJob")} />
         </F>
         <F label="จำนวนพี่น้อง (คน)">
           <Input
             inputMode="numeric"
             placeholder="0"
-            value={nums.sibs}
-            onChange={(v) => setNums((n) => ({ ...n, sibs: digits3(v) }))}
+            value={ex.siblings ?? ""}
+            onChange={(v) => put("siblings")(digits3(v))}
           />
         </F>
         <F label="คุณเป็นบุตรคนที่">
           <Input
             inputMode="numeric"
             placeholder="0"
-            value={nums.order}
-            onChange={(v) => setNums((n) => ({ ...n, order: digits3(v) }))}
+            value={ex.birthOrder ?? ""}
+            onChange={(v) => put("birthOrder")(digits3(v))}
           />
         </F>
       </div>
@@ -763,19 +841,19 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
             </summary>
             <div className="pf-edu-body">
               <F label="ชื่อสถานศึกษา" wide>
-                <Input aria-label={`สถานศึกษา ${lv}`} />
+                <Input aria-label={`สถานศึกษา ${lv}`} value={edu[lv]?.school ?? ""} onChange={eduPut(lv, "school")} />
               </F>
               <F label="ประเทศ">
-                <Input placeholder="ไทย" aria-label={`ประเทศ ${lv}`} />
+                <Input placeholder="ไทย" aria-label={`ประเทศ ${lv}`} value={edu[lv]?.country ?? ""} onChange={eduPut(lv, "country")} />
               </F>
               <F label="สาขาวิชา">
-                <Input aria-label={`สาขาวิชา ${lv}`} />
+                <Input aria-label={`สาขาวิชา ${lv}`} value={edu[lv]?.major ?? ""} onChange={eduPut(lv, "major")} />
               </F>
               <F label="เกรดเฉลี่ย">
-                <Input inputMode="decimal" placeholder="0.00" aria-label={`เกรด ${lv}`} />
+                <Input inputMode="decimal" placeholder="0.00" aria-label={`เกรด ${lv}`} value={edu[lv]?.gpa ?? ""} onChange={eduPut(lv, "gpa")} />
               </F>
               <F label="ปีที่สำเร็จ">
-                <Input inputMode="numeric" placeholder="2562" aria-label={`ปีที่สำเร็จ ${lv}`} />
+                <Input inputMode="numeric" placeholder="2562" aria-label={`ปีที่สำเร็จ ${lv}`} value={edu[lv]?.year ?? ""} onChange={eduPut(lv, "year")} />
               </F>
             </div>
           </details>
@@ -807,19 +885,19 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
                   {lv}
                 </td>
                 <td>
-                  <input className="field-control h-[38px] text-[13px]" aria-label={`สถานศึกษา ${lv}`} />
+                  <input className="field-control h-[38px] text-[13px]" aria-label={`สถานศึกษา ${lv}`} value={edu[lv]?.school ?? ""} onChange={(e) => eduPut(lv, "school")(e.target.value)} />
                 </td>
                 <td>
-                  <input className="field-control h-[38px] text-[13px]" placeholder="ไทย" aria-label={`ประเทศ ${lv}`} />
+                  <input className="field-control h-[38px] text-[13px]" placeholder="ไทย" aria-label={`ประเทศ ${lv}`} value={edu[lv]?.country ?? ""} onChange={(e) => eduPut(lv, "country")(e.target.value)} />
                 </td>
                 <td>
-                  <input className="field-control h-[38px] text-[13px]" aria-label={`สาขาวิชา ${lv}`} />
+                  <input className="field-control h-[38px] text-[13px]" aria-label={`สาขาวิชา ${lv}`} value={edu[lv]?.major ?? ""} onChange={(e) => eduPut(lv, "major")(e.target.value)} />
                 </td>
                 <td>
-                  <input className="field-control h-[38px] text-[13px]" inputMode="decimal" placeholder="0.00" aria-label={`เกรด ${lv}`} />
+                  <input className="field-control h-[38px] text-[13px]" inputMode="decimal" placeholder="0.00" aria-label={`เกรด ${lv}`} value={edu[lv]?.gpa ?? ""} onChange={(e) => eduPut(lv, "gpa")(e.target.value)} />
                 </td>
                 <td>
-                  <input className="field-control h-[38px] text-[13px]" inputMode="numeric" placeholder="2562" aria-label={`ปีที่สำเร็จ ${lv}`} />
+                  <input className="field-control h-[38px] text-[13px]" inputMode="numeric" placeholder="2562" aria-label={`ปีที่สำเร็จ ${lv}`} value={edu[lv]?.year ?? ""} onChange={(e) => eduPut(lv, "year")(e.target.value)} />
                 </td>
               </tr>
             ))}
@@ -832,11 +910,13 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
       <H3>บุคคลที่ติดต่อได้กรณีเร่งด่วน</H3>
       <div className="pf-grid grid gap-4 sm:grid-cols-2 sm:gap-x-5">
         <F label="ชื่อ–สกุล" wide>
-          <Input />
+          <Input value={sos.name} onChange={(v) => setSos((o) => ({ ...o, name: v }))} />
         </F>
         <F label="ความสัมพันธ์">
           <Select
             options={["บิดา", "มารดา", "คู่สมรส", "พี่น้อง", "บุตร", "ญาติ", "เพื่อน"]}
+            value={sos.rel}
+            onChange={(v) => setSos((o) => ({ ...o, rel: v }))}
           />
         </F>
         <F label="โทรศัพท์">
@@ -903,9 +983,23 @@ function Input({
   );
 }
 
-function Select({ options, id }: { options: string[]; id?: string }) {
+function Select({
+  options,
+  id,
+  value,
+  onChange,
+}: {
+  options: string[];
+  id?: string;
+  value?: string;
+  onChange?: (v: string) => void;
+}) {
   return (
-    <select id={id} className="field-control h-12 cursor-pointer rounded-xl px-[15px] text-sm">
+    <select
+      id={id}
+      className="field-control h-12 cursor-pointer rounded-xl px-[15px] text-sm"
+      {...(onChange ? { value: value ?? "", onChange: (e) => onChange(e.target.value) } : {})}
+    >
       <option value="">— เลือก —</option>
       {options.map((o) => (
         <option key={o}>{o}</option>
