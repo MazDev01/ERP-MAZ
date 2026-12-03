@@ -16,7 +16,7 @@ import type { Issuer, IssuerDoc } from "@/lib/system-settings";
 import { useCrm } from "@/lib/crm-store";
 import { AdminHead, Card, Input2, SaveBar, Switch, inputCls, useSectionDraft } from "./admin-ui";
 import { FileDrop } from "./file-drop";
-import { fileUrl, listAttachments, uploadAttachment } from "@/lib/supabase/files";
+import { listAttachments, openFileInTab, uploadAttachment } from "@/lib/supabase/files";
 import { Sheet } from "./lead-dialogs";
 import { DateField } from "./thai-date-picker";
 import { PencilIcon, PlusIcon, PrintIcon, TrashIcon } from "./icons";
@@ -104,8 +104,7 @@ async function openIssuerFile(docId: string, known?: string) {
     window.alert("ไฟล์นี้แนบไว้ก่อนระบบเก็บไฟล์จริง จึงไม่มีไฟล์ให้เปิด — ลบแล้วแนบใหม่อีกครั้ง");
     return;
   }
-  const url = await fileUrl(path);
-  if (url) window.open(url, "_blank", "noopener");
+  await openFileInTab(path);
 }
 
 async function sendIssuerFile(docId: string, file: File) {

@@ -36,7 +36,7 @@ import {
 import { markReadKey, unreadByKey, useTalkRead } from "@/lib/talk-read";
 import { useHydrated } from "@/lib/pwa";
 import { FileDrop, fileSize, type PickedFile } from "./file-drop";
-import { fileUrl, listAttachments, type Attachment } from "@/lib/supabase/files";
+import { listAttachments, openFileInTab, type Attachment } from "@/lib/supabase/files";
 import { Sheet } from "./lead-dialogs";
 import { useAddOption } from "./add-option";
 import { ReadOnlyNote, usePmReadOnly } from "./pm-readonly";
@@ -840,7 +840,7 @@ function RequestFile({ name, files }: { name: string; files: Attachment[] }) {
     <button
       type="button"
       className="break-all text-left underline underline-offset-2"
-      onClick={() => void fileUrl(hit.path).then((u) => u && window.open(u, "_blank", "noopener"))}
+      onClick={() => void openFileInTab(hit.path)}
     >
       {name}
       <small className="ml-1.5 text-[11.5px] text-muted-foreground">{fileSize(hit.size)}</small>

@@ -12,7 +12,7 @@ import { bkkNow, daysBetween, initials, pad2, thaiDate, toIsoDate, todayIso } fr
 import { projectMembers, type ChatMessage, type Project } from "@/lib/pm-data";
 import { memberOf, postChat } from "@/lib/pm-store";
 import { uploadProjectFileBlob } from "@/lib/project-docs";
-import { fileUrl } from "@/lib/supabase/files";
+import { openFileInTab } from "@/lib/supabase/files";
 import { lockScroll } from "@/lib/scroll-lock";
 import { ChevronLeftIcon, CloseIcon, FileIcon, UsersIcon } from "./icons";
 import { Sheet } from "./lead-dialogs";
@@ -26,13 +26,7 @@ async function openChatFile(
   f: { n: string; path?: string },
   notice: (name: string) => void,
 ) {
-  if (f.path) {
-    const url = await fileUrl(f.path);
-    if (url) {
-      window.open(url, "_blank", "noopener,noreferrer");
-      return;
-    }
-  }
+  if (f.path && (await openFileInTab(f.path))) return;
   notice(f.n);
 }
 

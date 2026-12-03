@@ -146,6 +146,26 @@ export async function fileUrl(path: string): Promise<string> {
 }
 
 /**
+ * เปิดไฟล์ในแท็บใหม่ — คืน false เมื่อขอลิงก์ไม่ได้
+ *
+ * ต้องเปิดแท็บไว้ตั้งแต่จังหวะที่ผู้ใช้กด แล้วค่อยพาไปที่ลิงก์หลังได้ URL
+ * ถ้า await ก่อนแล้วค่อย window.open เบราว์เซอร์จะถือว่าเป็นป๊อปอัปที่ไม่ได้เกิดจากการกด
+ * แล้วบล็อกทิ้งเงียบ ๆ (เจอตอนทดสอบไฟล์ในแชทโปรเจค 3 ธ.ค. 2569 · Safari เข้มกว่านี้อีก)
+ */
+export async function openFileInTab(path: string): Promise<boolean> {
+  const tab = typeof window !== "undefined" ? window.open("", "_blank") : null;
+  if (tab) tab.opener = null;
+  const url = await fileUrl(path);
+  if (!url) {
+    tab?.close();
+    return false;
+  }
+  if (tab) tab.location.href = url;
+  else window.open(url, "_blank", "noopener,noreferrer");
+  return true;
+}
+
+/**
  * เอาไฟล์ออก — เจ้าของไฟล์หรือฝ่ายบุคคลเท่านั้น (RLS)
  *
  * ลบไฟล์ในถังก่อน แล้วค่อยลบแถว — ห้ามสลับลำดับ

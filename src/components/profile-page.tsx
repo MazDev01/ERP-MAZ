@@ -52,8 +52,8 @@ import {
 } from "./icons";
 import { FileDrop, fileSize, type PickedFile } from "./file-drop";
 import {
-  fileUrl,
   FILE_REASON,
+  openFileInTab,
   listAttachments,
   removeAttachment,
   uploadAttachment,
@@ -444,8 +444,7 @@ function MyDocs({ files, onChange }: { files: PickedFile[]; onChange: (f: Picked
   }
 
   async function open(f: Attachment) {
-    const url = await fileUrl(f.path);
-    if (url) window.open(url, "_blank", "noopener");
+    if (!(await openFileInTab(f.path))) setErr("เปิดไฟล์ไม่ได้ ลองใหม่อีกครั้ง");
   }
 
   /* แนบผิดไฟล์ต้องเอาออกเองได้ — ลบไฟล์ในถังก่อนแล้วค่อยลบแถว (removeAttachment) */
