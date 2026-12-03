@@ -104,7 +104,8 @@ export function ContractPage({
   if (!deal) {
     return (
       <div className="panel glass px-6 py-16 text-center">
-        <p className="text-lg font-semibold">ไม่พบดีลนี้</p>
+        {/* หน้านี้เข้าทางเลขที่สัญญา ถ้าไม่เจอให้บอกว่าไม่เจอสัญญา ไม่ใช่ไม่เจอดีล (ตรวจระบบ 3 ธ.ค. 2569) */}
+        <p className="text-lg font-semibold">ไม่พบสัญญาของดีลนี้</p>
         <Link href={back} className="btn solid btn-solid mt-6 inline-flex">
           กลับไปหน้าดีล
         </Link>
