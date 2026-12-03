@@ -7,7 +7,7 @@ import { isIOS, useHydrated } from "@/lib/pwa";
 import { optionsOf } from "@/lib/options";
 import { bkkNow, parseIsoDate, todayIso } from "@/lib/format";
 
-import { cloneElement, isValidElement, useId, useRef, useState } from "react";
+import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import "@/styles/mobile/profile.css";
@@ -50,7 +50,16 @@ import {
   PencilIcon,
   UserIcon,
 } from "./icons";
-import { FileDrop, type PickedFile } from "./file-drop";
+import { FileDrop, fileSize, type PickedFile } from "./file-drop";
+import {
+  fileUrl,
+  FILE_REASON,
+  listAttachments,
+  removeAttachment,
+  uploadAttachment,
+  type Attachment,
+} from "@/lib/supabase/files";
+import { loadPeople, myId } from "@/lib/supabase/people";
 import { PhotoCropper } from "./photo-cropper";
 
 import { DateField } from "./thai-date-picker";
@@ -384,6 +393,126 @@ function ProfileCard({
 }
 
 // ─── ข้อมูลส่วนตัว ────────────────────────────────────────────────
+/*
+ * เอกสารแนบของแฟ้มพนักงาน — ตัวไฟล์ขึ้นถังเอกสารจริง (kind "employee")
+ * ของเดิมเลือกไฟล์แล้วเก็บไว้แค่ในเครื่อง กดบันทึกแล้วไฟล์หายไปเฉย ๆ
+ * ฝ่ายบุคคลจึงไม่เคยเห็นรูปถ่ายหรือเอกสารที่พนักงานแนบเลย
+ */
+function MyDocs({ files, onChange }: { files: PickedFile[]; onChange: (f: PickedFile[]) => void }) {
+  const [saved, setSaved] = useState<Attachment[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      await loadPeople();
+      const me = myId();
+      const list = me ? await listAttachments("employee", me) : [];
+      if (alive) setSaved(list);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [tick]);
+
+  async function send() {
+    const ready = files.filter((f) => f.file);
+    if (!ready.length) return;
+    setBusy(true);
+    setErr("");
+    await loadPeople();
+    const me = myId();
+    if (!me) {
+      setBusy(false);
+      setErr(FILE_REASON.no_account);
+      return;
+    }
+    for (const f of ready) {
+      const res = await uploadAttachment("employee", me, f.file as File);
+      if (!res.ok) {
+        setBusy(false);
+        setErr(FILE_REASON[res.reason] ?? "แนบไฟล์ไม่สำเร็จ ลองใหม่อีกครั้ง");
+        return;
+      }
+    }
+    onChange([]);
+    setBusy(false);
+    setTick((v) => v + 1);
+  }
+
+  async function open(f: Attachment) {
+    const url = await fileUrl(f.path);
+    if (url) window.open(url, "_blank", "noopener");
+  }
+
+  /* แนบผิดไฟล์ต้องเอาออกเองได้ — ลบไฟล์ในถังก่อนแล้วค่อยลบแถว (removeAttachment) */
+  async function drop(f: Attachment) {
+    setBusy(true);
+    setErr("");
+    const ok = await removeAttachment(f.id, f.path);
+    setBusy(false);
+    if (!ok) {
+      setErr("เอาไฟล์ออกไม่สำเร็จ — ไฟล์ที่ฝ่ายบุคคลแนบให้ต้องให้ฝ่ายบุคคลเอาออก");
+      return;
+    }
+    setTick((v) => v + 1);
+  }
+
+  return (
+    <>
+      <FileDrop
+        files={files}
+        onChange={onChange}
+        title="แนบรูปถ่ายหรือเอกสาร"
+        hint="รูปถ่ายหน้าตรง สำเนาบัตร วุฒิการศึกษา · JPG PNG หรือ PDF ไม่เกิน 10 MB"
+        accept="image/jpeg,image/png,image/webp,application/pdf"
+        label="เลือกไฟล์"
+      />
+      <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
+        <button
+          type="button"
+          className="btn glass-thin btn-mini disabled:opacity-45"
+          disabled={busy || !files.some((f) => f.file)}
+          onClick={() => void send()}
+        >
+          {busy ? "กำลังส่งไฟล์…" : "ส่งไฟล์เข้าแฟ้มพนักงาน"}
+        </button>
+        {err && <span className="text-[12px] font-semibold text-destructive">{err}</span>}
+      </div>
+
+      {saved.length > 0 && (
+        <div className="mt-3">
+          <p className="text-[12.5px] font-semibold text-muted-foreground">ไฟล์ที่อยู่ในแฟ้มแล้ว</p>
+          <ul className="mt-1.5 grid gap-1.5">
+            {saved.map((f) => (
+              <li key={f.id} className="flex flex-wrap items-center gap-2 text-[12.5px]">
+                <button
+                  type="button"
+                  className="text-primary underline underline-offset-2"
+                  onClick={() => void open(f)}
+                >
+                  {f.name}
+                </button>
+                <span className="num text-muted-foreground">{fileSize(f.size)}</span>
+                <button
+                  type="button"
+                  className="text-muted-foreground underline underline-offset-2 disabled:opacity-45"
+                  disabled={busy}
+                  onClick={() => void drop(f)}
+                >
+                  เอาออก
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
+
 function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
   /* ระดับการศึกษาเพิ่มได้จากตรงนี้ — ใช้ชุดเดียวกับหน้าผู้ดูแลระบบ "ตัวเลือกในรายการ" */
   const addEdu = useAddOption({ list: "eduLevel" }, () => {});
@@ -702,14 +831,7 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
 
       <div className="pf-grp">
       <H3>เอกสารแนบ</H3>
-      <FileDrop
-        files={files}
-        onChange={setFiles}
-        title="แนบรูปถ่าย"
-        hint="รูปถ่ายหน้าตรง พื้นหลังสุภาพ · JPG หรือ PNG"
-        accept="image/*"
-        label="เลือกรูปถ่าย"
-      />
+      <MyDocs files={files} onChange={setFiles} />
       </div>
 
       {/* ฟอร์มยาวมาก — มือถือให้ปุ่มบันทึกลอยอยู่เหนือแถบล่างตลอด ไม่ต้องเลื่อนลงไปหา
