@@ -60,6 +60,7 @@ import {
   type Attachment,
 } from "@/lib/supabase/files";
 import { loadPeople, myId } from "@/lib/supabase/people";
+import { MY_PROFILE_REASON, saveMyProfile } from "@/lib/supabase/my-profile";
 import { PhotoCropper } from "./photo-cropper";
 
 import { DateField } from "./thai-date-picker";
@@ -525,14 +526,34 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
   const [nums, setNums] = useState({ weight: "", height: "", sibs: "", order: "" });
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [bad, setBad] = useState<{ name?: boolean; phone?: boolean }>({});
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState("");
   const age = ageFrom(birth);
 
-  function save() {
+  /*
+   * บันทึกเข้าทะเบียนพนักงานจริง (เจ้าของสั่ง 3 ธ.ค. 2569 ให้พนักงานแก้เองได้)
+   * ของเดิมเก็บแค่ในเครื่องแล้วขึ้นว่า "เรียบร้อย (ยังไม่มีระบบหลังบ้าน)"
+   * ฝ่ายบุคคลจึงไม่เคยเห็นเบอร์ใหม่ที่พนักงานแก้ไว้
+   */
+  async function save() {
     const digits = phone.replace(/\D/g, "");
     const next = { name: !name.trim(), phone: digits.length < 9 };
     setBad(next);
-    if (next.name || next.phone) return;
-    /* เก็บเข้าสโตร์กลาง หน้าอื่นที่ใช้ชื่อ–เบอร์เดียวกันจะเปลี่ยนตามทันที */
+    if (next.name || next.phone || saving) return;
+    setSaving(true);
+    setFailed("");
+    const res = await saveMyProfile({
+      name: name.trim(),
+      phone,
+      birth,
+      emergencyPhone: emPhone,
+    });
+    setSaving(false);
+    if (!res.ok) {
+      setFailed(MY_PROFILE_REASON[res.reason] ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง");
+      return;
+    }
+    /* เก็บเข้าสโตร์กลางด้วย หน้าอื่นที่ใช้ชื่อ–เบอร์เดียวกันจะเปลี่ยนตามทันที */
     saveProfile({
       name: name.trim(),
       phone,
@@ -540,7 +561,7 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
       emergencyPhone: emPhone,
       birth,
     });
-    onSaved("บันทึกข้อมูลส่วนตัวเรียบร้อย (ยังไม่มีระบบหลังบ้าน)");
+    onSaved("บันทึกข้อมูลส่วนตัวเข้าทะเบียนพนักงานแล้ว");
   }
 
   return (
@@ -846,12 +867,19 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
         </button>
         <button
           type="button"
-          className="btn-solid h-12 rounded-[14px] text-[14.5px] font-semibold max-sm:h-11 max-sm:text-[13.5px]"
-          onClick={save}
+          className="btn-solid h-12 rounded-[14px] text-[14.5px] font-semibold disabled:opacity-45 max-sm:h-11 max-sm:text-[13.5px]"
+          disabled={saving}
+          onClick={() => void save()}
         >
-          บันทึกการเปลี่ยนแปลง
+          {saving ? "กำลังบันทึก…" : "บันทึกการเปลี่ยนแปลง"}
         </button>
       </div>
+
+      {failed && (
+        <p role="status" className="mt-3 text-[12.5px] font-semibold text-destructive">
+          {failed}
+        </p>
+      )}
     </section>
   );
 }
