@@ -372,6 +372,32 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
     setCheck({ phase: "outside", geo });
   }
 
+  /*
+   * กดออกงาน — เจ้าของสั่ง 3 ธ.ค. 2569 ว่า "กดเข้าและออกได้ในรัศมีเท่านั้น"
+   * จึงขอพิกัดก่อนเหมือนตอนเข้างาน อยู่นอกรัศมีหรือสัญญาณไม่แม่นก็กดออกไม่ได้
+   * (ลืมกดตอนอยู่นอกพื้นที่ ให้ฝ่ายบุคคลเติมเวลาย้อนหลังให้)
+   */
+  async function checkOut() {
+    const rules = areaSettings();
+    const mine = ++attempt.current;
+    setCheck({ phase: "locating" });
+    const recent = freshFix(live);
+    const got = recent ? { fix: recent } : await locate();
+    if (mine !== attempt.current) return;
+    const hint = "ต้องอยู่ในพื้นที่ทำงานจึงจะออกงานได้ · ออกไปแล้วลืมกด ให้แจ้งฝ่ายบุคคลเติมเวลาย้อนหลัง";
+    if ("error" in got) {
+      setCheck({ phase: "outside", geo: { status: "nogps" }, error: got.error, hint });
+      return;
+    }
+    const geo = judge(got.fix, rules);
+    if (geo.status === "inside") {
+      setCheck(null);
+      void confirm(geo);
+      return;
+    }
+    setCheck({ phase: "outside", geo, hint });
+  }
+
   async function confirm(geo?: PunchGeo) {
     /* ตอนรอพิกัดนาฬิกาเดินไปแล้ว — ใช้เวลาตอนที่บันทึกจริง ไม่ใช่ตอนกดปุ่ม */
     const at = geo ? new Date() : popAt;
@@ -842,7 +868,7 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
               /* ออกงานไม่ต้องตรวจพื้นที่ — "ตรวจใหม่" ต้องลองบันทึกออกงานอีกครั้ง ไม่ใช่ไปตรวจตำแหน่ง (ATT-P18 ข้อ 1) */
               <OutsidePanel
                 check={check}
-                onRetry={() => void (popMode === "out" ? confirm() : checkIn())}
+                onRetry={() => void (popMode === "out" ? checkOut() : checkIn())}
                 onCancel={closePop}
               />
             ) : saving ? (
@@ -884,7 +910,7 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
                   </button>
                   <button
                     type="button"
-                    onClick={() => void confirm()}
+                    onClick={() => void checkOut()}
                     className="btn-solid h-[54px] flex-1 rounded-[27px] text-base font-semibold transition-transform active:scale-95"
                   >
                     เช็คเอาท์
