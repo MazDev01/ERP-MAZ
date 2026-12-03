@@ -118,7 +118,10 @@ export type RateSettings = {
    * 0 = ไม่ตรวจ · เดิมไม่ตรวจเลย พิกัดคลาด 5 กม. ก็ลงเวลาได้ถ้าจุดอยู่ในรัศมี
    */
   gpsAccMaxM: number;
+  /** ค่าคอมฝ่ายขาย (% ของเงินที่ลูกค้าชำระ · เจ้าของตัดสิน 3 ธ.ค. 2569) */
   commission: number;
+  /** ค่าคอมผู้จัดการโครงการของโปรเจคนั้น */
+  commissionPm: number;
   otAfterWork: number;
   otHoliday: number;
   /** โอทีวันหยุดราชการ/วันแรงงาน (วันที่อยู่ในรายการวันหยุด) */
@@ -381,6 +384,7 @@ export const DEFAULT_SETTINGS: SystemSettings = {
     whtMinBaseGov: 500,
     gpsAccMaxM: 100,
     commission: 5,
+    commissionPm: 2.5,
     otAfterWork: 1.5,
     otHoliday: 2,
     otPublic: 3,
