@@ -13,21 +13,21 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { TH_MONTHS_SHORT, bkkStamp, daysBetween, thaiDate, toIsoDate, todayIso } from "@/lib/format";
+import { TH_MONTHS_SHORT, daysBetween, thaiDate, toIsoDate, todayIso } from "@/lib/format";
 import {
-  empOf,
   hrCycle,
   hrDocs,
   hrDepts,
   hrPos,
   HR_EMPTYPE,
-  HR_LEAVE_LABEL,
   probEnd,
   type EmpType,
   type Employee,
 } from "@/lib/hr-data";
 import { optionsOf } from "@/lib/options";
-import { decideInternLeave, useHr } from "@/lib/hr-store";
+import { useHr } from "@/lib/hr-store";
+import { approveLeave, useAllLeave } from "@/lib/leave-store";
+import { type LeaveRecord } from "@/lib/leave-data";
 import { UsersIcon, UserIcon, ClockIcon, ChartIcon } from "./icons";
 
 /** ใกล้ครบกำหนดทดลองงานภายในกี่วันถึงจะเตือน */
@@ -51,6 +51,7 @@ const TYPE_ROWS: { key: EmpType; alpha: number }[] = [
 export function HrDashboardPage() {
   const hr = useHr();
   const today = todayIso();
+  const allLeave = useAllLeave();
   const [range, setRange] = useState<Range>("m");
 
   /* รอบล่าสุดที่มีอยู่ ใช้เป็นกรอบอ้างอิงของเงินเดือน */
@@ -64,6 +65,13 @@ export function HrDashboardPage() {
     .map((e) => ({ e, left: daysBetween(today, toIsoDate(probEnd(e.startedAt))) }))
     .sort((a, b) => a.left - b.left);
   const nearEnd = probation.filter((p) => p.left <= PROBATION_WARN_DAYS).length;
+
+  /*
+   * ใบลาของนักศึกษาฝึกงานที่รออนุมัติ — ของจริงจากฐานข้อมูล (รอบที่ 246)
+   * ของเดิมอ่านจากชุดตัวอย่างในเครื่อง พอต่อฐานข้อมูลชุดนั้นถูกล้างเป็นค่าว่าง
+   * การ์ดนี้จึงไม่เคยขึ้นใบจริงเลย ทั้งที่นักศึกษาฝึกงานยื่นใบลาเข้ามาได้
+   */
+  const internWait = (allLeave.intern ?? []).filter((r) => r.status === "รอการอนุมัติ");
 
   const payClosed = hr.payruns.some((p) => p.month === lastMonth && p.closed);
   /* ช่วงวันจริงของรอบ — 26 ของเดือนก่อน ถึง 25 ของเดือนรอบ ไม่ใช่ 1–30 ของเดือนปฏิทิน */
@@ -83,14 +91,14 @@ export function HrDashboardPage() {
         metaTint: (x.left < 0 ? "rose" : "peach") as "rose" | "peach",
         href: "/hr/employees",
       })),
-    ...hr.internLeave
-      .filter((r) => r.status === "pending" && r.from <= iso && r.to >= iso)
+    ...internWait
+      .filter((r) => r.date <= iso && r.toDate >= iso)
       .map((r) => ({
         key: `l-${r.id}`,
-        title: `ใบลาฝึกงาน · ${hr.emp.find((e) => e.id === r.emp)?.name ?? r.emp}`,
+        title: `ใบลาฝึกงาน · ${r.employee}`,
         meta: "รออนุมัติ",
         metaTint: "sky" as const,
-        href: "/hr/employees",
+        href: `/approvals?kind=leave&find=${r.id}`,
       })),
   ];
   const newbies = [...active].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 5);
@@ -245,7 +253,7 @@ export function HrDashboardPage() {
 
         {/* การ์ดใบลาเต็มแถวซ้าย สูงเท่าคอลัมน์ขวา (ต้นแบบวางใบลาเต็มความกว้างเหมือนกัน) */}
         <div className="h-full md:col-span-3 xl:col-span-6">
-          <InternLeaveCard hr={hr} />
+          <InternLeaveCard wait={internWait} />
         </div>
 
         <div className="flex h-full flex-col gap-3.5 md:col-span-3 xl:col-span-2">
@@ -477,8 +485,9 @@ function PeopleDonut({ active }: { active: Employee[] }) {
  * การลาของนักศึกษาฝึกงาน — ฝ่ายบุคคลอนุมัติเอง (ต้นแบบ hr-dashboard.html)
  * แสดงเฉพาะใบที่รออนุมัติ กดแล้วตัดสินทันที ใบที่อนุมัติลงเวลาทำงานของคนนั้นเป็นวันลา
  */
-function InternLeaveCard({ hr }: { hr: ReturnType<typeof useHr> }) {
-  const wait = hr.internLeave.filter((r) => r.status === "pending");
+function InternLeaveCard({ wait }: { wait: LeaveRecord[] }) {
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
   return (
     <section className="glass flex h-full flex-col rounded-[14px]">
       <h2 className="px-5 pt-[15px] pb-2 text-[15px] font-bold">
@@ -498,35 +507,43 @@ function InternLeaveCard({ hr }: { hr: ReturnType<typeof useHr> }) {
           >
             <div className="flex min-w-[240px] flex-1 flex-col gap-0.5">
               <b className="text-[13.5px] font-semibold">
-                {empOf(hr.emp, r.emp)?.name ?? r.emp} · {HR_LEAVE_LABEL[r.lt]}
+                {r.employee} · {r.type}
               </b>
               <span className="text-[12.5px] text-muted-foreground">
-                {thaiDate(r.from)}
-                {r.from !== r.to && ` – ${thaiDate(r.to)}`} รวม {r.days} วัน
+                {thaiDate(r.date)}
+                {r.date !== r.toDate && ` – ${thaiDate(r.toDate)}`} รวม {r.days} วัน · เลขที่ {r.id}
               </span>
-              {r.note && <span className="text-[12.5px] text-muted-foreground/70">{r.note}</span>}
+              {r.comment && <span className="text-[12.5px] text-muted-foreground/70">{r.comment}</span>}
             </div>
-            {/* ฝ่ายบุคคลเป็นผู้อนุมัติ — มุมมอง CEO (ceo-hr.html) ก็เห็นปุ่มเหมือนกัน ตามต้นแบบ */}
+            {/* อนุมัติที่นี่ได้เลย ส่วนการไม่อนุมัติต้องกรอกเหตุผล จึงพาไปหน้ารายการรออนุมัติ */}
             <div className="flex gap-2">
-              <button
-                type="button"
+              <Link
+                href={`/approvals?kind=leave&find=${r.id}`}
                 className="btn glass-thin"
                 style={{ height: 34 }}
-                onClick={() => decideInternLeave(r.id, false, bkkStamp())}
               >
                 ไม่อนุมัติ
-              </button>
+              </Link>
               <button
                 type="button"
-                className="btn solid btn-solid"
+                className="btn solid btn-solid disabled:opacity-45"
                 style={{ height: 34 }}
-                onClick={() => decideInternLeave(r.id, true, bkkStamp())}
+                disabled={busy === r.id}
+                onClick={() => {
+                  setBusy(r.id);
+                  setErr("");
+                  void approveLeave("intern", r.id).then((res) => {
+                    setBusy("");
+                    if (!res.ok) setErr(res.message ?? "อนุมัติไม่สำเร็จ");
+                  });
+                }}
               >
-                อนุมัติ
+                {busy === r.id ? "กำลังอนุมัติ…" : "อนุมัติ"}
               </button>
             </div>
           </div>
         ))}
+        {err && <p className="px-5 pb-3 text-[12.5px] font-semibold text-destructive">{err}</p>}
         </div>
       )}
     </section>

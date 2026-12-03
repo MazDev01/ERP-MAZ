@@ -45,8 +45,7 @@ import {
   type PayApproval,
   closedIn,
 } from "./hr-data";
-import { isWorkday } from "./holidays";
-import { bkkStamp, parseIsoDate, toIsoDate, todayIso } from "./format";
+import { bkkStamp, todayIso } from "./format";
 import { requirePasswordReset, restoreAccount, suspendAccount } from "./accounts";
 import { refreshRecords } from "./attendance-store";
 import { createPersistedStore } from "./persisted-store";
@@ -1181,42 +1180,6 @@ export async function noteIssue(
 }
 
 // ─── ใบลาของนักศึกษาฝึกงาน ───────────────────────────────────────
-
-/** วันทำงานระหว่างสองวัน (รวมหัวท้าย) — วันหยุดไม่นับเป็นวันลา */
-function workdaysBetween(from: string, to: string) {
-  const out: string[] = [];
-  for (let d = parseIsoDate(from); toIsoDate(d) <= to; d.setDate(d.getDate() + 1)) {
-    const iso = toIsoDate(d);
-    if (isWorkday(d, iso)) out.push(iso);
-  }
-  return out;
-}
-
-/**
- * ฝ่ายบุคคลอนุมัติหรือไม่อนุมัติใบลาของนักศึกษาฝึกงาน
- * อนุมัติแล้ววันลาลงเวลาทำงานของคนนั้นทันที สรุปเวลาทำงานจะเห็นเป็น "ลา" ไม่ใช่ขาดงาน
- */
-export function decideInternLeave(id: string, ok: boolean, now: string, by = HR_ME) {
-  store.update((s) => {
-    const r = s.internLeave.find((x) => x.id === id && x.status === "pending");
-    if (!r) return s;
-    const internLeave = s.internLeave.map((x) =>
-      x.id === id
-        ? { ...x, status: ok ? ("approved" as const) : ("rejected" as const), by, decidedAt: now }
-        : x,
-    );
-    if (!ok) return { ...s, internLeave };
-    const cur = s.time[r.emp] ?? { late: [], leave: [], ot: [], issues: [] };
-    const add = workdaysBetween(r.from, r.to)
-      .filter((d) => !cur.leave.some((l) => l.d === d))
-      .map((d) => ({ d, type: r.lt, span: "full" as const }));
-    return {
-      ...s,
-      internLeave,
-      time: { ...s.time, [r.emp]: { ...cur, leave: [...cur.leave, ...add] } },
-    };
-  });
-}
 
 // ─── CEO อนุมัติยอดเงินเดือน ─────────────────────────────────────
 
