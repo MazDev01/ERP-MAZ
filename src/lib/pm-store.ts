@@ -1584,14 +1584,22 @@ export async function postChat(
   pj: string,
   text: string,
   stamp: string,
-  files: { n: string; sz: string }[] = [],
+  files: { n: string; sz: string; path?: string }[] = [],
   /** ผู้ส่ง — "PM" หรือรหัสพนักงานของทีมงานที่ส่งจากหน้างานที่ได้รับ (ผู้ใช้สั่ง 5 ต.ค. 2569) */
   who = "PM",
 ) {
   const message: ChatMessage = { who, at: stamp, tx: text, files: files.length ? files : undefined };
   const act = files.length ? `ส่งไฟล์ในแชทโปรเจค ${files.length} ไฟล์` : "ส่งข้อความในแชทโปรเจค";
   /* ไฟล์ที่ส่งในแชทเก็บเข้าไฟล์ของโปรเจคด้วย จะได้หาเจอโดยไม่ต้องไล่อ่านแชท (ตามต้นแบบ) */
-  const kept: TaskFile[] = files.map((f) => ({ n: f.n, k: fileKind(f.n), sz: f.sz, at: stamp.slice(0, 10), by: who }));
+  /* ไฟล์ที่ส่งในแชทเก็บที่อยู่ในถังไว้ด้วย แท็บไฟล์ของโปรเจคจะได้เปิดได้ (รอบที่ 232) */
+  const kept: TaskFile[] = files.map((f) => ({
+    n: f.n,
+    k: fileKind(f.n),
+    sz: f.sz,
+    at: stamp.slice(0, 10),
+    by: who,
+    ...(f.path ? { path: f.path } : {}),
+  }));
   if (live) {
     const p0 = mergedState().projects.find((x) => isRef(x, pj));
     if (!p0) return;

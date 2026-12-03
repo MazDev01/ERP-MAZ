@@ -573,6 +573,8 @@ export async function addPresalesRequest(input: {
       urgency: input.urgency,
       urgentReason: input.urgentReason,
       budget: input.budget,
+      /* ลิงก์เก็บในใบ ส่วนไฟล์ขึ้นถัง (รอบที่ 233) */
+      links: input.attachments.filter((a) => /^https?:\/\//i.test(a)),
     });
     /* ไฟล์ที่ฝ่ายขายแนบมาต้องขึ้นถังจริง ผูกกับใบที่เพิ่งสร้าง (รอบที่ 228)
        ใบออกไปแล้ว ถ้าไฟล์พลาดจึงไม่ถอนใบ — แนบเพิ่มทีหลังได้ */

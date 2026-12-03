@@ -11,12 +11,32 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { bkkNow, daysBetween, initials, pad2, thaiDate, toIsoDate, todayIso } from "@/lib/format";
 import { projectMembers, type ChatMessage, type Project } from "@/lib/pm-data";
 import { memberOf, postChat } from "@/lib/pm-store";
+import { uploadProjectFileBlob } from "@/lib/project-docs";
+import { fileUrl } from "@/lib/supabase/files";
 import { lockScroll } from "@/lib/scroll-lock";
 import { ChevronLeftIcon, CloseIcon, FileIcon, UsersIcon } from "./icons";
 import { Sheet } from "./lead-dialogs";
 import "@/styles/project-chat.css";
 
-/** ยังไม่มีที่เก็บไฟล์จริง — บอกชื่อไฟล์ที่จะเปิดไว้ก่อน (ต้นแบบใช้ alert) */
+/**
+ * เปิดไฟล์ที่แนบในแชท — มีที่อยู่ในถังก็เปิดด้วยลิงก์ชั่วคราว (รอบที่ 232)
+ * ข้อความเก่าที่ส่งก่อนมีที่เก็บไฟล์จริง เปิดไม่ได้ จึงบอกเหตุแทน
+ */
+async function openChatFile(
+  f: { n: string; path?: string },
+  notice: (name: string) => void,
+) {
+  if (f.path) {
+    const url = await fileUrl(f.path);
+    if (url) {
+      window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
+  }
+  notice(f.n);
+}
+
+/** ไฟล์เก่าที่ไม่มีของในถัง — บอกชื่อไฟล์ไว้ก่อน (ต้นแบบใช้ alert) */
 export function FileNotice({ name, onClose }: { name: string; onClose: () => void }) {
   return (
     <Sheet
@@ -30,7 +50,7 @@ export function FileNotice({ name, onClose }: { name: string; onClose: () => voi
     >
       <p className="text-[13.5px] font-semibold break-words">{name}</p>
       <p className="mt-2 text-[12.5px] text-muted-foreground">
-        ยังไม่ได้ต่อที่เก็บไฟล์จริง เปิดตัวไฟล์ได้เมื่อระบบต่อ backend แล้ว
+        ไฟล์นี้ส่งไว้ก่อนระบบเก็บไฟล์จริง จึงเปิดดูไม่ได้ — ขอให้ผู้ส่งแนบใหม่อีกครั้ง
       </p>
     </Sheet>
   );
@@ -73,7 +93,9 @@ function Chat({
 }) {
   const [draft, setDraft] = useState("");
   /* ไฟล์ที่เลือกไว้แต่ยังไม่ได้ส่ง เอาออกได้ก่อนกดส่ง */
-  const [pick, setPick] = useState<{ n: string; sz: string }[]>([]);
+  /* ไฟล์ที่เลือกไว้รอส่ง — เก็บตัวไฟล์จริงด้วย เพื่อส่งขึ้นถังตอนกดส่ง (รอบที่ 232) */
+  const [pick, setPick] = useState<{ n: string; sz: string; file?: File }[]>([]);
+  const [sending, setSending] = useState(false);
   const [dropping, setDropping] = useState(false);
   /* ไฟล์แนบในแชทที่กดเปิดดู — เปิดแบบเดียวกับไฟล์ส่งงาน (ต้นแบบ data-file) */
   const [viewing, setViewing] = useState<string | null>(null);
@@ -87,15 +109,27 @@ function Chat({
 
   function take(list: FileList | null) {
     if (!list) return;
-    const add = Array.from(list).map((f) => ({ n: f.name, sz: sizeOf(f.size) }));
+    const add = Array.from(list).map((f) => ({ n: f.name, sz: sizeOf(f.size), file: f }));
     setPick((p) => [...p, ...add]);
   }
 
-  function send() {
+  /*
+   * ส่งไฟล์ขึ้นถังของระบบก่อนแล้วค่อยส่งข้อความ (รอบที่ 232)
+   * ของเดิมเก็บแค่ชื่อกับขนาด ทีมเห็นชื่อไฟล์ในแชทแต่เปิดไม่ได้เลย
+   * ไฟล์ไหนขึ้นไม่สำเร็จก็ยังส่งข้อความได้ แต่จะเห็นแค่ชื่อเหมือนเดิม
+   */
+  async function send() {
     const text = draft.trim();
-    if (!text && !pick.length) return;
+    if ((!text && !pick.length) || sending) return;
+    setSending(true);
+    const files: { n: string; sz: string; path?: string }[] = [];
+    for (const f of pick) {
+      const path = f.file ? await uploadProjectFileBlob(project.pj, f.file) : undefined;
+      files.push({ n: f.n, sz: f.sz, ...(path ? { path } : {}) });
+    }
     const now = bkkNow();
-    postChat(project.pj, text, `${toIsoDate(now)} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`, pick, me);
+    await postChat(project.pj, text, `${toIsoDate(now)} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`, files, me);
+    setSending(false);
     setDraft("");
     setPick([]);
   }
@@ -174,7 +208,7 @@ function Chat({
                             key={f.n}
                             type="button"
                             title="เปิดดูไฟล์"
-                            onClick={() => setViewing(f.n)}
+                            onClick={() => void openChatFile(f, setViewing)}
                             className={`mt-1 flex w-full items-center gap-2 rounded-[9px] px-2 py-1.5 text-left text-[11.5px] hover:underline ${
                               mine ? "bg-white/15" : "bg-card"
                             }`}
@@ -224,7 +258,7 @@ function Chat({
           className="pd-chat-send mt-[13px] flex gap-[9px] border-t border-border pt-[13px]"
           onSubmit={(e) => {
             e.preventDefault();
-            send();
+            void send();
           }}
         >
           <button
@@ -260,7 +294,7 @@ function Chat({
             type="submit"
             className="btn solid btn-solid px-5 disabled:opacity-45"
             style={{ height: 38 }}
-            disabled={!draft.trim() && !pick.length}
+            disabled={sending || (!draft.trim() && !pick.length)}
           >
             ส่ง
           </button>

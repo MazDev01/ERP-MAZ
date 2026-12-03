@@ -540,8 +540,11 @@ export type ChatMessage = {
   who: string;
   at: string;
   tx: string;
-  /** ไฟล์ที่แนบมากับข้อความ — ยังไม่มีที่เก็บไฟล์จริง จึงเก็บแค่ชื่อกับขนาด */
-  files?: { n: string; sz: string }[];
+  /**
+   * ไฟล์ที่แนบมากับข้อความ — path คือที่อยู่ไฟล์ในถังของระบบ (รอบที่ 232)
+   * ข้อความเก่าที่ส่งก่อนรอบนี้มีแต่ชื่อกับขนาด จึงเปิดไฟล์ไม่ได้
+   */
+  files?: { n: string; sz: string; path?: string }[];
 };
 
 export type ProjectPhase = { name: string; role: TeamRole; start: string; end: string };

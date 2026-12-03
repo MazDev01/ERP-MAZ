@@ -370,6 +370,8 @@ type PresalesRow = {
   reply: string;
   hours: number | string;
   plan: unknown;
+  /** ลิงก์ที่แนบมากับใบ (รอบที่ 233) */
+  links: unknown;
   created_at: string;
 };
 
@@ -389,7 +391,7 @@ type RoundRow = {
 
 const PRESALES_COLS =
   "id, no, customer_id, kind, problem, assignee, due, urgency, urgent_reason," +
-  " budget, status, ask, reply, hours, plan, created_at";
+  " budget, status, ask, reply, hours, plan, links, created_at";
 
 export type SalesPresales = {
   presales: PresalesRequest[];
@@ -429,7 +431,8 @@ export async function fetchPresales(codeById: Record<string, string>): Promise<S
     urgency: r.urgency as PresalesRequest["urgency"],
     urgentReason: r.urgent_reason,
     budget: Number(r.budget),
-    attachments: [],
+    /* ลิงก์ที่ฝ่ายขายแนบมา — ไฟล์จริงอยู่ในถังเอกสาร อ่านแยกด้วย listAttachments (รอบที่ 233) */
+    attachments: Array.isArray(r.links) ? (r.links as string[]) : [],
     status: r.status as PresalesRequest["status"],
     createdAt: thaiDay(r.created_at),
     ask: r.ask || undefined,
@@ -472,6 +475,8 @@ export async function sbAddPresales(input: {
   urgency: string;
   urgentReason: string;
   budget: number;
+  /** ลิงก์ที่แนบมากับใบ (รอบที่ 233) — ไฟล์จริงไปอยู่ในถังเอกสารแยกต่างหาก */
+  links?: string[];
 }): Promise<CrmWrite> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
@@ -488,6 +493,7 @@ export async function sbAddPresales(input: {
       urgency: input.urgency,
       urgent_reason: input.urgentReason,
       budget: input.budget,
+      links: input.links ?? [],
       created_by: myId(),
     })
     .select("no, id")
