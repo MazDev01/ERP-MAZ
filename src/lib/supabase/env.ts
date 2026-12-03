@@ -13,4 +13,12 @@ export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 export const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 
 /** ต่อหลังบ้านแล้วหรือยัง — หน้าจอใช้ตัวนี้ตัดสินว่าจะอ่านจากฐานข้อมูลหรือจากเครื่อง */
+/*
+ * ธงของคุกกี้เซสชัน — บนของจริงต้องมี Secure ให้เบราว์เซอร์ไม่ส่งไปกับคำขอ http
+ * ตอนพัฒนาเปิดด้วย http://localhost ถ้าใส่ Secure เบราว์เซอร์จะทิ้งคุกกี้ ล็อกอินไม่ติด
+ */
+export function cookieOptions<T extends object>(options: T): T & { secure?: boolean } {
+  return process.env.NODE_ENV === "production" ? { ...options, secure: true } : options;
+}
+
 export const hasBackend = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { SUPABASE_ANON_KEY, SUPABASE_URL, hasBackend } from "@/lib/supabase/env";
+import { SUPABASE_ANON_KEY, SUPABASE_URL, cookieOptions, hasBackend } from "@/lib/supabase/env";
 
 /*
  * ต่ออายุ session ให้ทุกคำขอ (Next.js 16 เรียกไฟล์นี้ว่า proxy เดิมชื่อ middleware)
@@ -32,7 +32,7 @@ export async function proxy(request: NextRequest) {
       setAll: (list) => {
         for (const c of list) request.cookies.set(c.name, c.value);
         response = NextResponse.next({ request });
-        for (const c of list) response.cookies.set(c.name, c.value, c.options);
+        for (const c of list) response.cookies.set(c.name, c.value, cookieOptions(c.options ?? {}));
       },
     },
   });

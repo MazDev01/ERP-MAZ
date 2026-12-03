@@ -2,7 +2,7 @@ import "server-only";
 
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { SUPABASE_ANON_KEY, SUPABASE_URL, hasBackend } from "./env";
+import { SUPABASE_ANON_KEY, SUPABASE_URL, cookieOptions, hasBackend } from "./env";
 
 /*
  * ตัวต่อฐานข้อมูลฝั่งเซิร์ฟเวอร์ — ใช้ใน Server Component และ Route Handler
@@ -21,7 +21,7 @@ export async function serverSupabase() {
       getAll: () => jar.getAll(),
       setAll: (list) => {
         try {
-          for (const c of list) jar.set(c.name, c.value, c.options);
+          for (const c of list) jar.set(c.name, c.value, cookieOptions(c.options ?? {}));
         } catch {
           /* Server Component แก้ cookie ไม่ได้ — proxy.ts ต่ออายุให้แล้ว */
         }
