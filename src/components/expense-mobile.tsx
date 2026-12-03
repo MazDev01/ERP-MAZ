@@ -535,7 +535,7 @@ function OtherFields({
         />
       </label>
 
-      {/* ใบเสร็จ — ยังไม่มี backend จึงเก็บแค่ชื่อไฟล์ให้ผู้อนุมัติเห็นว่าแนบอะไรมา */}
+      {/* ใบเสร็จ — ไฟล์ขึ้นถังของระบบตอนกดยื่น (expense-store · uploadAttachment) ผู้อนุมัติกดเปิดดูได้ */}
       <label className="relative mt-2.5 block">
         <span className="mb-1 block text-[12px] text-muted-foreground">ใบเสร็จ / หลักฐาน</span>
         <span className="flex h-11 items-center justify-center truncate rounded-[12px] border-[1.5px] border-dashed border-[#E3D3D7] px-2.5 text-[13.5px] font-semibold text-muted-foreground">

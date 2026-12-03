@@ -20,6 +20,7 @@ import {
   type CommissionRow,
 } from "@/lib/supabase/commission";
 import { useRole } from "@/lib/role";
+import { useLiveSettings } from "@/lib/system-settings";
 
 const baht = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -43,6 +44,8 @@ const STATUS: Record<CommissionRow["status"], { label: string; cls: string }> = 
 
 export function GmCommissionPage() {
   const role = useRole();
+  /* วันจ่ายอ่านจากค่าตั้งค่าระบบ ไม่ใช่เลขตายตัว (/admin/rates) */
+  const payDay = useLiveSettings().rates.commissionPayDay;
   const isGm = role === "gm";
   const months = recentMonths();
   const [month, setMonth] = useState(months[0]);
@@ -135,7 +138,7 @@ export function GmCommissionPage() {
             {busy === "build" ? "กำลังคิดยอด…" : "คิดยอดใหม่จากใบเสร็จ"}
           </button>
           <p className="ml-auto text-[12.5px] text-muted-foreground">
-            จ่ายในเงินเดือนงวดวันที่ 5 ของ{" "}
+            จ่ายในเงินเดือนงวดวันที่ {payDay} ของ{" "}
             <b className="font-semibold text-foreground">{thaiMonth(rows[0]?.payMonth ?? month)}</b>
           </p>
         </div>

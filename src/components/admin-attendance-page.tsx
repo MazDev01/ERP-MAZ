@@ -492,6 +492,7 @@ function nextDay(iso: string) {
 const SCHED_LABEL: Partial<Record<keyof ScheduleSettings, string>> = {
   otStart: "เริ่มนับโอทีวันทำงาน",
   forgotPunchOutAfterHours: "เตือนลืมตอกออก (ชม.หลังเลิกงาน)",
+  taskSoonDays: "เตือนงานใกล้ถึงกำหนด (วัน)",
   payCutDay: "วันตัดรอบเงินเดือน",
 };
 const LATE_MODE_LABEL: Record<"wage" | "fixed", string> = {
@@ -523,6 +524,8 @@ export function payLateProblem(s: ScheduleSettings, late: RateSettings) {
     ? "วันตัดรอบเงินเดือนต้องเป็นวันที่ 1–28"
     : !(s.forgotPunchOutAfterHours >= 1 && s.forgotPunchOutAfterHours <= 12)
       ? "เตือนลืมตอกออกได้ 1–12 ชั่วโมง"
+      : !(Number.isInteger(s.taskSoonDays) && s.taskSoonDays >= 0 && s.taskSoonDays <= 30)
+        ? "เตือนงานใกล้ถึงกำหนดได้ 0–30 วัน"
       : mode === "fixed" && !(late.latePerMinute > 0 && late.latePerMinute <= 100)
         ? "หักมาสายนาทีละต้องมากกว่า 0 และไม่เกิน 100 บาท"
         : "";
@@ -574,6 +577,20 @@ function PayAndLate({ d, r }: { d: SectionDraft<"schedule">; r: SectionDraft<"ra
               max={12}
               value={s.forgotPunchOutAfterHours}
               onChange={(e) => set("forgotPunchOutAfterHours", Number(e.target.value))}
+              className={`${inputCls} num`}
+            />
+          </UiInput2>
+          {/* งานค้างเตือนล่วงหน้ากี่วัน — เจ้าของกำหนด 2 วัน (3 ธ.ค. 2569) เปลี่ยนได้ที่นี่ */}
+          <UiInput2
+            label={SCHED_LABEL.taskSoonDays ?? ""}
+            hint="งานที่เหลือไม่เกินกี่วันถึงกำหนดส่งจะขึ้นเตือน · 0 = เตือนเฉพาะที่เลยกำหนดแล้ว"
+          >
+            <input
+              type="number"
+              min={0}
+              max={30}
+              value={s.taskSoonDays}
+              onChange={(e) => set("taskSoonDays", Number(e.target.value))}
               className={`${inputCls} num`}
             />
           </UiInput2>

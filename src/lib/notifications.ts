@@ -4,6 +4,7 @@
  */
 
 import { recordsOfDay, toSessions, workDayOf, type PunchRecord } from "./attendance";
+import { settings } from "./system-settings";
 import {
   EXPIRING_DAYS,
   PRESALES_OPEN,
@@ -50,8 +51,8 @@ const PROBATION_WARN_DAYS = 14;
 /** เรื่องที่เกิดขึ้นที่ฝ่ายอื่นแจ้งกี่วันย้อนหลัง (ชำระเงิน ส่งมอบงาน) */
 const RECENT_DAYS = 7;
 
-/** งานของพนักงานเหลืออีกกี่วันถึงจะขึ้นเตือน — เจ้าของกำหนด 2 วัน (3 ธ.ค. 2569) */
-const SOON_TASK_DAYS = 2;
+/** งานของพนักงานเหลืออีกกี่วันถึงจะขึ้นเตือน — ตั้งได้ที่ /admin/schedule (เจ้าของกำหนด 2 วัน) */
+const soonTaskDays = () => settings().schedule.taskSoonDays;
 
 /*
  * กติกากลาง (ผู้ใช้กำหนด 23 ก.ย. 2569)
@@ -588,7 +589,7 @@ export function buildNotices(input: {
 
         if (t.status === "todo" || t.status === "doing") {
           const over = daysBetween(t.due, today);
-          if (over < -SOON_TASK_DAYS) continue;
+          if (over < -soonTaskDays()) continue;
           out.push({
             id: `mytask-due-${p.deal}-${i}`,
             level: over > 0 ? "late" : "soon",

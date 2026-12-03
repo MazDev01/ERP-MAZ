@@ -12,7 +12,8 @@
  * ข้อความจะไม่ตรงกับฝั่งเซิร์ฟเวอร์ (เช่น "เริ่มงาน 09:00" กับ "08:30")
  * จึงคืนค่าตั้งต้นไว้ก่อน จนเปลือกแอปเรียก goLive() หลัง hydrate แล้วค่อยวาดหน้าใหม่ด้วยค่าจริง (ดู app-shell.tsx)
  *
- * ยังไม่มี backend — ค่าเก็บในเครื่องนี้เท่านั้น
+ * ต่อฐานข้อมูลแล้ว — ค่าอยู่ในตาราง system_settings (ดู supabase/settings.ts)
+ * ในเครื่องเหลือไว้เป็นแคชกันจอว่างตอนเน็ตหลุด และเป็นค่าตั้งต้นของโหมดไม่มีหลังบ้าน
  */
 
 import { useSyncExternalStore } from "react";
@@ -31,6 +32,8 @@ export type ScheduleSettings = {
   lunchEnd: string;
   otStart: string;
   forgotPunchOutAfterHours: number;
+  /** เตือนงานที่ใกล้ถึงกำหนดล่วงหน้ากี่วัน (0 = เตือนเฉพาะที่เลยกำหนด) */
+  taskSoonDays: number;
   /** วันที่ตัดรอบเงินเดือน — รอบถัดไปเริ่มวันรุ่งขึ้น (25 = 26 เดือนก่อน ถึง 25 เดือนนี้) */
   payCutDay: number;
   /*
@@ -122,6 +125,8 @@ export type RateSettings = {
   commission: number;
   /** ค่าคอมผู้จัดการโครงการของโปรเจคนั้น */
   commissionPm: number;
+  /** วันที่จ่ายค่าคอมของเดือนถัดไป (เจ้าของตัดสิน 3 ธ.ค. 2569 — วันที่ 5) */
+  commissionPayDay: number;
   otAfterWork: number;
   otHoliday: number;
   /** โอทีวันหยุดราชการ/วันแรงงาน (วันที่อยู่ในรายการวันหยุด) */
@@ -328,6 +333,8 @@ export const DEFAULT_SETTINGS: SystemSettings = {
     /* 18:00–19:00 เป็นช่วงพักกินข้าว ไม่นับเป็นโอที */
     otStart: "19:00",
     forgotPunchOutAfterHours: 3,
+    /* เตือนงานที่ยังไม่เสร็จล่วงหน้ากี่วัน — เจ้าของกำหนด 2 วัน (3 ธ.ค. 2569) */
+    taskSoonDays: 2,
     payCutDay: 25,
     /* แม่บ้านเข้างานเช้ากว่าคนอื่นหนึ่งชั่วโมง (ผู้ใช้สั่ง 7 ต.ค. 2569) */
     shifts: { maid: { start: "08:00", end: "17:00" } },
@@ -385,6 +392,7 @@ export const DEFAULT_SETTINGS: SystemSettings = {
     gpsAccMaxM: 100,
     commission: 5,
     commissionPm: 2.5,
+    commissionPayDay: 5,
     otAfterWork: 1.5,
     otHoliday: 2,
     otPublic: 3,

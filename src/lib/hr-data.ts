@@ -951,10 +951,10 @@ export const HR_SS_CEILING: { from: number; to: number; ceiling: number; max: nu
  * อัตราค่าคอมมิชชั่นตามตำแหน่ง (ERD commission_rate, HR-BR-08) — ตำแหน่งที่ไม่อยู่ในนี้ไม่ได้รับ
  * ฝ่ายขายอ่านจากอัตราที่ผู้ดูแลระบบตั้ง (/admin/rates ค่าตั้งต้น 5%) · PM 2.5% ของยอดที่ลูกค้าจ่าย
  */
-export const hrCommission = (on?: string): Partial<Record<PosKey, number>> => ({
-  sales: (on ? ratesOn(on) : settings().rates).commission / 100,
-  pm: 0.025,
-});
+export const hrCommission = (on?: string): Partial<Record<PosKey, number>> => {
+  const r = on ? ratesOn(on) : settings().rates;
+  return { sales: r.commission / 100, pm: r.commissionPm / 100 };
+};
 
 /*
  * BR-09 ฐานคิดค่าคอมมิชชั่น (ต้นแบบ hr-payroll.html) — อ่านจากงานจริงของฝ่ายอื่น ไม่กรอกตัวเลขเอง

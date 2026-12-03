@@ -1216,39 +1216,6 @@ export async function setTaskProgress(pj: string, taskIndex: number, pct: number
   }));
 }
 
-/**
- * แนบไฟล์เข้ากับงานย่อย
- *
- * ยังไม่มีที่เก็บไฟล์จริง จึงบันทึกได้แค่รายการว่ามีไฟล์อะไร ใครส่ง ส่งเมื่อไร
- * ตัวไฟล์เปิดได้เฉพาะในรอบที่เพิ่งเลือกเข้ามา (ดู objectURL ในหน้าโปรเจค)
- * เมื่อต่อ backend ให้อัปโหลดขึ้น storage แล้วเก็บ URL แทน
- */
-export function attachFile(pj: string, taskIndex: number, file: TaskFile) {
-  if (live) {
-    const p0 = mergedState().projects.find((x) => isRef(x, pj));
-    const t0 = p0?.tasks[taskIndex];
-    if (!p0 || !t0) return;
-    void sbPatchTask(p0.pj, taskIndex, { files: [file, ...t0.files] })
-      .then(() => sbPatchProject(p0.pj, { updated: today() }))
-      .then(() => refreshPm());
-    return;
-  }
-  store.update((s) => ({
-    ...s,
-    projects: s.projects.map((p) =>
-      isRef(p, pj)
-        ? {
-            ...p,
-            tasks: p.tasks.map((t, i) =>
-              i === taskIndex ? { ...t, files: [file, ...t.files] } : t,
-            ),
-            updated: today(),
-          }
-        : p,
-    ),
-  }));
-}
-
 export function removeFile(pj: string, taskIndex: number, name: string) {
   if (live) {
     const p0 = mergedState().projects.find((x) => isRef(x, pj));

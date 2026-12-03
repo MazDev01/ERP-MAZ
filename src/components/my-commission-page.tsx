@@ -12,6 +12,7 @@
 import { useEffect, useState } from "react";
 import { thaiMonth } from "@/lib/format";
 import { fetchCommissions, type CommissionRow } from "@/lib/supabase/commission";
+import { useLiveSettings } from "@/lib/system-settings";
 
 const baht = (n: number) =>
   n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -24,6 +25,7 @@ const STATUS: Record<CommissionRow["status"], { label: string; cls: string }> = 
 
 export function MyCommissionPage() {
   const [rows, setRows] = useState<CommissionRow[] | null>(null);
+  const payDay = useLiveSettings().rates.commissionPayDay;
 
   useEffect(() => {
     let alive = true;
@@ -59,7 +61,7 @@ export function MyCommissionPage() {
 
       <p className="text-[13px] leading-relaxed text-muted-foreground">
         คิดจากเงินที่ลูกค้าชำระจริง แยกตามโปรเจค · ผู้จัดการทั่วไปอนุมัติก่อน
-        แล้วจ่ายรวมในเงินเดือนงวดวันที่ 5 ของเดือนถัดไป
+        แล้วจ่ายรวมในเงินเดือนงวดวันที่ {payDay} ของเดือนถัดไป
       </p>
 
       <div className="grid gap-3 sm:grid-cols-2">
