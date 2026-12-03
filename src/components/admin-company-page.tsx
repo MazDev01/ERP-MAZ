@@ -16,6 +16,7 @@ import type { Issuer, IssuerDoc } from "@/lib/system-settings";
 import { useCrm } from "@/lib/crm-store";
 import { AdminHead, Card, Input2, SaveBar, Switch, inputCls, useSectionDraft } from "./admin-ui";
 import { FileDrop } from "./file-drop";
+import { fileUrl, listAttachments, uploadAttachment } from "@/lib/supabase/files";
 import { Sheet } from "./lead-dialogs";
 import { DateField } from "./thai-date-picker";
 import { PencilIcon, PlusIcon, PrintIcon, TrashIcon } from "./icons";
@@ -93,6 +94,25 @@ function fileSize(n: number) {
   return n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 }
 
+/**
+ * ส่งไฟล์เอกสารของผู้ออกเอกสารขึ้นถังจริง (รอบที่ 231)
+ * คืนที่อยู่ไฟล์ในถัง — ว่างคือส่งไม่สำเร็จ (หน้าจอยังเก็บชื่อไว้เหมือนเดิม)
+ */
+async function openIssuerFile(docId: string, known?: string) {
+  const path = known || (await listAttachments("issuer", docId))[0]?.path;
+  if (!path) {
+    window.alert("ไฟล์นี้แนบไว้ก่อนระบบเก็บไฟล์จริง จึงไม่มีไฟล์ให้เปิด — ลบแล้วแนบใหม่อีกครั้ง");
+    return;
+  }
+  const url = await fileUrl(path);
+  if (url) window.open(url, "_blank", "noopener");
+}
+
+async function sendIssuerFile(docId: string, file: File) {
+  const res = await uploadAttachment("issuer", docId, file);
+  return res.ok ? res.attachment.path : "";
+}
+
 export function AdminCompanyPage() {
   const d = useSectionDraft("issuers", "ข้อมูลบริษัท", describe);
   const crm = useCrm();
@@ -101,6 +121,8 @@ export function AdminCompanyPage() {
   /* กล่องเพิ่มไฟล์ / กล่องแก้รายละเอียดไฟล์แนบ */
   const [attAdd, setAttAdd] = useState(false);
   const [attEdit, setAttEdit] = useState("");
+  /* ที่อยู่ไฟล์ในถังของเอกสารแต่ละใบ — ใช้เปิดดู (ไฟล์ที่เพิ่งแนบในรอบนี้) */
+  const [paths, setPaths] = useState<Record<string, string>>({});
   const idx = Math.max(0, list.findIndex((x) => x.code === selCode));
   const c = list[idx];
   const isNew = !d.saved.some((x) => x.code === c.code);
@@ -269,7 +291,7 @@ export function AdminCompanyPage() {
           */}
           <Card
             title="เอกสารแนบใบเสนอราคา"
-            note={`${(c.docs ?? []).length} / ${ATT_MAX} ไฟล์ · PDF รูปภาพ Word หรือ Excel · ยังไม่มีที่เก็บไฟล์จริง ระบบจำแค่ชื่อไฟล์ไว้ก่อน`}
+            note={`${(c.docs ?? []).length} / ${ATT_MAX} ไฟล์ · PDF รูปภาพ Word หรือ Excel · เก็บไฟล์จริงในถังเอกสารของระบบ`}
             aside={
               <button
                 type="button"
@@ -344,6 +366,15 @@ export function AdminCompanyPage() {
                         />
                       </span>
                       <span className="flex justify-end gap-1.5">
+                        {/* เปิดไฟล์จริงจากถัง — ลิงก์ชั่วคราว 5 นาที (รอบที่ 231) */}
+                        <button
+                          type="button"
+                          aria-label={`เปิด ${f.title || f.name}`}
+                          className="btn glass-thin btn-mini"
+                          onClick={() => void openIssuerFile(f.id, paths[f.id])}
+                        >
+                          เปิด
+                        </button>
                         <button
                           type="button"
                           aria-label={`แก้ไข ${f.title || f.name}`}
@@ -372,11 +403,28 @@ export function AdminCompanyPage() {
                 <FileDrop
                   files={(c.docs ?? []).map((f) => ({ id: f.id, name: f.name, size: f.size }))}
                   onChange={(picked) => {
-                    /* ไฟล์ที่เพิ่งเลือกเข้ามาให้ตั้งค่าเริ่มต้นเป็นแนบอัตโนมัติ และจำวันที่เพิ่ม */
+                    /*
+                     * ไฟล์ที่เพิ่งเลือกเข้ามาให้ตั้งค่าเริ่มต้นเป็นแนบอัตโนมัติ และจำวันที่เพิ่ม
+                     * ตัวไฟล์ขึ้นถังเอกสารจริง (kind issuer · รอบที่ 231) แล้วจำที่อยู่ไฟล์ไว้ในค่าตั้ง
+                     * ของเดิมจำแค่ชื่อกับขนาด ใบเสนอราคาจึงแนบของจริงไม่ได้
+                     */
                     const had = new Map((c.docs ?? []).map((f) => [f.id, f]));
-                    update({
-                      docs: picked.map((f) => had.get(f.id) ?? { ...f, title: f.name.replace(/\.[^.]+$/, ""), cat: ATT_CATS[0].k, attach: true, addedAt: todayIso() }),
+                    const next = picked.map((f) => {
+                      const old = had.get(f.id);
+                      if (old) return old;
+                      const id = crypto.randomUUID();
+                      if (f.file) void sendIssuerFile(id, f.file).then((path) => setPaths((m) => ({ ...m, [id]: path })));
+                      return {
+                        id,
+                        name: f.name,
+                        size: f.size,
+                        title: f.name.replace(/\.[^.]+$/, ""),
+                        cat: ATT_CATS[0].k,
+                        attach: true,
+                        addedAt: todayIso(),
+                      };
                     });
+                    update({ docs: next });
                     setAttAdd(false);
                   }}
                   hint={`ไฟล์ละไม่เกิน ${ATT_MB} MB · สูงสุด ${ATT_MAX} ไฟล์`}

@@ -23,8 +23,10 @@ import { loadPeople, myId } from "./people";
  */
 /* template = ไฟล์เทมเพลตของคลังก่อนการขาย (เพิ่มรอบที่ 158) */
 /* presales = ไฟล์ที่ฝ่ายขายแนบมากับคำขอก่อนการขาย (เพิ่มรอบที่ 228) */
+/* issuer   = เอกสารบริษัทที่แนบไปกับใบเสนอราคา (เพิ่มรอบที่ 231) */
 export type OwnerKind =
-  | "leave" | "ot" | "expense" | "employee" | "payroll" | "project" | "lead" | "template" | "presales";
+  | "leave" | "ot" | "expense" | "employee" | "payroll" | "project" | "lead" | "template"
+  | "presales" | "issuer";
 
 export type Attachment = {
   id: string;
