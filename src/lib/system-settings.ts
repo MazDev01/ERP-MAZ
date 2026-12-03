@@ -653,6 +653,12 @@ export function ratesOn(iso: string, s: SystemSettings = settings()): RateSettin
    *   lateMode, latePerMinute           อยู่ที่หน้าเวลาทำงานและจุดลงเวลา (ATT-P19 ข้อ 7)
    */
   return {
+    /*
+     * ชุดในประวัติเป็นภาพถ่ายของวันที่บันทึก ช่องที่เพิ่มเข้ามาทีหลังจึงไม่มีในนั้น
+     * ต้องเติมจากอัตราปัจจุบันก่อน ไม่งั้นช่องใหม่เป็น undefined แล้วคิดเงินออกมาเป็น NaN
+     * (เจอจริง 3 ธ.ค. 2569 — ค่าคอม PM กับวันจ่ายค่าคอมหายไปทั้งที่ตั้งค่าไว้)
+     */
+    ...s.rates,
     ...hit.rates,
     vacationCarryMax: s.rates.vacationCarryMax,
     leaveYearStart: s.rates.leaveYearStart,
