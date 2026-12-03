@@ -32,6 +32,7 @@ import {
   HR_OT_LABEL,
   hrOtRate,
   otKindAt,
+  approvedComIn,
   commissionBase,
   empOf,
   payApproval,
@@ -1073,7 +1074,13 @@ function PayDetail({
 
       {Boolean(comRate) && (
       <Sect title="ค่าคอมมิชชั่น">
-        {(
+        {/* อนุมัติแล้วใช้ยอดที่ GM อนุมัติเป็นตัวจริง (รอบที่ 238) ไม่คิดจากฐานซ้ำ */}
+        {approvedComIn(emp, range, src) !== undefined ? (
+          <Kv>
+            <Row k="ที่มาของยอด" v="ค่าคอมที่ผู้จัดการทั่วไปอนุมัติแล้ว" />
+            <Row k="เป็นเงิน" v={`${baht(c.com)} บาท`} num />
+          </Kv>
+        ) : (
           <Kv>
             <Row k="ยอดที่ใช้คิด" v={`${baht(commissionBase(emp, range, src))} บาท`} num />
             <Row k="ที่มาของยอด" v={COMMISSION_SOURCE[emp.pos] ?? "—"} />

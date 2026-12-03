@@ -20,9 +20,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { recordsOfDay, toSessions, workDayOf, type PunchRecord } from "./attendance";
 import { useAllPunches, usePunchesByEmp } from "./attendance-store";
 import { hasBackend } from "./supabase/env";
+import { fetchCommissions } from "./supabase/commission";
 import { fetchPayrollLines, type DbPayLine } from "./supabase/payroll";
 import { fetchMySlipLines } from "./supabase/payrun";
-import { peopleNow } from "./supabase/people";
+import { codeById, peopleNow } from "./supabase/people";
 import { lateMinutes } from "./work-schedule";
 import {
   DEMO_CHECKIN,
@@ -978,6 +979,34 @@ export function useEmployeeWork(id: string) {
  * ผู้ขาย: ดีลที่ปิดการขาย (ดีลที่ยกเลิกทีหลังไม่นับ) — ของผู้ขายที่ปิดดีลนั้น (Deal.seller หรือผู้ดูแลลูกค้า)
  * PM: ใบเสร็จที่ออกให้ดีลของโปรเจคที่ดูแล จับคู่ PM ด้วยชื่อในโปรเจค เพราะโปรเจคเก็บชื่อ ไม่ได้เก็บรหัส
  */
+/**
+ * ค่าคอมที่ผู้จัดการทั่วไปอนุมัติแล้ว คีย์ "รหัสพนักงาน|งวดที่จ่าย" (รอบที่ 238)
+ * ฐานข้อมูลคิดยอดไว้แล้ว ฝั่งนี้แค่แปลง uuid กลับเป็นรหัสที่หน้าจอใช้เป็นกุญแจ
+ */
+function useApprovedCommission(): Record<string, number> {
+  const [got, setGot] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    if (!hasBackend) return;
+    let alive = true;
+    void fetchCommissions().then((rows) => {
+      if (!alive) return;
+      const out: Record<string, number> = {};
+      for (const r of rows) {
+        if (r.status !== "approved") continue;
+        const key = `${codeById(r.employeeId)}|${r.payMonth}`;
+        out[key] = (out[key] ?? 0) + r.amount;
+      }
+      setGot(out);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  return got;
+}
+
 export function useComSource(): ComSource {
   const hr = useHr();
   const crm = useCrm();
@@ -985,6 +1014,7 @@ export function useComSource(): ComSource {
   const pm = usePm();
   const claims = useAllClaims();
   const reqs = useEmpRequests();
+  const approvedCom = useApprovedCommission();
 
   return useMemo(() => {
     /* "ชนิกานต์ (PM)" หรือ "ชนิกานต์ วัฒนกุล" → รหัสพนักงาน */
@@ -1071,8 +1101,8 @@ export function useComSource(): ComSource {
         label: `ค่าน้ำมัน ${thaiMonth(month)}`,
       });
     }
-    return { sales, paid, reimb };
-  }, [hr.emp, hr.payruns, crm.deals, crm.customers, acc.receipts, acc.invoices, pm.projects, claims, reqs]);
+    return { sales, paid, reimb, approvedCom };
+  }, [hr.emp, hr.payruns, crm.deals, crm.customers, acc.receipts, acc.invoices, pm.projects, claims, reqs, approvedCom]);
 }
 
 export type AttState = "ontime" | "late" | "leave" | "none";

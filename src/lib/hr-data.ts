@@ -970,6 +970,11 @@ export type ComSource = {
    * ใบเบิกค่าใช้จ่ายที่อนุมัติแล้ว (วันที่อนุมัติ) — จ่ายคืนพร้อมเงินเดือนเป็นบรรทัด "ค่าใช้จ่ายคืน"
    * อนุมัติภายในวันตัดรอบ (25) เข้างวดนั้น หลังจากนั้นเข้างวดถัดไป = วันที่อนุมัติตกอยู่ในช่วงวันของรอบไหน
    */
+  /**
+   * ค่าคอมที่ผู้จัดการทั่วไปอนุมัติแล้ว คีย์ "รหัสพนักงาน|งวดที่จ่าย" (รอบที่ 238)
+   * มีค่าแล้วถือเป็นตัวจริงแทนการคิดจากฐาน เพราะเงินต้องตรงกับที่อนุมัติ
+   */
+  approvedCom?: Record<string, number>;
   /* no/label = เลขที่ใบเบิกและชื่อรายการ ใช้แสดงในหัวข้อ "ค่าใช้จ่ายคืน" ของหน้าคำนวณเงินเดือน (ต้นแบบ) */
   reimb?: { emp: string; date: string; total: number; paidIn?: string; role?: Role; claim?: string; no?: string; label?: string }[];
 };
@@ -995,6 +1000,11 @@ export const COMMISSION_SOURCE: Partial<Record<PosKey, string>> = {
   sales: "ดีลที่ปิดการขายได้ในรอบนี้",
   pm: "ยอดที่ลูกค้าจ่ายจริงในรอบนี้ ของโปรเจคที่ดูแล",
 };
+
+/** ยอดที่ GM อนุมัติให้จ่ายในงวดนี้ — ไม่มีคือยังไม่มีรายการอนุมัติของงวดนี้ */
+export function approvedComIn(e: Employee, c: Cycle, src?: ComSource) {
+  return src?.approvedCom?.[`${e.id}|${monthKeyOf(c)}`];
+}
 
 export function commissionBase(e: Employee, c: Cycle, src?: ComSource) {
   if (!src) return 0;
@@ -1526,7 +1536,12 @@ export function payIn(
   /* ค่าตอบแทนพิเศษผูกกับ "รอบเดือน" ไม่ใช่ช่วงวัน
      ใช้เดือนของวันสุดท้ายเป็นตัวแทน เพราะรอบตัดวันที่ 25 จบในเดือนนั้น */
   const key = monthKeyOf(c);
-  const com = round2(commissionBase(e, c, src) * (hrCommission(c.to)[e.pos] ?? 0));
+  /* ค่าคอมที่อนุมัติแล้วเป็นตัวจริง (เจ้าของสั่ง 3 ธ.ค. 2569) — ยังไม่มีรายการอนุมัติค่อยคิดจากฐาน */
+  const appr = approvedComIn(e, c, src);
+  const com =
+    appr === undefined
+      ? round2(commissionBase(e, c, src) * (hrCommission(c.to)[e.pos] ?? 0))
+      : round2(appr);
   const x = extraOf(extras, e.id, key);
   const adj = x.adjust.reduce((a, y) => a + y.amt, 0);
   /* BR-04 ประกันสังคมคิดจากเงินเดือนฐาน ไม่รวมค่าล่วงเวลาและไม่เกินเพดาน */

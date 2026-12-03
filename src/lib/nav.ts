@@ -169,6 +169,8 @@ const SALES: NavItem[] = [
   { group: "งานขาย", label: "ดีล", icon: "deals", href: "/deals" },
   /* ตารางงานของฝ่ายขาย — ผู้เข้าร่วมเป็นผู้สนใจ (ยกมาจากระบบต้นฉบับ) */
   { group: "งานขาย", label: "ตารางงาน", icon: "leave", href: "/sales-schedule" },
+  /* ค่าคอมของตัวเอง — คิดจากเงินที่ลูกค้าชำระจริง รอ GM อนุมัติ (รอบที่ 238) */
+  { group: "งานขาย", label: "ค่าคอมมิชชัน", icon: "commission", href: "/my-commission" },
 ];
 
 /*
@@ -199,6 +201,7 @@ const PM: NavItem[] = [
   { group: "โปรเจค", label: "งานรอตรวจ", icon: "tasks", href: "/pm/reviews" },
   /* ปฏิทินนัดหมายของ PM — คนละเรื่องกับงานย่อยในโปรเจค */
   { group: "โปรเจค", label: "ตารางงาน", icon: "leave", href: "/pm/schedule" },
+  { group: "โปรเจค", label: "ค่าคอมมิชชัน", icon: "commission", href: "/my-commission" },
   /* Proposal · PM Site Map กำหนดให้ PM มีเมนูนี้ด้วย (เดิมมีแต่ GM) */
   { group: "โปรเจค", label: "โฆษณาและรายงาน", icon: "ads", href: "/pm/ads" },
 ];
@@ -288,6 +291,7 @@ const GM: NavItem[] = [
   { group: "ผู้จัดการทั่วไป", label: "ตารางงาน", icon: "leave", href: "/gm/calendar" },
   /* ประสิทธิภาพพนักงาน — ตัวเลขรายคน ไม่มีคะแนนรวม (ยกหน้ามาจาก ERP_Test รอบที่ 136) */
   { group: "ผู้จัดการทั่วไป", label: "ประสิทธิภาพพนักงาน", icon: "team", href: "/gm/performance" },
+  { group: "ผู้จัดการทั่วไป", label: "ค่าคอมมิชชัน", icon: "commission", href: "/gm/commission" },
   { group: "ผู้จัดการทั่วไป", label: "โฆษณาและรายงาน", icon: "ads", href: "/pm/ads" },
 ];
 

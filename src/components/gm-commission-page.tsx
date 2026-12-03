@@ -1,0 +1,233 @@
+"use client";
+
+/*
+ * ค่าคอมมิชชัน — หน้าของผู้จัดการทั่วไป (เจ้าของตัดสิน 3 ธ.ค. 2569)
+ *
+ * คิดจากเงินที่ลูกค้าชำระจริงในเดือนนั้น แยกตามโปรเจค (ฝ่ายขายและ PM คนละอัตรา)
+ * GM อนุมัติทีละรายการ แล้วฝ่ายบุคคลจ่ายในเงินเดือนงวดวันที่ 5 ของเดือนถัดไป
+ *
+ * ยอดทั้งหมดมาจากฐานข้อมูล หน้าจอไม่คิดเอง — กด "คิดยอดใหม่" เมื่อมีใบเสร็จเพิ่ม
+ * รายการที่อนุมัติแล้วจะไม่ถูกคิดใหม่ทับ
+ */
+
+import { useCallback, useEffect, useState } from "react";
+import { bkkNow, thaiMonth } from "@/lib/format";
+import {
+  buildCommissions,
+  COMMISSION_REASON,
+  decideCommission,
+  fetchCommissions,
+  type CommissionRow,
+} from "@/lib/supabase/commission";
+import { useRole } from "@/lib/role";
+
+const baht = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** หกเดือนล่าสุดให้เลือก — เดือนที่ลูกค้าชำระ */
+function recentMonths(): string[] {
+  const now = bkkNow();
+  const out: string[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  }
+  return out;
+}
+
+const ROLE_LABEL: Record<CommissionRow["role"], string> = { sales: "ฝ่ายขาย", pm: "ผู้จัดการโครงการ" };
+const STATUS: Record<CommissionRow["status"], { label: string; cls: string }> = {
+  pending: { label: "รออนุมัติ", cls: "t-late" },
+  approved: { label: "อนุมัติแล้ว", cls: "t-ok" },
+  rejected: { label: "ไม่อนุมัติ", cls: "t-miss" },
+};
+
+export function GmCommissionPage() {
+  const role = useRole();
+  const isGm = role === "gm";
+  const months = recentMonths();
+  const [month, setMonth] = useState(months[0]);
+  const [rows, setRows] = useState<CommissionRow[]>([]);
+  const [busy, setBusy] = useState("");
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const [why, setWhy] = useState<Record<string, string>>({});
+
+  const load = useCallback(async (m: string) => {
+    setRows(await fetchCommissions(m));
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void fetchCommissions(month)
+      .then((list) => {
+        if (alive) setRows(list);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [month]);
+
+  async function recalc() {
+    setBusy("build");
+    setErr("");
+    setMsg("");
+    const res = await buildCommissions(month);
+    setBusy("");
+    if (!res.ok) {
+      setErr(COMMISSION_REASON[res.reason] ?? "คิดยอดใหม่ไม่สำเร็จ");
+      return;
+    }
+    setMsg(`คิดยอดจากใบเสร็จล่าสุดแล้ว ${res.rows ?? 0} รายการ`);
+    await load(month);
+  }
+
+  async function decide(row: CommissionRow, ok: boolean) {
+    setBusy(row.id);
+    setErr("");
+    setMsg("");
+    const res = await decideCommission(row.id, ok, why[row.id] ?? "");
+    setBusy("");
+    if (!res.ok) {
+      setErr(COMMISSION_REASON[res.reason] ?? "บันทึกไม่สำเร็จ");
+      return;
+    }
+    setWhy((w) => ({ ...w, [row.id]: "" }));
+    await load(month);
+  }
+
+  const pending = rows.filter((r) => r.status === "pending");
+  const approved = rows.filter((r) => r.status === "approved");
+  const sum = (list: CommissionRow[]) => list.reduce((a, r) => a + r.amount, 0);
+
+  return (
+    <div className="space-y-4">
+      <div className="max-md:hidden">
+        <div className="bar">
+          <div>
+            <h1>ค่าคอมมิชชัน</h1>
+          </div>
+        </div>
+      </div>
+
+      <section className="glass rounded-[18px] px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="field grid gap-1 text-[12.5px] text-muted-foreground">
+            เดือนที่ลูกค้าชำระ
+            <select
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+              className="field-control h-10 cursor-pointer rounded-[10px] px-3 text-[13.5px]"
+            >
+              {months.map((m) => (
+                <option key={m} value={m}>
+                  {thaiMonth(m)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="btn glass-thin disabled:opacity-45"
+            disabled={busy === "build"}
+            onClick={() => void recalc()}
+          >
+            {busy === "build" ? "กำลังคิดยอด…" : "คิดยอดใหม่จากใบเสร็จ"}
+          </button>
+          <p className="ml-auto text-[12.5px] text-muted-foreground">
+            จ่ายในเงินเดือนงวดวันที่ 5 ของ{" "}
+            <b className="font-semibold text-foreground">{thaiMonth(rows[0]?.payMonth ?? month)}</b>
+          </p>
+        </div>
+        {msg && <p className="mt-2 text-[12.5px] font-semibold text-[var(--success)]">{msg}</p>}
+        {err && <p className="mt-2 text-[12.5px] font-semibold text-destructive">{err}</p>}
+        <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+          คิดจากเงินที่ลูกค้าชำระจริงในเดือนนั้น แยกตามโปรเจค · รายการที่อนุมัติแล้วจะไม่ถูกคิดใหม่ทับ
+        </p>
+      </section>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Tile label="รออนุมัติ" n={pending.length} baht={sum(pending)} />
+        <Tile label="อนุมัติแล้ว" n={approved.length} baht={sum(approved)} />
+        <Tile label="รวมทั้งเดือน" n={rows.length} baht={sum(rows)} />
+      </div>
+
+      <section className="glass overflow-hidden rounded-[18px]">
+        <div className="border-b border-border px-4 py-3.5 sm:px-5">
+          <h2 className="text-[14.5px] font-bold">รายการค่าคอม {thaiMonth(month)}</h2>
+        </div>
+        {rows.length === 0 ? (
+          <p className="py-10 text-center text-[13px] text-muted-foreground">
+            ยังไม่มีรายการของเดือนนี้ — กด “คิดยอดใหม่จากใบเสร็จ” เพื่อสร้างจากเงินที่เก็บได้จริง
+          </p>
+        ) : (
+          <ul className="px-4 pb-4 sm:px-5">
+            {rows.map((r) => (
+              <li key={r.id} className="border-b border-border py-3 last:border-b-0">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <b className="text-[14px] font-semibold">
+                    {r.who} <span className="text-[12px] font-normal text-muted-foreground">· {ROLE_LABEL[r.role]}</span>
+                  </b>
+                  <span className={`tag ${STATUS[r.status].cls}`}>
+                    <i />
+                    {STATUS[r.status].label}
+                  </span>
+                </div>
+                <p className="num mt-1 text-[12.5px] text-muted-foreground">
+                  {r.project || r.dealNo || "—"} · ลูกค้าชำระ {baht(r.base)} บาท × {r.rate}% ={" "}
+                  <b className="font-semibold text-foreground">{baht(r.amount)} บาท</b> · จ่ายงวด {thaiMonth(r.payMonth)}
+                </p>
+                {r.status !== "pending" && (
+                  <p className="mt-1 text-[12px] text-muted-foreground">
+                    {r.decidedBy ? `ตัดสินโดย ${r.decidedBy}` : ""}
+                    {r.note ? ` · ${r.note}` : ""}
+                  </p>
+                )}
+                {r.status === "pending" && isGm && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <input
+                      value={why[r.id] ?? ""}
+                      onChange={(e) => setWhy((w) => ({ ...w, [r.id]: e.target.value }))}
+                      placeholder="เหตุผล (ต้องกรอกเมื่อไม่อนุมัติ)"
+                      aria-label={`เหตุผลของค่าคอม ${r.who}`}
+                      className="field-control h-9 min-w-0 flex-1 rounded-[10px] px-3 text-[13px]"
+                    />
+                    <button
+                      type="button"
+                      className="btn glass-thin btn-mini disabled:opacity-45"
+                      disabled={busy === r.id}
+                      onClick={() => void decide(r, false)}
+                    >
+                      ไม่อนุมัติ
+                    </button>
+                    <button
+                      type="button"
+                      className="btn solid btn-solid btn-mini disabled:opacity-45"
+                      disabled={busy === r.id}
+                      onClick={() => void decide(r, true)}
+                    >
+                      อนุมัติ
+                    </button>
+                  </div>
+                )}
+                {r.status === "pending" && !isGm && (
+                  <p className="mt-1 text-[12px] text-muted-foreground">รอผู้จัดการทั่วไปอนุมัติ</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Tile({ label, n, baht: total }: { label: string; n: number; baht: number }) {
+  return (
+    <div className="glass rounded-[16px] px-4 py-3.5">
+      <p className="text-[12.5px] text-muted-foreground">{label}</p>
+      <p className="num mt-0.5 text-[20px] font-bold">{baht(total)}</p>
+      <p className="text-[12px] text-muted-foreground">{n} รายการ</p>
+    </div>
+  );
+}
