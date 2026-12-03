@@ -159,6 +159,25 @@ export function otherRowProblem(r: OtherRow, month: string) {
   return "";
 }
 
+/*
+ * แถวนี้กรอกเกินเพดานที่ตั้งไว้หรือยัง (QA FIX ROUND 1 · FE-01)
+ *
+ * แยกจาก fuelRowProblem/otherRowProblem เพราะ "เกินเพดาน" คือค่าที่ฐานข้อมูลปฏิเสธแน่นอน
+ * จึงต้องเตือนตั้งแต่พิมพ์ ไม่ใช่รอให้กดยื่นก่อนเหมือนช่องที่ยังกรอกไม่ครบ
+ */
+export function fuelKmOver(r: FuelRow) {
+  return kmMax() > 0 && num(r.km) > kmMax();
+}
+
+export function otherAmountOver(r: OtherRow) {
+  return itemMax() > 0 && num(r.amount) > itemMax();
+}
+
+/** ใบนี้มีแถวที่เกินเพดานกี่แถว — มากกว่าศูนย์ = ปุ่มยื่นต้องกดไม่ได้ */
+export function overLimitRows(claim: ExpenseClaim) {
+  return claim.fuel.filter(fuelKmOver).length + (claim.other ?? []).filter(otherAmountOver).length;
+}
+
 export function fuelTotal(rows: FuelRow[]) {
   return round2(rows.reduce((sum, r) => sum + fuelAmount(r), 0));
 }

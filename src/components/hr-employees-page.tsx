@@ -54,6 +54,7 @@ import {
   setEmpLeft,
   updateEmpProfile,
   useHr,
+  useHrReady,
   type HrState,
 } from "@/lib/hr-store";
 import { optionsOf } from "@/lib/options";
@@ -97,6 +98,8 @@ export function HrEmployeesPage() {
   const [made, setMade] = useState<{ user: string; pass: string; name: string } | null>(null);
   /** แผ่นตัวกรองสถานะ/แผนก/ตำแหน่งของมือถือเปิดอยู่หรือไม่ */
   const [sheet, setSheet] = useState(false);
+  /* ทะเบียนมาถึงหรือยัง — ใช้แยก "ยังโหลด" ออกจาก "ไม่มีใครตรงเงื่อนไข" (FE-02) */
+  const ready = useHrReady();
   /** คนที่เพิ่งเพิ่ม — รอแถวขึ้นก่อนแล้วค่อยเลื่อนไปหา */
   const justAdded = useRef<string | null>(null);
   const today = todayIso();
@@ -271,7 +274,22 @@ export function HrEmployeesPage() {
       </div>
 
       {/* แยกกลุ่มตามประเภทการจ้าง หัวกลุ่มกดยุบ/กางได้ การ์ดข้างในเรียงเป็นตาราง */}
-      {rows.length === 0 ? (
+      {rows.length === 0 && !ready ? (
+        /* ยังโหลดไม่ถึง — ขึ้นโครงแถวไว้ก่อน ไม่งั้นอ่านว่า "ไม่มีพนักงาน" ทั้งที่กำลังโหลด (FE-02) */
+        <div className="flex flex-col gap-3.5" aria-busy="true" aria-live="polite">
+          <span className="sr-only">กำลังโหลดทะเบียนพนักงาน</span>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="glass rounded-[16px] p-4">
+              <div className="h-5 w-40 animate-pulse rounded bg-muted/70" />
+              <div className="mt-3 grid gap-2">
+                {[0, 1, 2].map((j) => (
+                  <div key={j} className="h-12 animate-pulse rounded-[12px] bg-muted/50" />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : rows.length === 0 ? (
         <p className="px-5 py-9 text-center text-[13.5px] text-muted-foreground">
           {query ? "ไม่พบชื่อที่ค้นหา" : "ไม่มีพนักงานตามเงื่อนไขที่เลือก"}
         </p>

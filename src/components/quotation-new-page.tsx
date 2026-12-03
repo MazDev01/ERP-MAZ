@@ -96,7 +96,24 @@ export function QuotationNewPage({ acc = false }: { acc?: boolean }) {
      (เจอตอนไล่ทดสอบ 25 พ.ย. 2569) */
   const hydrated = useHydrated();
   const ready = useCrmReady();
-  return hydrated && ready ? <NewPageBody acc={acc} /> : null;
+  /* ของเดิมคืน null ระหว่างรอ จอจึงว่างเปล่าหลายวินาที — ใส่โครงหน้าไว้แทน (FE-02) */
+  return hydrated && ready ? <NewPageBody acc={acc} /> : <FormSkeleton />;
+}
+
+/** โครงหน้าระหว่างรอข้อมูล — รูปร่างเดียวกับฟอร์มจริง จะได้ไม่กระตุกตอนของจริงมาถึง */
+function FormSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-live="polite">
+      <span className="sr-only">กำลังโหลดข้อมูลใบเสนอราคา</span>
+      <div className="glass h-[72px] animate-pulse rounded-[18px]" />
+      <div className="glass space-y-3 rounded-[18px] p-5">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="h-11 animate-pulse rounded-[12px] bg-muted/60" />
+        ))}
+      </div>
+      <div className="glass h-[180px] animate-pulse rounded-[18px]" />
+    </div>
+  );
 }
 
 function NewPageBody({ acc }: { acc: boolean }) {

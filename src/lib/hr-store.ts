@@ -533,6 +533,17 @@ export function useHr() {
   return useSyncExternalStore(subscribe, snapshot, getServerState);
 }
 
+/*
+ * ทะเบียนพนักงานมาถึงหรือยัง (QA FIX ROUND 1 · FE-02)
+ *
+ * หน้าทะเบียนเคยขึ้น "ไม่มีพนักงานตามเงื่อนไขที่เลือก" ระหว่างที่ข้อมูลยังเดินทางอยู่
+ * ซึ่งอ่านแล้วเข้าใจผิดว่าไม่มีใครในระบบ · โหมดไม่มีหลังบ้านถือว่าพร้อมเสมอ
+ */
+export function useHrReady() {
+  useSyncExternalStore(subscribe, snapshot, getServerState);
+  return !live || people !== null;
+}
+
 /** อ่านนอก React — พนักงานของ PM ซิงก์จากทะเบียนชุดเดียวกันนี้ (ERD HR-BR-19, ดู pm-store) */
 export function hrSnapshot() {
   return snapshot();

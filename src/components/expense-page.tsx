@@ -9,6 +9,9 @@ import {
   fuelRate,
   fuelAmount,
   fuelRowMiss,
+  fuelKmOver,
+  otherAmountOver,
+  overLimitRows,
   claimParts,
   fuelTotal,
   otherRowProblem,
@@ -94,6 +97,9 @@ export function ExpensePage() {
   /* กล่องบอกเหตุผล — กดยื่นแล้วต้องเห็นทันที ถึงจะกำลังมองตารางอยู่ก็ตาม
      (เคยขึ้นข้อความไว้เหนือตารางเฉย ๆ คนกดเลยคิดว่ากดแล้วไม่มีอะไรเกิดขึ้น) */
   const alertRef = useRef<HTMLDivElement>(null);
+
+  /* เกินเพดานคือค่าที่ยื่นไปก็ถูกปฏิเสธแน่ ๆ — เตือนทันทีและไม่ให้กดยื่น (FE-01) */
+  const overRows = overLimitRows(claim);
 
   function trySubmit() {
     setTried(true);
@@ -182,8 +188,10 @@ export function ExpensePage() {
           {!locked && (
             <button
               type="button"
-              className="btn solid btn-solid btn-block-mobile shrink-0"
+              className="btn solid btn-solid btn-block-mobile shrink-0 disabled:opacity-45"
               onClick={trySubmit}
+              disabled={overRows > 0}
+              title={overRows > 0 ? "มีรายการที่กรอกเกินเพดาน แก้ก่อนจึงจะยื่นได้" : undefined}
             >
               <CheckIcon className="size-[15px]" strokeWidth={2.2} />
               ส่งขออนุมัติ
@@ -394,11 +402,13 @@ function OtherCard({
         <ul className="mt-3 grid gap-2">
           {rows.map((r, i) => {
             const why = otherRowProblem(r, month);
+            /* เกินเพดานเตือนทันทีเหมือนฝั่งค่าน้ำมัน (FE-01) */
+            const over = otherAmountOver(r);
             return (
               <li
                 key={r.id}
                 className={`grid gap-2 rounded-[12px] border bg-card p-2.5 sm:grid-cols-[minmax(0,1fr)_150px_120px_36px] ${
-                  tried && why ? "border-destructive" : "border-border"
+                  (tried || over) && why ? "border-destructive" : "border-border"
                 }`}
               >
                 <label className="grid gap-1 text-[12px] text-muted-foreground">
@@ -485,7 +495,7 @@ function OtherCard({
                     />
                   )}
                 </label>
-                {tried && why && <p className="text-[12px] text-destructive sm:col-span-4">{why}</p>}
+                {(tried || over) && why && <p className="text-[12px] text-destructive sm:col-span-4">{why}</p>}
               </li>
             );
           })}
@@ -603,10 +613,11 @@ function FuelTable({
             {shown.map((r, i) => {
               const miss = fuelRowMiss(r, month);
               const why = miss.why;
-              /* ชี้ลงไปถึงช่อง: กรอบแดง + บรรทัดบอกเหตุผลใต้ช่องที่ขาด และ data-miss ให้ปุ่มยื่นโฟกัสให้ */
-              const bad = (f: FuelMiss["field"]) => tried && miss.field === f;
+              /* เกินเพดานเตือนทันที ส่วนช่องที่ยังไม่ได้กรอกรอจนกดยื่นเหมือนเดิม (FE-01) */
+              const over = fuelKmOver(r);
+              const bad = (f: FuelMiss["field"]) => (tried || (over && f === "km")) && miss.field === f;
               return (
-                <tr key={r.id} className={tried && why ? "bad" : ""}>
+                <tr key={r.id} className={(tried || over) && why ? "bad" : ""}>
                   <td className="c num">{i + 1}</td>
                   <td>
                     {locked ? (
