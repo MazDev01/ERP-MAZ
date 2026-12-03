@@ -353,8 +353,11 @@ export type PresalesRound = {
   kind?: "pdf" | "canva";
   /** ลิงก์ Canva — ใช้เมื่อ kind = canva */
   url?: string;
-  /** ไฟล์และลิงก์ทั้งหมดที่แนบในรอบนี้ (ต้นแบบ presales-work.html files) — file/url ข้างบนคือรายการแรก · รอบเก่าไม่มี */
-  files?: { name: string; url?: string }[];
+  /**
+   * ไฟล์และลิงก์ทั้งหมดที่แนบในรอบนี้ (ต้นแบบ presales-work.html files) — file/url ข้างบนคือรายการแรก
+   * path = ที่อยู่ไฟล์จริงในถังเอกสาร (รอบที่ 236) · รอบเก่าที่ส่งก่อนหน้านั้นมีแต่ชื่อ
+   */
+  files?: { name: string; url?: string; path?: string }[];
 };
 
 /** สถานะที่ยังไม่จบ ถ้าเลยกำหนดถือว่าค้าง */

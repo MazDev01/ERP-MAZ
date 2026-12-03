@@ -304,7 +304,10 @@ export async function applyRoundPass(pass: string) {
 
 // ─── ตัวช่วย ──────────────────────────────────────────────────────
 
-/** token สุ่ม 20 ตัวอักษร — เฟส 2 ต้องเป็น token ลงลายเซ็นที่ออกจากเซิร์ฟเวอร์ */
+/**
+ * token สุ่ม 20 ตัวอักษร — ความปลอดภัยอยู่ที่ฝั่งฐานข้อมูล
+ * review_open() เป็นคนตรวจว่ามีรอบนี้จริง รหัสผ่านถูกไหม และหมดอายุหรือยัง
+ */
 export function newToken(len = 20) {
   const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
   const buf = new Uint32Array(len);

@@ -526,7 +526,7 @@ export async function sbAddPresalesRound(
     file: string;
     kind: "pdf" | "canva";
     url?: string;
-    files?: { name: string; url?: string }[];
+    files?: { name: string; url?: string; path?: string }[];
   },
 ): Promise<CrmWrite> {
   const sb = supabase();

@@ -672,7 +672,8 @@ export async function submitPresalesRound(
     file: string;
     kind: "pdf" | "canva";
     url?: string;
-    files?: { name: string; url?: string }[];
+    /** path = ที่อยู่ไฟล์ในถังเอกสาร (รอบที่ 236) — ลิงก์ใช้ url เหมือนเดิม */
+    files?: { name: string; url?: string; path?: string }[];
   },
 ): Promise<{ ok: boolean; message?: string }> {
   if (live) {

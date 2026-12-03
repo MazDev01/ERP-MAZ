@@ -12,6 +12,7 @@ import {
   type PresalesStatus,
 } from "@/lib/crm-data";
 import { closePresales, replyPresalesInfo, useCrm } from "@/lib/crm-store";
+import { openFileInTab } from "@/lib/supabase/files";
 import { useProfile } from "@/lib/profile-data";
 import { daysBetween, thaiDate, thaiStamp, todayIso } from "@/lib/format";
 import { psEventsOf, type PmEvent } from "@/lib/pm-schedule-data";
@@ -594,8 +595,14 @@ function LatestButton({ round, onOpen }: { round: PresalesRound; onOpen: () => v
       </a>
     );
   }
+  /* มีไฟล์จริงในถังก็ดาวน์โหลดของจริง ไม่มีค่อยเปิดเอกสารที่ระบบสร้างให้ (รอบที่ 236) */
+  const real = round.files?.find((f) => f.path)?.path;
   return (
-    <button type="button" className={`${cls} border-primary text-primary hover:bg-accent`} onClick={onOpen}>
+    <button
+      type="button"
+      className={`${cls} border-primary text-primary hover:bg-accent`}
+      onClick={() => (real ? void openFileInTab(real) : onOpen())}
+    >
       <DownloadIcon className="size-[13px] shrink-0" strokeWidth={2} />
       <span>รอบ {round.round} PDF</span>
     </button>
@@ -615,8 +622,9 @@ function FileButton({ round, onOpen }: { round: PresalesRound; onOpen: () => voi
       </a>
     );
   }
+  const real = round.files?.find((f) => f.path)?.path;
   return (
-    <button type="button" className={cls} onClick={onOpen}>
+    <button type="button" className={cls} onClick={() => (real ? void openFileInTab(real) : onOpen())}>
       <FileIcon className="size-3.5 shrink-0" strokeWidth={2} />
       <span className="truncate">{text}</span>
     </button>

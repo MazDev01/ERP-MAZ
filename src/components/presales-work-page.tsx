@@ -36,7 +36,7 @@ import {
 import { markReadKey, unreadByKey, useTalkRead } from "@/lib/talk-read";
 import { useHydrated } from "@/lib/pwa";
 import { FileDrop, fileSize, type PickedFile } from "./file-drop";
-import { listAttachments, openFileInTab, type Attachment } from "@/lib/supabase/files";
+import { listAttachments, openFileInTab, uploadAttachment, type Attachment } from "@/lib/supabase/files";
 import { Sheet } from "./lead-dialogs";
 import { useAddOption } from "./add-option";
 import { ReadOnlyNote, usePmReadOnly } from "./pm-readonly";
@@ -408,15 +408,35 @@ function WorkDialog({
     }
     if (!files.length) return setSendErr(true);
     if (uploading) return;
-    const first = files[0];
-    /* ชั่วโมงที่ใช้ไม่บังคับ (ต้นแบบไม่มีช่องนี้) แต่ยังเก็บไว้บวกเข้าชั่วโมงรวมของคำขอ */
-    const h = parseFloat(hours);
     /* รายการที่มาจากคลังเทมเพลตมี id ขึ้นต้น tpl: — นับการใช้ให้เทมเพลตนั้น */
     countTemplateUse(files.filter((f) => f.id.startsWith("tpl:")).map((f) => f.id.split(":")[1]));
     /* รอคำตอบก่อน — เขียนไม่ผ่านแล้วปิดแผ่นบอกว่าส่งแล้ว คือทีมคิดว่าส่งไปทั้งที่ไม่มีอะไรถึงฝ่ายขาย
        (เจอจริง 30 พ.ย. 2569 ตอนทดลองสายก่อนการขาย) */
     setSending(true);
-    void submitPresalesRound(r.no, {
+    /*
+     * ส่งไฟล์ขึ้นถังเอกสารก่อน (รอบที่ 236) — ของเดิมเก็บแค่ชื่อกับลิงก์
+     * ฝ่ายขายจึงเปิดไฟล์ข้อเสนอที่ทีมก่อนการขายทำให้ไม่ได้เลย
+     * ไฟล์ไหนขึ้นไม่สำเร็จก็ยังส่งรอบได้ แต่จะเห็นแค่ชื่อเหมือนเดิม
+     */
+    void (async () => {
+      const sent: { name: string; url?: string; path?: string }[] = [];
+      for (const f of files) {
+        if (f.url) {
+          sent.push({ name: f.name, url: f.url });
+          continue;
+        }
+        const up = f.file ? await uploadAttachment("presales", r.id, f.file) : null;
+        sent.push({ name: f.name, ...(up?.ok ? { path: up.attachment.path } : {}) });
+      }
+      await submitRound(sent);
+    })();
+  }
+
+  function submitRound(sent: { name: string; url?: string; path?: string }[]) {
+    const first = files[0];
+    /* ชั่วโมงที่ใช้ไม่บังคับ (ต้นแบบไม่มีช่องนี้) แต่ยังเก็บไว้บวกเข้าชั่วโมงรวมของคำขอ */
+    const h = parseFloat(hours);
+    return submitPresalesRound(r.no, {
       by: ME.name,
       hours: h > 0 ? h : 0,
       note: note.trim() || "—",
@@ -424,7 +444,7 @@ function WorkDialog({
       kind: first.url ? "canva" : "pdf",
       file: first.name,
       url: first.url ?? "",
-      files: files.map((f) => (f.url ? { name: f.name, url: f.url } : { name: f.name })),
+      files: sent,
     }).then((res) => {
       setSending(false);
       if (!res.ok) return setSendFail(res.message ?? "ส่งงานไม่สำเร็จ ลองใหม่อีกครั้ง");
