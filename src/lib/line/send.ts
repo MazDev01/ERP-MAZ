@@ -12,8 +12,10 @@ import { adminSupabase } from "@/lib/supabase/server";
  * ระบบยังเดินได้ตามปกติ กระดิ่งในแอปยังทำงานเหมือนเดิม
  */
 
-const PUSH_URL = "https://api.line.me/v2/bot/message/push";
-const REPLY_URL = "https://api.line.me/v2/bot/message/reply";
+/* ที่อยู่ของ LINE — เปลี่ยนได้เพื่อทดสอบกับตัวรับจำลองบนเครื่อง ของจริงไม่ต้องตั้ง */
+const API = process.env.LINE_API_BASE || "https://api.line.me";
+const PUSH_URL = `${API}/v2/bot/message/push`;
+const REPLY_URL = `${API}/v2/bot/message/reply`;
 
 export function lineToken() {
   return process.env.LINE_CHANNEL_ACCESS_TOKEN ?? "";

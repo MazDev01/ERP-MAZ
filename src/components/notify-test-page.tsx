@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { DevicePushCard } from "./device-push-card";
+import { LineGroupTest } from "./line-group-test";
 import { Row } from "./install-page";
 import { enableNotify, testNotify, type PwaResult } from "@/lib/pwa";
 import { PUSH_SCENARIOS } from "@/lib/push-scenarios";
@@ -211,6 +212,10 @@ export function NotifyTestPage() {
 
         <Section title="6. รับแจ้งเตือนจริงจากตัวส่งบนคอม">
           <DevicePushCard />
+        </Section>
+
+        <Section title="7. ส่งเข้ากลุ่ม LINE">
+          <LineGroupTest />
         </Section>
 
         <Link href="/install" className="mt-8 inline-flex items-center gap-[7px] text-[13.5px] text-muted-foreground hover:text-primary">

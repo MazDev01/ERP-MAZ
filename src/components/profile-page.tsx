@@ -3,6 +3,7 @@
 import { clearSession } from "@/lib/local-data";
 import { signOut } from "@/lib/supabase/client";
 import { DevicePushCard } from "./device-push-card";
+import { LineLinkCard } from "./line-link-card";
 import { isIOS, useHydrated } from "@/lib/pwa";
 
 import { optionsOf } from "@/lib/options";
@@ -1064,6 +1065,7 @@ function NotifyPane({ onSaved }: { onSaved: (m: string) => void }) {
       </p>
 
       <DevicePushCard />
+      <LineLinkCard />
 
       {/* มือถือ: สวิตช์ใหญ่เป็นการ์ดบนสุดของจอ (.pf-master) */}
       <div className="pf-master glass-thin mt-5 flex items-center justify-between gap-3 rounded-[14px] px-4 py-3.5 text-sm font-semibold">

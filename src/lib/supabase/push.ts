@@ -1,6 +1,7 @@
 import "server-only";
 
 import webpush from "web-push";
+import { lineOf, lineSay } from "../line/send";
 import type { PushPayload } from "../push-scenarios";
 import { adminSupabase, serverSupabase } from "./server";
 
@@ -210,6 +211,29 @@ async function nameOf(employeeId: string): Promise<string> {
  *   อนุมัติ/ตีกลับ → เข้าเครื่องของผู้ยื่น
  * ไม่ส่งเข้าเครื่องของคนที่เป็นต้นเหตุเอง — เพิ่งกดเองกับมือ ไม่ต้องเตือน
  */
+/*
+ * ข้อความเดียวกับที่เด้งบนเครื่อง แต่เขียนให้อ่านรู้เรื่องในกลุ่ม
+ * แท็กรายคนเฉพาะคนที่ผูกบัญชี LINE ไว้แล้ว คนที่ยังไม่ผูกใส่เป็นชื่อธรรมดา
+ */
+async function sayOnLine(title: string, body: string, url: string, to: string[]) {
+  const sb = adminSupabase();
+  if (!sb || to.length === 0) return;
+  const { data } = await sb.from("employees").select("id, first_name, nick").in("id", to);
+  const people = (data ?? []) as { id: string; first_name: string | null; nick: string | null }[];
+  const line = await lineOf(to);
+  const who = people.map((p) => ({
+    name: (p.nick || p.first_name || "").trim(),
+    lineUserId: line[p.id] ?? null,
+  })).filter((p) => p.name);
+
+  const names = who.map((p) => p.name).join(" ");
+  const text = `${title}
+${body}${names ? `
+ถึง: ${names}` : ""}
+https://erp-maz.vercel.app${url}`;
+  await lineSay(text, who);
+}
+
 export async function notifyDoc(kind: Kind, id: string, asSystem = false): Promise<PushResult> {
   if (!hasPush) return { ok: false, reason: "no_push" };
   /*
@@ -274,6 +298,13 @@ export async function notifyDoc(kind: Kind, id: string, asSystem = false): Promi
     await markDone(doc.id, doc.status);
     return { ok: true, sent: 0 };
   }
+
+  /*
+   * ส่งเข้ากลุ่ม LINE ควบคู่ไปด้วย (ทีมสรุป 4 ธ.ค. 2569 · รอบที่ 262)
+   * ไม่ใช่แทนที่กระดิ่ง และไม่ให้ความล้มเหลวของ LINE ทำให้แจ้งเตือนในแอปพัง
+   * ยังไม่ได้ใส่กุญแจหรือยังไม่ได้เชิญบอทเข้ากลุ่ม = เงียบไปเฉย ๆ
+   */
+  void sayOnLine(title, body, url, list).catch(() => {});
 
   const res = await pushToEmployees(list, {
     id: `${kind}-${doc.id}-${doc.status}`,
