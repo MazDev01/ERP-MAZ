@@ -99,7 +99,7 @@ export function hrDept(v: DeptKey) {
  *
  * ระยะทดลองงาน 3 เดือน — HR ตอบในเอกสารสัมภาษณ์ ผู้ใช้ยืนยัน 22 ก.ย. 2569 (ใช้ทุกหน้า ไม่ใช้ 119 วันของต้นแบบแดชบอร์ด)
  * แก้ได้ที่เดียวในตั้งค่าอัตรา (settings().rates.probationMonths = probation_months ใน ERD)
- * TODO: ⚠️ ต้องแจ้งเตือนล่วงหน้าก่อนครบกำหนดหรือไม่ กี่วัน
+ * เตือนล่วงหน้าก่อนครบกำหนด 14 วัน — เจ้าของยืนยัน 4 ธ.ค. 2569 ว่าเอาตามที่มีในระบบ (ดู notifications.ts)
  * ฝึกงานไม่ใช่การทดลองงาน จึงไม่มีวันครบกำหนด
  */
 export const probationMonths = () => settings().rates.probationMonths;
