@@ -1,5 +1,6 @@
 import { notifyDoc } from "@/lib/supabase/push";
 import { notifyPunchDue } from "@/lib/supabase/push-punch";
+import { notifyTaskDue } from "@/lib/supabase/line-tasks";
 
 /*
  * ฐานข้อมูลเรียกเข้ามาเองเมื่อสถานะใบเปลี่ยน (ทริกเกอร์ notify_push_hook)
@@ -25,6 +26,11 @@ export async function POST(request: Request) {
   if (kind === "punch_tick") {
     const tick = await notifyPunchDue();
     return Response.json(tick, { status: tick.ok ? 200 : 400 });
+  }
+  /* งานเลยกำหนด — ฐานข้อมูลปลุกวันละครั้งตอนเช้า เตือนเข้ากลุ่ม LINE (รอบที่ 263) */
+  if (kind === "task_due") {
+    const due = await notifyTaskDue();
+    return Response.json(due, { status: due.ok ? 200 : 400 });
   }
   if (kind !== "leave" && kind !== "ot" && kind !== "expense") {
     return Response.json({ ok: false, reason: "bad_kind" }, { status: 400 });

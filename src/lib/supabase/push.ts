@@ -1,7 +1,7 @@
 import "server-only";
 
 import webpush from "web-push";
-import { lineOf, lineSay } from "../line/send";
+import { lineOf, lineSay, mentionLine } from "../line/send";
 import type { PushPayload } from "../push-scenarios";
 import { adminSupabase, serverSupabase } from "./server";
 
@@ -226,7 +226,7 @@ async function sayOnLine(title: string, body: string, url: string, to: string[])
     lineUserId: line[p.id] ?? null,
   })).filter((p) => p.name);
 
-  const names = who.map((p) => p.name).join(" ");
+  const names = mentionLine(who);
   const text = `${title}
 ${body}${names ? `
 ถึง: ${names}` : ""}

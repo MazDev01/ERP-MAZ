@@ -35,18 +35,26 @@ export type Mentionee = { name: string; lineUserId?: string | null };
  * ข้อความแบบ textV2 ของ LINE แทนที่ {ชื่อช่อง} ด้วยการแท็กคนในกลุ่ม
  * แท็กได้เฉพาะคนที่อยู่ในกลุ่มนั้นจริง และต้องรู้ userId ของเขา
  * (ID LINE ที่พนักงานกรอกในโปรไฟล์เป็นคนละอย่าง แท็กไม่ได้)
+ *
+ * ผู้เรียกเป็นคนวางช่อง {p0} {p1} ... ไว้เองตามลำดับของ who
+ * ของเดิมไล่แทนที่ "ชื่อ" ที่เจอในข้อความ ซึ่งไปโดนชื่อที่อยู่กลางบรรทัดรายการ
+ * แท็กจึงไปโผล่ผิดที่ และบรรทัดสรุปกลายเป็นชื่อเปล่า (เจอตอนทดสอบรอบที่ 263)
  */
 function withMentions(text: string, who: Mentionee[]) {
   const subs: Record<string, { type: "mention"; mentionee: { type: "user"; userId: string } }> = {};
-  let body = text;
   who.forEach((p, i) => {
-    if (!p.lineUserId) return;
     const key = `p${i}`;
+    /* ไม่มี userId หรือผู้เรียกไม่ได้วางช่องนี้ไว้ = ไม่ต้องมีในตารางแทนที่ */
+    if (!p.lineUserId || !text.includes(`{${key}}`)) return;
     subs[key] = { type: "mention", mentionee: { type: "user", userId: p.lineUserId } };
-    body = body.replace(p.name, `{${key}}`);
   });
-  if (Object.keys(subs).length === 0) return { type: "text", text: body };
-  return { type: "textV2", text: body, substitution: subs };
+  if (Object.keys(subs).length === 0) return { type: "text", text };
+  return { type: "textV2", text, substitution: subs };
+}
+
+/** บรรทัด "ถึง:" — คนที่ผูกบัญชีแล้วเป็นช่องแท็ก คนที่ยังไม่ผูกเป็นชื่อธรรมดา */
+export function mentionLine(who: Mentionee[]) {
+  return who.map((p, i) => (p.lineUserId ? `{p${i}}` : p.name)).join(" ");
 }
 
 async function post(url: string, payload: unknown) {
