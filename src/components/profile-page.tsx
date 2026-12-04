@@ -1,6 +1,7 @@
 "use client";
 
 import { clearSession } from "@/lib/local-data";
+import { signOut } from "@/lib/supabase/client";
 import { DevicePushCard } from "./device-push-card";
 import { isIOS, useHydrated } from "@/lib/pwa";
 
@@ -187,6 +188,23 @@ export function ProfilePage() {
   );
 }
 
+/*
+ * ออกจากระบบจริง (QA Round 5)
+ *
+ * ของเดิมลิงก์นี้ล้างแต่ของในเครื่อง (clearSession) ไม่ได้บอกฝั่ง Supabase ว่าออกแล้ว
+ * คุกกี้ของการเข้าระบบจึงยังค้างอยู่ในเบราว์เซอร์ · เมนูมุมขวาบนทำถูกอยู่แล้ว
+ * ที่นี่จึงทำแบบเดียวกัน: ตัด session ที่ต้นทางก่อน แล้วล้างของในเครื่อง
+ * แล้วโหลดหน้าใหม่ทั้งหน้า เพื่อทิ้งข้อมูลของคนก่อนที่ค้างในหน่วยความจำของแท็บ
+ */
+function logout(e: { preventDefault: () => void }) {
+  e.preventDefault();
+  void signOut().finally(() => {
+    clearSession();
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- ตั้งใจโหลดใหม่ทั้งหน้า เพื่อล้างข้อมูลของคนก่อน
+    window.location.assign("/login");
+  });
+}
+
 // ─── การ์ดซ้าย ────────────────────────────────────────────────────
 function ProfileCard({
   pane,
@@ -276,7 +294,7 @@ function ProfileCard({
       </div>
       <div className="pf-rows">
         {/* ลืมว่าใครล็อกอินอยู่ก่อนออก — เครื่องที่ใช้ร่วมกันจะได้ไม่เปิดเจอข้อมูลของคนก่อน */}
-        <a href="/login" className="pf-row pf-row-out" onClick={() => clearSession()}>
+        <a href="/login" className="pf-row pf-row-out" onClick={logout}>
           <span className="pf-row-ico">
             <LogoutIcon className="size-4" />
           </span>
@@ -349,7 +367,7 @@ function ProfileCard({
         <hr className="mx-1 my-1.5 hidden border-border lg:block" />
         <a
           href="/login"
-          onClick={() => clearSession()}
+          onClick={logout}
           className="col-span-3 flex items-center justify-center gap-2 rounded-[14px] bg-secondary px-3.5 py-2.5 text-[13px] font-medium text-primary transition-colors lg:w-full lg:justify-start lg:gap-[11px] lg:rounded-xl lg:bg-transparent lg:py-[11px] lg:hover:bg-accent/60"
         >
           <LogoutIcon className="size-4" />

@@ -599,6 +599,9 @@ export function usePayBasis(month: string | null | undefined) {
   }, [month, hr.emp, time, src]);
 }
 
+/** หน่วงก่อนยิง payroll_lines ให้ข้อมูลตั้งต้นมาถึงครบก่อน (QA Round 5) */
+const PAY_LINES_WAIT_MS = 700;
+
 export function useDbPayLines(month: string | null | undefined, closed: boolean) {
   const hr = useHr();
   const time = useHrTime();
@@ -630,17 +633,29 @@ export function useDbPayLines(month: string | null | undefined, closed: boolean)
    * hr.emp/time สร้างวัตถุใหม่ทุกครั้งที่วาด ถ้าผูก effect ไว้กับตัวอ้างอิง
    * จะยิงคำขอใหม่ทุกครั้งที่คำตอบกลับมา วนไม่จบ (เจอจริง 16 ครั้งต่อการเปิดหน้าเดียว)
    */
+  /*
+   * รอให้ข้อมูลตั้งต้นนิ่งก่อนค่อยยิง (QA Round 5)
+   *
+   * ตอนเปิดหน้า ทะเบียนพนักงาน เวลาทำงาน และฐานค่าคอมทยอยมาถึงคนละจังหวะ
+   * คีย์จึงเปลี่ยนสองสามครั้งติดกัน ของเดิมยิง payroll_lines ทุกครั้งที่เปลี่ยน
+   * (วัดจากของจริง: เปิดหน้าเดียวยิง 3 ครั้ง ครั้งละ ~0.3 วินาที)
+   * หน่วงสั้น ๆ แล้วยิงเฉพาะคีย์สุดท้าย — ไม่ได้จำคำตอบไว้ใช้ซ้ำ
+   * คีย์เปลี่ยนเมื่อไร (แก้ยอด แก้วันขาดงาน เปลี่ยนรอบ) ยังยิงใหม่เสมอ ตัวเลขจึงไม่มีทางเก่า
+   */
   useEffect(() => {
     /* คีย์คือตัว input ที่แปลงเป็นข้อความอยู่แล้ว — อ่านกลับมาใช้ได้เลย ไม่ต้องพึ่ง ref */
     const now = key ? (JSON.parse(key) as PayLineInput) : null;
     if (!now) return;
     let alive = true;
-    void fetchPayrollLines(now.month, now.commission, now.absent).then((list) => {
-      /* ตั้งค่าในคำตอบของคำขอ ไม่ใช่ในตัว effect — ตั้งตรง ๆ จะวาดซ้อนกันเป็นลูกโซ่ */
-      if (alive) setGot({ key, rows: list });
-    });
+    const timer = setTimeout(() => {
+      void fetchPayrollLines(now.month, now.commission, now.absent).then((list) => {
+        /* ตั้งค่าในคำตอบของคำขอ ไม่ใช่ในตัว effect — ตั้งตรง ๆ จะวาดซ้อนกันเป็นลูกโซ่ */
+        if (alive) setGot({ key, rows: list });
+      });
+    }, PAY_LINES_WAIT_MS);
     return () => {
       alive = false;
+      clearTimeout(timer);
     };
   }, [key]);
 
