@@ -1074,7 +1074,7 @@ function PayDetail({
 
       {Boolean(comRate) && (
       <Sect title="ค่าคอมมิชชั่น">
-        {/* อนุมัติแล้วใช้ยอดที่ GM อนุมัติเป็นตัวจริง (รอบที่ 238) ไม่คิดจากฐานซ้ำ */}
+        {/* จ่ายเฉพาะรายการที่ GM อนุมัติ (เจ้าของสั่ง 4 ธ.ค. 2569) ยังไม่อนุมัติ = ไม่จ่ายในงวดนี้ */}
         {approvedComIn(emp, range, src) !== undefined ? (
           <Kv>
             <Row k="ที่มาของยอด" v="ค่าคอมที่ผู้จัดการทั่วไปอนุมัติแล้ว" />
@@ -1082,10 +1082,11 @@ function PayDetail({
           </Kv>
         ) : (
           <Kv>
-            <Row k="ยอดที่ใช้คิด" v={`${baht(commissionBase(emp, range, src))} บาท`} num />
+            <Row k="ยอดที่เข้าเกณฑ์" v={`${baht(commissionBase(emp, range, src))} บาท`} num />
             <Row k="ที่มาของยอด" v={COMMISSION_SOURCE[emp.pos] ?? "—"} />
             <Row k="อัตราตามตำแหน่ง" v={`${(comRate ?? 0) * 100}% (${hrPos(emp.pos).label})`} />
-            <Row k="เป็นเงิน" v={`${baht(c.com)} บาท`} num />
+            <Row k="สถานะ" v="ยังไม่มีรายการที่ผู้จัดการทั่วไปอนุมัติ" />
+            <Row k="จ่ายงวดนี้" v={`${baht(c.com)} บาท`} num />
           </Kv>
         )}
       </Sect>
