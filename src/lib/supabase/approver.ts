@@ -2,7 +2,6 @@
 
 import { roleLabel, type RequestKind, type Role } from "../role";
 import { signedIn, supabase } from "./client";
-import { loadPeople, myId, peopleNow } from "./people";
 
 /*
  * ใบที่ยื่นจากหน้านี้ไปถึงใครจริง ๆ (รอบที่ 265)
@@ -25,15 +24,16 @@ export type RealApprover = { role: Role; name: string; title: string };
 export async function fetchApprover(kind: RequestKind): Promise<RealApprover | null> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return null;
-  await loadPeople();
-  const me = myId();
-  if (!me) return null;
 
-  const { data, error } = await sb.rpc("route_of", { p_kind: kind, p_employee: me });
-  if (error || typeof data !== "string" || !data) return null;
-  const role = data as Role;
-
-  /* ทะเบียนพนักงานเก็บตำแหน่งไว้ในช่อง role อยู่แล้ว (people.ts) จึงเทียบตรง ๆ ได้ */
-  const person = peopleNow().find((p) => p.role === role);
-  return { role, name: person?.name ?? "", title: roleLabel(role) };
+  /*
+   * ถามชื่อจากฐานข้อมูล ไม่ใช่จากทะเบียนในเครื่อง
+   * พนักงานทั่วไปอ่านทะเบียนได้เฉพาะแถวของตัวเอง หาชื่อผู้อนุมัติเองไม่ได้
+   * (เจอตอนทดลองใช้งาน 4 ธ.ค. 2569 — หน้าของริกายังขึ้นชื่อเดิมที่ผิด)
+   */
+  const { data, error } = await sb.rpc("my_approver", { p_kind: kind });
+  if (error) return null;
+  const r = (data ?? {}) as { ok?: boolean; role?: string; name?: string };
+  if (!r.ok || !r.role) return null;
+  const role = r.role as Role;
+  return { role, name: r.name ?? "", title: roleLabel(role) };
 }
