@@ -142,7 +142,26 @@ export function AttendanceTable() {
     [viewMonth, todayKey, records, leaveRecords, otRecords, wfhList, myLateEdits],
   );
 
-  const workdays = useMemo(() => rows.filter((r) => !r.off), [rows]);
+  /*
+   * วันเสาร์-อาทิตย์ที่ "มีอะไรเกิดขึ้น" ต้องอยู่ในตารางด้วย (ผลทดสอบ ATT-DAY-12 · 3 ธ.ค. 2569)
+   * ของเดิมตัดวันหยุดสุดสัปดาห์ออกทั้งหมด คนที่มาทำงานวันเสาร์จึงไม่เห็นแถวของตัวเอง
+   * และชั่วโมงของวันนั้นไม่ถูกรวมในยอดรวมเดือนด้วย
+   * วันหยุดที่ไม่มีอะไรเลยยังไม่ขึ้น ไม่ให้ตารางยาวด้วยแถวว่าง
+   */
+  const workdays = useMemo(
+    () =>
+      rows.filter(
+        (r) =>
+          !r.off ||
+          r.inMin != null ||
+          r.outMin != null ||
+          r.leave !== null ||
+          r.leaveWaiting ||
+          r.ot !== null ||
+          Boolean(r.wfh),
+      ),
+    [rows],
+  );
   const scoped = useMemo(() => {
     if (tab === "issue") return workdays.filter((r) => isIssue(r));
     if (tab === "leave") return workdays.filter((r) => r.leave !== null || r.leaveWaiting);
@@ -516,6 +535,11 @@ function statusOf(r: DayRow): Status {
   if (r.leave && required === 0) return "leave";
   /* ยื่นลาไว้แต่ยังไม่อนุมัติและวันนั้นไม่ได้ตอกบัตร — ยังไม่ใช่วันลา และยังไม่ใช่ขาดบันทึก */
   if (r.leaveWaiting && r.inMin == null && r.outMin == null) return "leaveWait";
+  /*
+   * เสาร์-อาทิตย์ไม่ตัดสินว่าสายหรือออกก่อนเวลา — มาทำงานวันหยุดเป็นเรื่องของใบโอที
+   * แถวจะขึ้นก็เฉพาะวันหยุดที่มีการตอกบัตรหรือมีใบอยู่ (ผลทดสอบ ATT-DAY-12)
+   */
+  if (r.off) return "holiday";
   /* วันหยุดบริษัทที่ไม่ได้มาทำงาน ไม่ใช่ขาดบันทึก — มาทำงานวันหยุดยังแสดงเวลาตามจริง */
   if (r.holiday && r.inMin == null) return "holiday";
   // วันนี้ที่ตอกเข้าแล้วแต่ยังไม่ออก ยังไม่ถือว่าขาดบันทึก
@@ -536,6 +560,8 @@ function statusOf(r: DayRow): Status {
 function isIssue(r: DayRow) {
   /* วันนี้ยังไม่จบ ไม่นับเป็นรายการต้องตรวจ (ATT-P21) */
   if (r.isToday) return false;
+  /* วันหยุดสุดสัปดาห์ไม่ใช่รายการต้องตรวจ แม้จะมาทำงาน (ผลทดสอบ ATT-DAY-12) */
+  if (r.off) return false;
   const st = statusOf(r);
   return st === "late" || st === "early" || st === "miss";
 }
