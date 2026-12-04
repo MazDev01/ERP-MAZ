@@ -36,10 +36,13 @@ export async function fetchMyProfile(): Promise<MyProfileRow | null> {
   if (!me) return null;
   const { data, error } = await sb
     .from("employees")
-    .select("first_name, last_name, first_en, last_en, nick, sex, phone, email, birth, address, sos, personal")
+    .select("first_name, last_name, first_en, last_en, nick, sex, phone, email, birth, address, sos")
     .eq("id", me)
     .maybeSingle();
   if (error || !data) return null;
+  /* ช่องแบบฟอร์ม (personal) ไม่ได้อยู่ในสิทธิ์อ่านของตาราง เพราะกติกาแถวยอมให้หัวหน้า
+     เห็นแถวลูกน้องด้วย อ่านผ่าน my_personal() ซึ่งคืนของเจ้าตัวคนเดียว (รอบที่ 256) */
+  const mine = await sb.rpc("my_personal");
   const r = data as Record<string, unknown>;
   const sos = (r.sos ?? {}) as { name?: string; rel?: string; phone?: string };
   return {
@@ -53,7 +56,7 @@ export async function fetchMyProfile(): Promise<MyProfileRow | null> {
     birth: r.birth ? String(r.birth).slice(0, 10) : "",
     address: String(r.address ?? ""),
     sos: { name: sos.name ?? "", rel: sos.rel ?? "", phone: sos.phone ?? "" },
-    personal: (r.personal ?? {}) as Record<string, unknown>,
+    personal: (mine.error ? {} : ((mine.data ?? {}) as Record<string, unknown>)),
   };
 }
 
