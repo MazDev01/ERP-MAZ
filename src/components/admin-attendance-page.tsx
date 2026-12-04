@@ -170,7 +170,19 @@ export function AdminAttendancePage() {
       }
     }
     if (timesDirty || pinDirty) {
-      saveAttFrom(at, times, { lat, lng, radius }, note);
+      /*
+       * ต้องรอให้ก้อนนี้เขียนจบก่อน ไม่งั้นก้อนถัดไปเอาค่าในเครื่องชุดก่อนหน้าไปทับ
+       * ทั้งสองก้อนอ่านค่าปัจจุบันตอนเริ่ม แล้วส่งทั้งก้อนขึ้นไป ผลจึงขึ้นกับว่าใครถึงก่อน
+       * อาการ: คืนค่าเวลาเลิกงานเป็น 18:00 แล้วประวัติกับกะที่ใช้จริงยังเป็น 18:30
+       * (ผลทดสอบ ATT-SET-04 และ ATT-SET-05 · 4 ธ.ค. 2569)
+       */
+      const res = await saveAttFrom(at, times, { lat, lng, radius }, note);
+      if (!res.ok) {
+        setBusy(false);
+        setDone("");
+        setErr(`บันทึกชุดเวลาไม่สำเร็จ: ${res.message}`);
+        return;
+      }
       logChange("เวลาทำงาน", `เริ่มใช้ ${thaiDate(at)} · ${note}`);
     }
     /*
@@ -679,14 +691,22 @@ function RoleShifts({ d }: { d: SectionDraft<"schedule"> }) {
   const [warn, setWarn] = useState("");
 
   /* แก้ลงร่างเฉย ๆ แล้วไปบันทึกพร้อมทั้งหน้าที่แถบล่าง (ผู้ใช้สั่ง 1 ธ.ค. 2569) */
-  function set(role: string, start: string, end: string) {
+  function set(role: string, start: string, end: string, drop = false) {
     if (start && end && minutesOfDay(end) <= minutesOfDay(start)) {
       setWarn(`${roleName(role)}: เวลาเลิกงานต้องหลังเวลาเข้างาน`);
       return;
     }
+    /*
+     * ลบเวลาในช่องจนว่างไม่ใช่การเลิกใช้กะ — ของเดิมแถวหายทั้งแถวทันทีโดยไม่ถาม
+     * เลิกใช้กะต้องกดปุ่มของตัวเองเท่านั้น (ผลทดสอบ ATT-SET-07 · 3 ธ.ค. 2569)
+     */
+    if (!drop && !(start && end)) {
+      setWarn(`${roleName(role)}: กรอกเวลาเข้างานและเวลาเลิกงานให้ครบ หรือกด "เอากะนี้ออก" ถ้าจะใช้เวลาบริษัท`);
+      return;
+    }
     setWarn("");
     const next = { ...(d.draft.shifts ?? {}) };
-    if (start && end) next[role] = { start, end };
+    if (!drop) next[role] = { start, end };
     else delete next[role];
     d.setDraft({ ...d.draft, shifts: next });
   }
@@ -722,7 +742,7 @@ function RoleShifts({ d }: { d: SectionDraft<"schedule"> }) {
             type="button"
             className="btn glass-thin mb-0.5"
             title="เอากะของบทบาทนี้ออก แล้วกลับไปใช้เวลาของบริษัท (ยังไม่มีผลจนกว่าจะกดบันทึก)"
-            onClick={() => set(role, "", "")}
+            onClick={() => set(role, "", "", true)}
           >
             เอากะนี้ออก
           </button>

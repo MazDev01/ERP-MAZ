@@ -142,6 +142,8 @@ export function AreaMap({
             fill="rgba(219,0,0,.14)"
             stroke="#db0000"
             strokeWidth={2}
+            /* เส้นประตามที่คำอธิบายใต้แผนที่บอกไว้ (ผลทดสอบ ATT-SET-01 · 4 ธ.ค. 2569) */
+            strokeDasharray="7 5"
           />
           {/* เส้นรัศมีจากหมุดถึงขอบวง พร้อมป้ายบอกระยะ — ตรงกับช่อง "รัศมีที่ลงเวลาได้" */}
           <line x1={w / 2} y1={h / 2} x2={w / 2 + rPx} y2={h / 2} stroke="#db0000" strokeWidth={1.5} strokeDasharray="4 3" />
