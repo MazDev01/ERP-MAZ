@@ -73,6 +73,9 @@ jobs:
           PSQL_ADMIN_CMD: docker exec -i erp-maz-ci psql -U supabase_admin -d postgres
         run: bash tools/ci/setup-db.sh "$DBURL"
 
+      - name: ตัวแยกผล "ถูกกัน" กับ "เทสต์พัง" ต้องแยกถูก
+        run: node tools/ci/try-insert-proof.mjs --url "$DBURL"
+
       - name: ตรวจสายอนุมัติ
         run: node tools/approver-test.mjs --url "$DBURL" --snapshot tools/ci/approver-snapshot.ci.json
 
