@@ -1,0 +1,52 @@
+{
+  "bunma": {
+    "pos": "maid",
+    "leave": "gm",
+    "ot": "gm"
+  },
+  "chananchida": {
+    "pos": "sales",
+    "leave": "gm",
+    "ot": "gm"
+  },
+  "chanikan": {
+    "pos": "pm",
+    "leave": "gm",
+    "ot": "gm"
+  },
+  "kamonchanok": {
+    "pos": "website",
+    "leave": "gm",
+    "ot": "ceo"
+  },
+  "nattarika": {
+    "pos": "graphic",
+    "leave": "gm",
+    "ot": "ceo"
+  },
+  "ornanong": {
+    "pos": "acc",
+    "leave": "ceo",
+    "ot": "ceo"
+  },
+  "pattarapon": {
+    "pos": "website",
+    "leave": "gm",
+    "ot": "ceo"
+  },
+  "paweena": {
+    "pos": "hr",
+    "leave": "ceo",
+    "ot": "ceo"
+  },
+  "piyawat": {
+    "pos": "sa",
+    "leave": "gm",
+    "ot": "ceo"
+  },
+  "prasert": {
+    "pos": "gm",
+    "leave": "ceo",
+    "ot": "ceo"
+  }
+}
