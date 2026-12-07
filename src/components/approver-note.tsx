@@ -17,12 +17,15 @@ export function ApproverNote({
   kind,
   month,
   ceo = false,
+  kinds,
 }: {
   kind: RequestKind;
   /** เดือนของใบเบิก — ส่งมาแล้วฐานข้อมูลจะคิดผู้อนุมัติตามประเภทค่าใช้จ่ายในใบ */
   month?: string;
   /** ใบเบิกใบนี้มีค่าใช้จ่ายอื่นปนอยู่ — ใช้พลิกป้ายทันทีระหว่างรอคำตอบจากฐานข้อมูล */
   ceo?: boolean;
+  /** ประเภทค่าใช้จ่ายที่กำลังกรอกอยู่ในใบร่าง — ฐานข้อมูลยังไม่เห็นแถวพวกนี้ ต้องส่งไปให้คิดด้วย */
+  kinds?: string[];
 }) {
   const role = useRole();
   const route = useApprovalRoute();
@@ -31,13 +34,14 @@ export function ApproverNote({
     ? { role: "ceo" as const, name: "", title: roleLabel("ceo") }
     : approverOf(role, kind, route);
   /* เก็บคำตอบคู่กับคำถามที่ถามไป — ประเภทค่าใช้จ่ายเปลี่ยนแล้วคำตอบเก่าต้องไม่ค้างบนป้าย */
-  const ask = `${kind}|${month ?? ""}|${ceo ? "ceo" : ""}`;
+  const sent = kinds ? kinds.filter(Boolean) : undefined;
+  const ask = `${kind}|${month ?? ""}|${ceo ? "ceo" : ""}|${sent ? sent.join(",") : ""}`;
   const [got, setGot] = useState<{ ask: string; who: RealApprover | null } | null>(null);
   const real = got && got.ask === ask ? got.who : null;
 
   useEffect(() => {
     let alive = true;
-    void fetchApprover(kind, month)
+    void fetchApprover(kind, month, sent)
       .then((r) => {
         if (alive) setGot({ ask, who: r });
       })
@@ -45,6 +49,8 @@ export function ApproverNote({
     return () => {
       alive = false;
     };
+    /* sent มาจาก kinds ซึ่งเปลี่ยนค่าใหม่ทุกครั้งที่หน้าจอวาด จึงดูที่ ask แทน */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask, kind, month]);
 
   /* ผู้อนุมัติที่ตั้งไว้เป็นคนเดียวกับผู้ยื่น — ยื่นไม่ได้ ต้องบอกไปเลย

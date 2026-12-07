@@ -21,7 +21,11 @@ import { signedIn, supabase } from "./client";
 
 export type RealApprover = { role: Role; name: string; title: string };
 
-export async function fetchApprover(kind: RequestKind, month?: string): Promise<RealApprover | null> {
+export async function fetchApprover(
+  kind: RequestKind,
+  month?: string,
+  kinds?: string[],
+): Promise<RealApprover | null> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return null;
 
@@ -33,8 +37,13 @@ export async function fetchApprover(kind: RequestKind, month?: string): Promise<
   /*
    * ใบเบิกส่งเดือนไปด้วย — ประเภทค่าใช้จ่ายในใบเปลี่ยนผู้อนุมัติได้
    * ค่าใช้จ่ายอื่นปนแถวเดียว ทั้งใบขึ้นผู้บริหาร ไม่ใช่ผู้จัดการทั่วไป (รอบที่ 268)
+   *
+   * ใบที่ยังเป็นร่างเก็บอยู่ในเครื่อง ยังไม่ลงฐานข้อมูล จึงต้องส่งประเภทที่กำลังกรอกไปด้วย
+   * ไม่อย่างนั้นฐานข้อมูลเห็นใบเปล่าและตอบผิดคน (รอบที่ 269)
    */
-  const args = month ? { p_kind: kind, p_month: month } : { p_kind: kind };
+  const args: Record<string, unknown> = { p_kind: kind };
+  if (month) args.p_month = month;
+  if (kinds) args.p_kinds = kinds;
   const { data, error } = await sb.rpc("my_approver", args);
   if (error) return null;
   const r = (data ?? {}) as { ok?: boolean; role?: string; name?: string };

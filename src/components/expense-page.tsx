@@ -147,7 +147,12 @@ export function ExpensePage() {
 
       <div className="bar no-print max-md:hidden!">
         <div>
-          <ApproverNote kind="expense" month={month} ceo={toCeo} />
+          <ApproverNote
+            kind="expense"
+            month={month}
+            ceo={toCeo}
+            kinds={(claim.other ?? []).map((r) => r.kind)}
+          />
         </div>
         <div className="tools w-full flex-wrap sm:w-auto">
           <div className="mo glass-thin w-full justify-center sm:w-auto">
