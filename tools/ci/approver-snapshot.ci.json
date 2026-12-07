@@ -19,6 +19,11 @@
     "leave": "ceo",
     "ot": "ceo"
   },
+  "qa-intern": {
+    "pos": "graphic",
+    "leave": "gm",
+    "ot": "ceo"
+  },
   "qa-maid": {
     "pos": "maid",
     "leave": "gm",

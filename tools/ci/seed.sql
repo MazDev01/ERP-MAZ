@@ -4,11 +4,11 @@
  * ห้ามรันกับระบบจริง — ชื่อ รหัสพนักงาน และบัญชีในไฟล์นี้ไม่ใช่คนจริงสักคน
  * ─────────────────────────────────────────────────────────────────────
  *
- * สร้างพนักงานจำลอง 10 คน ครบทุกตำแหน่งที่ระบบมีสายอนุมัติให้
+ * สร้างพนักงานจำลอง 11 คน ครบทุกตำแหน่งที่ระบบมีสายอนุมัติให้
  * ชุดทดสอบ tools/approver-test.mjs จะได้ไม่ผูกกับทะเบียนพนักงานจริง
  *
  * ตำแหน่งที่ครอบ: ผู้จัดการทั่วไป · ฝ่ายบุคคล · บัญชี · ฝ่ายขาย · ผู้จัดการโครงการ
- *                 ก่อนการขาย · แม่บ้าน · พนักงานทั่วไป (กราฟิก/เว็บ) · ทดลองงาน
+ *                 ก่อนการขาย · แม่บ้าน · พนักงานทั่วไป (กราฟิก/เว็บ) · ทดลองงาน · ฝึกงาน
  * รหัสผู้ใช้ทุกตัวขึ้นต้นด้วย qa- เพื่อให้แยกออกจากบัญชีจริงได้ทันที
  */
 
@@ -17,7 +17,7 @@ insert into auth.users (instance_id, id, aud, role, email, encrypted_password, c
 select '00000000-0000-0000-0000-000000000000',
        ('00000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid,
        'authenticated', 'authenticated', 'qa' || n || '@local.test', 'x', now(), now()
-  from generate_series(1, 10) as n
+  from generate_series(1, 11) as n
 on conflict (id) do nothing;
 
 /* ผู้บริหารจำลอง — ไม่ผูกทะเบียนพนักงาน เหมือนเจ้าของกิจการในระบบจริง */
@@ -36,7 +36,8 @@ with คน (n, emp_no, first_name, last_name, position, pos_key, role_key) as (
   ( 7, 'QA07', 'แม่บ้าน',  'ทดสอบ', 'maid',  'maid',    'maid'),
   ( 8, 'QA08', 'กราฟิก',   'ทดสอบ', 'staff', 'graphic', 'staff'),
   ( 9, 'QA09', 'เว็บ',     'ทดสอบ', 'staff', 'website', 'staff'),
-  (10, 'QA10', 'ทดลองงาน', 'ทดสอบ', 'staff', 'website', 'staff')
+  (10, 'QA10', 'ทดลองงาน', 'ทดสอบ', 'staff', 'website', 'staff'),
+  (11, 'QA11', 'ฝึกงาน',   'ทดสอบ', 'staff', 'graphic', 'intern')
 )
 insert into public.employees (id, emp_no, first_name, last_name, position, pos_key, status, started_at)
 select ('00000000-0000-4000-9000-0000000000' || lpad(n::text, 2, '0'))::uuid,
@@ -54,7 +55,8 @@ with คน (n, username, role_key) as (values
   ( 7, 'qa-maid',     'maid'),
   ( 8, 'qa-graphic',  'staff'),
   ( 9, 'qa-website',  'staff'),
-  (10, 'qa-probation','staff')
+  (10, 'qa-probation','staff'),
+  (11, 'qa-intern',  'intern')
 )
 insert into public.user_accounts (user_id, employee_id, username, roles, status, display_name)
 select ('00000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid,

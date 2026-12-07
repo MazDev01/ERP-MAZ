@@ -1,0 +1,51 @@
+{
+  "_อ่านก่อนแก้": "สิทธิ์ยื่นใบของแต่ละบทบาท — ไฟล์นี้เป็นต้นฉบับชุดเดียวของทั้งระบบ หน้าจอใช้ซ่อนเมนู ฐานข้อมูลใช้กันการยื่น แก้ที่นี่แล้วต้องลง migration ให้ตาราง request_rights ตรงกัน ชุดทดสอบใน CI จะเทียบให้ว่าตรงกันจริง",
+  "leave": {
+    "sales": true,
+    "ps": true,
+    "pm": true,
+    "acc": true,
+    "hr": true,
+    "staff": true,
+    "gm": true,
+    "ceo": false,
+    "intern": true,
+    "maid": true
+  },
+  "ot": {
+    "sales": true,
+    "ps": true,
+    "pm": true,
+    "acc": true,
+    "hr": true,
+    "staff": true,
+    "gm": true,
+    "ceo": false,
+    "intern": false,
+    "maid": false
+  },
+  "expense": {
+    "sales": true,
+    "ps": true,
+    "pm": true,
+    "acc": true,
+    "hr": true,
+    "staff": true,
+    "gm": true,
+    "ceo": false,
+    "intern": false,
+    "maid": true
+  },
+  "payslip": {
+    "sales": true,
+    "ps": true,
+    "pm": true,
+    "acc": true,
+    "hr": true,
+    "staff": true,
+    "gm": true,
+    "ceo": false,
+    "intern": false,
+    "maid": true
+  }
+}

@@ -5,6 +5,7 @@
  * ที่ต่างกันคือกลุ่มงานข้างบน — ฝั่งขายได้ "งานขาย" ฝั่ง PM ได้ "งานของ PM"
  */
 
+import { mayFile, rightsNow, type RightKind } from "./request-rights";
 import { approvesFor, type ApprovalRoute, type Role } from "./role";
 import { saveSection, settings, useSystemSettings } from "./system-settings";
 
@@ -148,12 +149,32 @@ const MINE: NavItem[] = [
 /** ประเภทการจ้าง — ชนิดเดียวกับทะเบียนฝ่ายบุคคล (ไม่ import เพื่อไม่ให้ nav ผูกกับข้อมูล HR) */
 export type MineEmpType = "full" | "probat" | "intern";
 
+/**
+ * เมนูของฉันหน้าไหนคือใบประเภทไหน — ใช้เทียบกับตารางสิทธิ์ (รอบที่ 270)
+ * หน้าที่ไม่ได้อยู่ในนี้ไม่เกี่ยวกับสิทธิ์ยื่นใบ เช่นตอกบัตรกับตารางงาน
+ */
+const KIND_OF_HREF: Record<string, RightKind> = {
+  "/leave": "leave",
+  "/ot": "ot",
+  "/expense": "expense",
+  "/payslip": "payslip",
+};
+
+/**
+ * ตัดเมนูที่บทบาทนี้ไม่มีสิทธิ์ยื่นออก
+ *
+ * ก่อนรอบที่ 270 รายการนี้เขียนค้างไว้ในโค้ด แล้วฐานข้อมูลไม่ได้กันอะไรเลย
+ * ใครเรียก API เองก็ยื่นใบที่ไม่มีเมนูได้ ตอนนี้ทั้งเมนูและกติกาแถวอ่านจากตาราง request_rights ชุดเดียวกัน
+ */
+function allowedHere(items: NavItem[], role: Role, rights = rightsNow()): NavItem[] {
+  return items.filter((i) => {
+    const kind = KIND_OF_HREF[i.href];
+    return !kind || mayFile(kind, role, rights);
+  });
+}
+
 /** เมนู "ของฉัน" ที่ประเภทการจ้างนี้เห็น */
 function mineFor(type: MineEmpType = "full"): NavItem[] {
-  if (type === "intern")
-    /* ฝึกงานไม่มีค่าจ้าง — ไม่มีโอที ไม่มีเบิกค่าใช้จ่าย ไม่มีสลิป แต่ยังต้องลงเวลาและลา
-       (เจ้าของยืนยัน 30 ก.ย. 2569) */
-    return MINE.filter((i) => !["/ot", "/expense", "/payslip"].includes(i.href));
   if (type === "probat")
     /* ทดลองงานจ่ายรายวัน สลิปเป็นค่าจ้างรายสัปดาห์ ไม่ใช่เงินเดือน */
     return MINE.map((i) => (i.href === "/payslip" ? { ...i, label: "สลิปค่าจ้าง" } : i));
@@ -415,6 +436,8 @@ export function navItems(
   route?: ApprovalRoute,
   /** ประเภทการจ้างของคนที่ล็อกอินอยู่ — ตัดเมนู "ของฉัน" ที่ไม่เกี่ยวกับคนนั้นออก */
   empType?: MineEmpType,
+  /** สิทธิ์ยื่นใบ — ในคอมโพเนนต์ส่งจาก useRequestRights() มาด้วย จะได้ตรงกันตอน hydrate */
+  rights = rightsNow(),
 ): NavItem[] {
   const hidden = new Set(access[role] ?? []);
   const { work: all, group, approvalsAfter } = BY_ROLE[role];
@@ -423,9 +446,10 @@ export function navItems(
   const shown = (i: NavItem) => !hidden.has(i.href);
   const approves = role !== "ceo" && approvesFor(role, route).length > 0;
   const approvals: NavItem[] = approves ? [{ ...APPROVALS_ITEM, group }] : [];
-  /* บทบาทฝึกงานใช้ชุดของฝึกงานเสมอ ไม่ว่าทะเบียนจะบันทึกประเภทการจ้างไว้อย่างไร */
-  const mine = NO_MINE.includes(role) ? [] : mineFor(role === "intern" ? "intern" : empType).filter(shown);
-  return [...all.slice(0, at || all.length).filter(shown), ...approvals, ...all.slice(at || all.length).filter(shown), ...mine];
+  /* สิทธิ์ยื่นใบมาจากตาราง request_rights ชุดเดียวกับที่ฐานข้อมูลใช้กัน (รอบที่ 270) */
+  const mine = NO_MINE.includes(role) ? [] : allowedHere(mineFor(empType), role, rights).filter(shown);
+  const work = allowedHere(all, role, rights);
+  return [...work.slice(0, at || work.length).filter(shown), ...approvals, ...work.slice(at || work.length).filter(shown), ...mine];
 }
 
 /**
@@ -437,10 +461,11 @@ export function navItemsOf(
   access: MenuAccess = menuAccessNow(),
   route?: ApprovalRoute,
   empType?: MineEmpType,
+  rights = rightsNow(),
 ): NavItem[] {
   const seen = new Set<string>();
   return roles
-    .flatMap((r) => navItems(r, access, route, empType))
+    .flatMap((r) => navItems(r, access, route, empType, rights))
     .filter((i) => (seen.has(i.href) ? false : seen.add(i.href)));
 }
 
