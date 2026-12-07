@@ -20,6 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
+import { tryInsert } from "./ci/try-insert.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_SNAP = path.join(HERE, "approver-snapshot.json");
@@ -185,23 +186,18 @@ try {
       const line = [];
       for (const [kind, , mk] of FORMS) {
         const want = acct.roles.some((r) => wantRights[kind]?.[r] === true);
-        let got = false;
-        try {
-          await tx.savepoint(async (sp) => {
-            await sp.unsafe(`set local role authenticated`);
-            await sp.unsafe(`select set_config('request.jwt.claims','{"sub":"${w.user_id}","role":"authenticated"}',true)`);
-            await sp.unsafe(mk(w.emp));
-            got = true;
-            await sp.unsafe(`reset role`);
-            throw new Error("__undo__");
-          });
-        } catch (e) {
-          if (!String(e.message).includes("__undo__")) got = false;
+        const r = await tryInsert(tx, w.user_id, mk(w.emp));
+
+        if (r.broken) {
+          /* ไม่ใช่การกันสิทธิ์ แต่เป็นเทสต์พัง — ห้ามนับว่าถูกกันเด็ดขาด */
+          failed += 1;
+          line.push(`${kind}=** เทสต์พัง SQLSTATE=${r.code || "-"} ${r.message} **`);
+          continue;
         }
-        if (got !== want) failed += 1;
-        line.push(`${kind}=${got ? "ยื่นได้" : "ถูกกัน"}${got === want ? "" : ` ← ต้อง ${want ? "ยื่นได้" : "ถูกกัน"}`}`);
+        if (r.ok !== want) failed += 1;
+        line.push(`${kind}=${r.ok ? "ยื่นได้" : "ถูกกัน"}${r.ok === want ? "" : ` ← ต้อง ${want ? "ยื่นได้" : "ถูกกัน"}`}`);
       }
-      const ok = !line.some((x) => x.includes("←"));
+      const ok = !line.some((x) => x.includes("←") || x.includes("เทสต์พัง"));
       say(`${ok ? "ผ่าน " : "ไม่ผ่าน"} ${w.username.padEnd(13)} บทบาท ${acct.roles.join("+").padEnd(8)} ${line.join("  ")}`);
     }
 
