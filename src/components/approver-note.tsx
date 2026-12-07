@@ -10,31 +10,47 @@
  */
 
 import { useEffect, useState } from "react";
-import { approverOf, hasNoApprover, useApprovalRoute, useRole, type RequestKind } from "@/lib/role";
+import { approverOf, hasNoApprover, roleLabel, useApprovalRoute, useRole, type RequestKind } from "@/lib/role";
 import { fetchApprover, type RealApprover } from "@/lib/supabase/approver";
 
-export function ApproverNote({ kind }: { kind: RequestKind }) {
+export function ApproverNote({
+  kind,
+  month,
+  ceo = false,
+}: {
+  kind: RequestKind;
+  /** เดือนของใบเบิก — ส่งมาแล้วฐานข้อมูลจะคิดผู้อนุมัติตามประเภทค่าใช้จ่ายในใบ */
+  month?: string;
+  /** ใบเบิกใบนี้มีค่าใช้จ่ายอื่นปนอยู่ — ใช้พลิกป้ายทันทีระหว่างรอคำตอบจากฐานข้อมูล */
+  ceo?: boolean;
+}) {
   const role = useRole();
   const route = useApprovalRoute();
-  const boss = approverOf(role, kind, route);
-  const [real, setReal] = useState<RealApprover | null>(null);
+  /* ค่าใช้จ่ายอื่นปนแถวเดียว ทั้งใบขึ้นผู้บริหาร (SRS 3.2.10 · รอบที่ 268) */
+  const boss = ceo
+    ? { role: "ceo" as const, name: "", title: roleLabel("ceo") }
+    : approverOf(role, kind, route);
+  /* เก็บคำตอบคู่กับคำถามที่ถามไป — ประเภทค่าใช้จ่ายเปลี่ยนแล้วคำตอบเก่าต้องไม่ค้างบนป้าย */
+  const ask = `${kind}|${month ?? ""}|${ceo ? "ceo" : ""}`;
+  const [got, setGot] = useState<{ ask: string; who: RealApprover | null } | null>(null);
+  const real = got && got.ask === ask ? got.who : null;
 
   useEffect(() => {
     let alive = true;
-    void fetchApprover(kind)
+    void fetchApprover(kind, month)
       .then((r) => {
-        if (alive) setReal(r);
+        if (alive) setGot({ ask, who: r });
       })
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [kind]);
+  }, [ask, kind, month]);
 
   /* ผู้อนุมัติที่ตั้งไว้เป็นคนเดียวกับผู้ยื่น — ยื่นไม่ได้ ต้องบอกไปเลย
      ไม่ใช่ปล่อยให้ใบไปนอนอยู่ในคิวของตัวเอง (ผู้ใช้ตัดสิน 24 ก.ย. 2569)
      ฐานข้อมูลตอบมาแล้วว่ามีสายจริง ให้เชื่อฐานข้อมูลก่อนเสมอ */
-  if (!real && hasNoApprover(role, kind, route)) {
+  if (!real && !ceo && hasNoApprover(role, kind, route)) {
     return (
       <p className="font-medium text-destructive">
         คำขอนี้ยังไม่มีผู้อนุมัติ — ผู้อนุมัติที่ตั้งไว้เป็นคนเดียวกับผู้ยื่น

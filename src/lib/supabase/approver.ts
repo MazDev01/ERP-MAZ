@@ -21,7 +21,7 @@ import { signedIn, supabase } from "./client";
 
 export type RealApprover = { role: Role; name: string; title: string };
 
-export async function fetchApprover(kind: RequestKind): Promise<RealApprover | null> {
+export async function fetchApprover(kind: RequestKind, month?: string): Promise<RealApprover | null> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return null;
 
@@ -30,7 +30,12 @@ export async function fetchApprover(kind: RequestKind): Promise<RealApprover | n
    * พนักงานทั่วไปอ่านทะเบียนได้เฉพาะแถวของตัวเอง หาชื่อผู้อนุมัติเองไม่ได้
    * (เจอตอนทดลองใช้งาน 4 ธ.ค. 2569 — หน้าของริกายังขึ้นชื่อเดิมที่ผิด)
    */
-  const { data, error } = await sb.rpc("my_approver", { p_kind: kind });
+  /*
+   * ใบเบิกส่งเดือนไปด้วย — ประเภทค่าใช้จ่ายในใบเปลี่ยนผู้อนุมัติได้
+   * ค่าใช้จ่ายอื่นปนแถวเดียว ทั้งใบขึ้นผู้บริหาร ไม่ใช่ผู้จัดการทั่วไป (รอบที่ 268)
+   */
+  const args = month ? { p_kind: kind, p_month: month } : { p_kind: kind };
+  const { data, error } = await sb.rpc("my_approver", args);
   if (error) return null;
   const r = (data ?? {}) as { ok?: boolean; role?: string; name?: string };
   if (!r.ok || !r.role) return null;
