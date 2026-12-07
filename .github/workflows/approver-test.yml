@@ -1,0 +1,81 @@
+#
+# ตรวจสายอนุมัติก่อนขึ้นระบบจริง — "ใบของใครไปถึงใคร"
+#
+# ทำงานกับฐานข้อมูลทดสอบที่สร้างสดจาก supabase/migrations ทุกไฟล์เท่านั้น
+# ไม่ต่อฐานข้อมูลจริง ไม่ต้องใช้รหัสผ่านของระบบจริง และไม่มีข้อมูลพนักงานจริงเข้ามาเกี่ยวข้อง
+#
+# ชุดนี้แดงเมื่อไร = ห้ามขึ้นระบบจริง
+#
+name: ตรวจสายอนุมัติ
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: approver-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  approver:
+    name: ใบของใครไปถึงใคร
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PGIMAGE: public.ecr.aws/supabase/postgres:17.6.1.143
+      PGPASS: ci-local-only
+      DBURL: postgresql://postgres:ci-local-only@127.0.0.1:55433/postgres
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # ตารางอ้างอิงต้องแก้ด้วยมือแล้ว commit แยก ห้ามให้เครื่องเขียนทับเองตอนขึ้นระบบ
+      - name: ห้ามมีคำสั่งเขียนทับตารางอ้างอิงในขั้นตอนอัตโนมัติ
+        run: |
+          # ประกอบคำค้นจากสองท่อน ไฟล์นี้จะได้ไม่มีคำเต็มอยู่ในตัวเอง
+          NEEDLE="--write-""snapshot"
+          if grep -rn -- "$NEEDLE" .github/ package.json 2>/dev/null; then
+            echo "พบคำสั่งเขียนทับตารางอ้างอิงในขั้นตอนอัตโนมัติ — ห้ามใช้ตอนขึ้นระบบ" >&2
+            exit 1
+          fi
+          echo "ไม่พบคำสั่งเขียนทับตารางอ้างอิง"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: ติดตั้งแพ็กเกจ
+        run: npm ci
+
+      - name: เปิดฐานข้อมูลทดสอบ
+        run: |
+          docker run -d --name erp-maz-ci \
+            -e POSTGRES_PASSWORD="$PGPASS" \
+            -p 127.0.0.1:55433:5432 "$PGIMAGE"
+          echo "รอจนฐานข้อมูลพร้อมจริง (ระหว่างนี้อิมเมจยังตั้งค่าตัวเองอยู่)"
+          for i in $(seq 1 120); do
+            s=$(docker inspect --format '{{.State.Health.Status}}' erp-maz-ci 2>/dev/null || echo starting)
+            [ "$s" = "healthy" ] && break
+            sleep 2
+          done
+          if [ "$s" != "healthy" ]; then
+            docker logs erp-maz-ci | tail -40
+            echo "ฐานข้อมูลทดสอบไม่พร้อม" >&2
+            exit 1
+          fi
+
+      - name: ลง migration ทั้งหมดและใส่ข้อมูลจำลอง
+        env:
+          PSQL_CMD: docker exec -i erp-maz-ci psql -U postgres -d postgres
+          PSQL_ADMIN_CMD: docker exec -i erp-maz-ci psql -U supabase_admin -d postgres
+        run: bash tools/ci/setup-db.sh "$DBURL"
+
+      - name: ตรวจสายอนุมัติ
+        run: node tools/approver-test.mjs --url "$DBURL" --snapshot tools/ci/approver-snapshot.ci.json
+
+      - name: ปิดฐานข้อมูลทดสอบ
+        if: always()
+        run: docker rm -f erp-maz-ci || true

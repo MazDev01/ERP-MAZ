@@ -1,0 +1,52 @@
+{
+  "qa-acc": {
+    "pos": "acc",
+    "leave": "ceo",
+    "ot": "ceo"
+  },
+  "qa-gm": {
+    "pos": "gm",
+    "leave": "ceo",
+    "ot": "ceo"
+  },
+  "qa-graphic": {
+    "pos": "graphic",
+    "leave": "gm",
+    "ot": "ceo"
+  },
+  "qa-hr": {
+    "pos": "hr",
+    "leave": "ceo",
+    "ot": "ceo"
+  },
+  "qa-maid": {
+    "pos": "maid",
+    "leave": "gm",
+    "ot": "gm"
+  },
+  "qa-pm": {
+    "pos": "pm",
+    "leave": "gm",
+    "ot": "gm"
+  },
+  "qa-presales": {
+    "pos": "sa",
+    "leave": "gm",
+    "ot": "ceo"
+  },
+  "qa-probation": {
+    "pos": "website",
+    "leave": "gm",
+    "ot": "ceo"
+  },
+  "qa-sales": {
+    "pos": "sales",
+    "leave": "gm",
+    "ot": "gm"
+  },
+  "qa-website": {
+    "pos": "website",
+    "leave": "gm",
+    "ot": "ceo"
+  }
+}

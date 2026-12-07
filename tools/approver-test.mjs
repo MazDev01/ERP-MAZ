@@ -20,14 +20,22 @@ import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const SNAP = path.join(HERE, "approver-snapshot.json");
+const DEFAULT_SNAP = path.join(HERE, "approver-snapshot.json");
 
 const arg = (name) => {
   const i = process.argv.indexOf(name);
   return i > 0 ? process.argv[i + 1] : null;
 };
 const WRITE = process.argv.includes("--write-snapshot");
+const IN_CI = !!process.env.CI && process.env.CI !== "false";
+
+/* ตารางอ้างอิงต้องแก้ด้วยมือแล้ว commit แยก ไม่ใช่ให้เครื่องเขียนทับเองตอน deploy */
+if (WRITE && IN_CI) {
+  console.error("ปฏิเสธ: ห้ามใช้ --write-snapshot ใน CI — อัปเดตตารางอ้างอิงด้วยมือแล้ว commit แยก");
+  process.exit(2);
+}
 const URL_IN = arg("--url") || process.env.DB_URL;
+const SNAP = arg("--snapshot") ? path.resolve(arg("--snapshot")) : DEFAULT_SNAP;
 if (!URL_IN) {
   console.error("ต้องบอกที่อยู่ฐานข้อมูล: --url <...> หรือตัวแปร DB_URL");
   process.exit(2);
@@ -75,7 +83,8 @@ try {
     if (!people.length) throw new Error("ไม่พบพนักงานที่มีบัญชีในฐานข้อมูลนี้");
 
     /* ── ชุดที่ 1 และ 2: ใบเบิกที่ยังเป็นร่างของฝ่ายขาย ── */
-    const sales = people.find((p) => p.username === "chananchida") || people[0];
+    /* หาคนที่ตำแหน่งเป็นฝ่ายขาย — ใช้ได้ทั้งทะเบียนจริงและข้อมูลจำลองของ CI */
+    const sales = people.find((p) => p.pos === "sales") || people[0];
     say(`ใบเบิกที่ยังไม่ได้ยื่น — บัญชี ${sales.username} ตำแหน่ง ${sales.pos} เดือน 2026-12`);
 
     const withKinds = await asUser(tx, sales.user_id,
