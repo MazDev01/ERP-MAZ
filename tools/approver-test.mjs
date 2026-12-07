@@ -10,6 +10,8 @@
  *   1. ใบเบิกที่ยังเป็นร่าง มีค่ารับรองลูกค้า   → ต้องไปถึงผู้บริหาร   (รอบที่ 269)
  *   2. ใบเบิกที่ยังเป็นร่าง ไม่มีแถวเลย         → ต้องไปตามตำแหน่ง     (รอบที่ 269)
  *   3. ใบลาและโอทีของทุกคน                     → ต้องตรงกับตารางอ้างอิงที่เก็บไว้
+ *   4. สิทธิ์ยื่นใบ ทุกบทบาท × ทุกประเภทใบ      → ต้องยื่นได้หรือถูกปฏิเสธตามตาราง request_rights
+ *      และตาราง request_rights ต้องตรงกับ src/lib/request-rights.json ตัวต่อตัว (รอบที่ 270)
  *
  * ไม่เขียนอะไรลงฐานข้อมูล ทุกคำสั่งเป็นการอ่านและเรียกฟังก์ชันเท่านั้น
  * จบแล้วคืนรหัส 0 เมื่อผ่านครบ และ 1 เมื่อมีข้อไหนพลาด
@@ -74,7 +76,7 @@ const check = (name, got, want) => {
 try {
   await sql.begin(async (tx) => {
     const people = await tx`
-      select e.emp_no, a.username, a.user_id,
+      select e.emp_no, e.id as emp, a.username, a.user_id,
              coalesce(nullif(e.pos_key,''), e.position) as pos
         from public.employees e
         join public.user_accounts a on a.employee_id = e.id
@@ -138,6 +140,69 @@ try {
         say(`${ok ? "ผ่าน " : "ไม่ผ่าน"} ${u.padEnd(13)} ตำแหน่ง ${String(bNow.pos).padEnd(8)} ` +
           `ลา=${bNow.leave} โอที=${bNow.ot}${ok ? "" : `  ← อ้างอิงไว้ ลา=${a.leave} โอที=${a.ot}`}`);
       }
+    }
+
+    /* ── ชุดที่ 4: สิทธิ์ยื่นใบ ทุกบทบาท × ทุกประเภทใบ ── */
+    say("");
+    say("สิทธิ์ยื่นใบ — ตาราง request_rights ต้องตรงกับ src/lib/request-rights.json");
+    const wantRights = JSON.parse(fs.readFileSync(path.join(HERE, "..", "src", "lib", "request-rights.json"), "utf8"));
+    const haveRights = await tx`select kind, role, allowed from public.request_rights order by kind, role`;
+    const inDb = new Map(haveRights.map((r) => [`${r.kind}|${r.role}`, r.allowed]));
+    let mismatch = 0;
+    for (const kind of Object.keys(wantRights)) {
+      if (kind.startsWith("_")) continue;
+      for (const [role, want] of Object.entries(wantRights[kind])) {
+        const got = inDb.get(`${kind}|${role}`);
+        if (got !== want) {
+          mismatch += 1;
+          say(`ไม่ผ่าน ${kind} × ${role} ในไฟล์ ${want} · ในฐานข้อมูล ${got === undefined ? "ไม่มีแถว" : got}`);
+        }
+        inDb.delete(`${kind}|${role}`);
+      }
+    }
+    for (const extra of inDb.keys()) {
+      mismatch += 1;
+      say(`ไม่ผ่าน ฐานข้อมูลมีแถวเกินมา ${extra}`);
+    }
+    failed += mismatch;
+    if (mismatch === 0) say(`ผ่าน  ตรงกันครบ ${haveRights.length} แถว`);
+
+    say("");
+    say("ทดลองยื่นใบจริงทุกบทบาท (ใส่แล้วถอยคืนทุกใบ)");
+    const FORMS = [
+      ["leave", "leave_requests",
+        (emp) => `insert into public.leave_requests (employee_id, leave_type, from_date, to_date, days, reason, status)
+                  values ('${emp}', 'ลากิจ', '2099-01-05', '2099-01-05', 1, 'ตรวจสิทธิ์', 'pending')`],
+      ["ot", "ot_requests",
+        (emp) => `insert into public.ot_requests (employee_id, work_date, start_min, end_min, hours, reason, status)
+                  values ('${emp}', '2099-01-05', 1080, 1200, 2, 'ตรวจสิทธิ์', 'pending')`],
+      ["expense", "expense_claims",
+        (emp) => `insert into public.expense_claims (employee_id, month, status)
+                  values ('${emp}', '2099-01', 'draft')`],
+    ];
+    for (const w of people) {
+      const [acct] = await tx`select roles from public.user_accounts where username = ${w.username}`;
+      const line = [];
+      for (const [kind, , mk] of FORMS) {
+        const want = acct.roles.some((r) => wantRights[kind]?.[r] === true);
+        let got = false;
+        try {
+          await tx.savepoint(async (sp) => {
+            await sp.unsafe(`set local role authenticated`);
+            await sp.unsafe(`select set_config('request.jwt.claims','{"sub":"${w.user_id}","role":"authenticated"}',true)`);
+            await sp.unsafe(mk(w.emp));
+            got = true;
+            await sp.unsafe(`reset role`);
+            throw new Error("__undo__");
+          });
+        } catch (e) {
+          if (!String(e.message).includes("__undo__")) got = false;
+        }
+        if (got !== want) failed += 1;
+        line.push(`${kind}=${got ? "ยื่นได้" : "ถูกกัน"}${got === want ? "" : ` ← ต้อง ${want ? "ยื่นได้" : "ถูกกัน"}`}`);
+      }
+      const ok = !line.some((x) => x.includes("←"));
+      say(`${ok ? "ผ่าน " : "ไม่ผ่าน"} ${w.username.padEnd(13)} บทบาท ${acct.roles.join("+").padEnd(8)} ${line.join("  ")}`);
     }
 
     /* ไม่ให้เหลืออะไรไว้ แม้จะไม่ได้เขียนอะไรเลยก็ตาม */

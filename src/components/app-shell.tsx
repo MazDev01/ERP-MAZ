@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { bottomNav, canVisitAny, findItem, homeOf, isKnownPage, mobileHomeOf, navGroupsOf, navItemsOf, pageTitle, useMenuAccess, type IconName, type NavItem } from "@/lib/nav";
+import { loadRequestRights, useRequestRights } from "@/lib/request-rights";
 import { BillingNavDot } from "./acc-ui";
 import { useMyRoles } from "@/lib/hr-link";
 import { useMyEmpType } from "@/lib/leave-policy";
@@ -116,7 +117,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const roles = useMyRoles();
   /* ประเภทการจ้างตัดเมนู "ของฉัน" — ฝึกงานไม่มีโอทีและสลิป (เจ้าของสั่ง 30 ก.ย. 2569) */
   const empType = useMyEmpType();
-  const items = navItemsOf(roles, access, route, empType);
+  /* สิทธิ์ยื่นใบของแต่ละบทบาท — ชุดเดียวกับที่ฐานข้อมูลใช้กันการยื่น (รอบที่ 270) */
+  const rights = useRequestRights();
+  const items = navItemsOf(roles, access, route, empType, rights);
   const groups = navGroupsOf(roles);
   const current = findItem(pathname, role);
   /* หน้านี้มีเมนูของตัวเองในแถบข้างไหม — ใช้ตัดสินว่าจะไฮไลต์เมนูไหน */
@@ -269,6 +272,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     goLive();
     /* จุดลงเวลาตัวจริงอยู่ในฐานข้อมูล — ดึงมาทับของในเครื่องหลัง hydrate เหมือนค่าตั้งค่าอื่น */
     goLiveAreas();
+    /* สิทธิ์ยื่นใบก็อยู่ในฐานข้อมูล เมนูจะได้ตรงกับที่กติกาแถวบังคับจริง */
+    loadRequestRights();
   }, []);
   const settingsKey = settingsId(liveSettings);
 
