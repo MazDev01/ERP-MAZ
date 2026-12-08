@@ -7,6 +7,13 @@
 #   MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
 #     detect --source //repo --config //repo/.gitleaks.toml --redact --no-banner
 #
+# รายการเก่าในประวัติที่ตรวจแล้วว่าไม่ใช่ความลับ ยกเว้นที่ .gitleaksignore ทีละรายการ
+# ด้วย fingerprint (commit:file:rule:line) ไม่ยกเว้นทั้งไฟล์
+# ถ้าวันหลังมีความลับจริงเข้าไปในไฟล์เดิม จะเป็น fingerprint อีกตัว และต้องแดง
+#
+# กติกาเขียนห้ามมีวงเล็บจับกลุ่ม เพราะ gitleaks ถือว่ากลุ่มแรกคือค่าลับ
+# ที่จับได้ ถ้าเขียน (ql)? ไว้ allowlist จะเทียบกับคำว่า "ql" ไม่ใช่เส้นทางทั้งเส้น
+#
 # --redact สำคัญ: ให้พิมพ์ออกมาแค่ว่าเจอที่ไฟล์ไหนบรรทัดไหน ไม่พิมพ์ค่าจริง
 
 [extend]
@@ -15,7 +22,7 @@ useDefault = true
 [[rules]]
 id = "postgres-url-with-password"
 description = "เส้นทางต่อฐานข้อมูลที่มีรหัสผ่านติดมาด้วย"
-regex = '''postgres(ql)?://[^:/\s"']+:[^@\s"']+@'''
+regex = '''postgres(?:ql)?://[^:/\s"']+:[^@\s"']+@'''
 tags = ["database", "password"]
 
 [[rules]]
@@ -27,7 +34,7 @@ tags = ["supabase", "jwt"]
 [[rules]]
 id = "supabase-new-api-key"
 description = "กุญแจ Supabase แบบใหม่ (sb_secret_ / sb_publishable_)"
-regex = '''sb_(secret|publishable)_[A-Za-z0-9_-]{20,}'''
+regex = '''sb_(?:secret|publishable)_[A-Za-z0-9_-]{20,}'''
 tags = ["supabase"]
 
 [[allowlists]]
@@ -38,26 +45,13 @@ paths = [
   '''(^|/)\.next/''',
   '''(^|/)\.gitleaks\.toml$''',
 ]
-regexTarget = "line"
+# ไม่ตั้ง regexTarget = "line" เพราะจะยกเว้นทั้งบรรทัด ค่าลับจริงที่อยู่บรรทัดเดียวกันจะรอดไปด้วย
+# ค่าปริยายคือเทียบกับค่าที่จับได้เท่านั้น ค่าอื่นในบรรทัดเดียวกันก็ยังถูกจับ
 regexes = [
   '''ci-local-only''',
-  '''postgres(ql)?://user:pass@''',
-  '''postgres(ql)?://postgres:postgres@''',
-  '''postgres(ql)?://<[^>]*>''',
-  '''postgres(ql)?://[^:@\s]+:<[^>]*>@''',
-  '''["']maz-(erp|hrm)\.''',
-  '''DEMO_TOKEN''',
-]
-
-[[allowlists]]
-description = """
-โค้ดฝั่งเบราว์เซอร์ของร้านจำลองลิงก์ตรวจงานลูกค้า — ทั้งไฟล์ส่งลงเบราว์เซอร์อยู่แล้ว
-อะไรที่อยู่ในนี้เป็นความลับไม่ได้อยู่แล้ว ตัวที่ถูกจับเป็นชื่อกุญแจ localStorage กับโทเคนตัวอย่าง
-ของร้านจำลอง ไม่ใช่กุญแจของระบบจริง
-"""
-rules = ["generic-api-key"]
-paths = [
-  '''(^|/)src/lib/client-review-store\.ts$''',
-  '''(^|/)src/lib/local-data\.ts$''',
-  '''(^|/)src/lib/attendance\.ts$''',
+  '''postgres(?:ql)?://user:pass@''',
+  '''postgres(?:ql)?://postgres:postgres@''',
+  '''postgres(?:ql)?://<[^>]*>''',
+  '''postgres(?:ql)?://[^:@\s]+:<[^>]*>@''',
+  '''maz-(?:erp|hrm)\.[A-Za-z0-9._-]+''',
 ]

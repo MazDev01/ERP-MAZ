@@ -44,9 +44,11 @@ jobs:
 
       # รอบที่ 273 — ความลับต้องไม่หลุดเข้า git
       # --redact ทำให้บันทึกของ CI ไม่มีค่าลับจริงอยู่ในนั้น
+      # --ignore-gitleaks-allow ทำให้คอมเมนต์ gitleaks:allow ในโค้ดกดด่านนี้ไม่ได้
+      # ยกเว้นได้ทางเดียวคือใส่ fingerprint ลง .gitleaksignore ซึ่งเห็นใน diff ได้
       - name: ห้ามมีความลับใน commit
         run: |
-          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest             detect --source /repo --config /repo/.gitleaks.toml             --redact --no-banner --exit-code 1
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest             git /repo --config /repo/.gitleaks.toml             --redact --no-banner --ignore-gitleaks-allow --exit-code 1
 
       - uses: actions/setup-node@v4
         with:
