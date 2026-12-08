@@ -42,6 +42,12 @@ jobs:
           fi
           echo "ไม่พบคำสั่งเขียนทับตารางอ้างอิง"
 
+      # รอบที่ 273 — ความลับต้องไม่หลุดเข้า git
+      # --redact ทำให้บันทึกของ CI ไม่มีค่าลับจริงอยู่ในนั้น
+      - name: ห้ามมีความลับใน commit
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest             detect --source /repo --config /repo/.gitleaks.toml             --redact --no-banner --exit-code 1
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -78,6 +84,18 @@ jobs:
 
       - name: ตรวจสายอนุมัติ
         run: node tools/approver-test.mjs --url "$DBURL" --snapshot tools/ci/approver-snapshot.ci.json
+
+      # รอบที่ 273 — กุญแจสาธารณะ (anon) ต้องเปิดอะไรในสคีมา public ไม่ได้เลย
+      # นอกรายการใน tools/ci/anon-allowlist.json
+      - name: กุญแจสาธารณะต้องเปิดอะไรไม่ได้
+        run: node tools/grants-test.mjs --url "$DBURL"
+
+      - name: ตัวจับความพลาดเรื่องสิทธิ์ต้องจับได้จริง
+        run: node tools/ci/grants-proof.mjs --url "$DBURL"
+
+      # รอบที่ 273 — ฝ่ายบุคคลตัดสินได้เฉพาะใบที่สายอนุมัติประทับถึง hr
+      - name: ใครมีสิทธิ์ตัดสินใบ
+        run: node tools/decide-rights-test.mjs --url "$DBURL"
 
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()

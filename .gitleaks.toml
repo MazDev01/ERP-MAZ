@@ -1,0 +1,63 @@
+# ตัวหาความลับที่หลุดเข้า git — ใช้ทั้งใน CI และใน pre-push hook
+#
+# ตั้งใจให้ "แดงง่าย" กว่าจะปล่อยผ่าน: ถ้าเจออะไรคล้ายกุญแจหรือรหัสผ่าน ให้หยุดก่อน
+# แล้วคนมาดูเอง ดีกว่าดันขึ้น GitHub แล้วค่อยรู้
+#
+# วิธีรันด้วยมือ (ไม่ต้องลงโปรแกรม ใช้ docker):
+#   MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
+#     detect --source //repo --config //repo/.gitleaks.toml --redact --no-banner
+#
+# --redact สำคัญ: ให้พิมพ์ออกมาแค่ว่าเจอที่ไฟล์ไหนบรรทัดไหน ไม่พิมพ์ค่าจริง
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "postgres-url-with-password"
+description = "เส้นทางต่อฐานข้อมูลที่มีรหัสผ่านติดมาด้วย"
+regex = '''postgres(ql)?://[^:/\s"']+:[^@\s"']+@'''
+tags = ["database", "password"]
+
+[[rules]]
+id = "supabase-service-role-key"
+description = "กุญแจ service_role ของ Supabase (ข้ามกติกาแถวได้ทั้งหมด)"
+regex = '''eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}'''
+tags = ["supabase", "jwt"]
+
+[[rules]]
+id = "supabase-new-api-key"
+description = "กุญแจ Supabase แบบใหม่ (sb_secret_ / sb_publishable_)"
+regex = '''sb_(secret|publishable)_[A-Za-z0-9_-]{20,}'''
+tags = ["supabase"]
+
+[[allowlists]]
+description = "ที่ยอมให้มีได้ — ตัวอย่างในเอกสาร ค่าสมมุติ รหัสผ่านของฐานข้อมูลทดสอบที่อยู่แค่ในเครื่อง และชื่อกุญแจของ localStorage"
+paths = [
+  '''(^|/)package-lock\.json$''',
+  '''(^|/)node_modules/''',
+  '''(^|/)\.next/''',
+  '''(^|/)\.gitleaks\.toml$''',
+]
+regexTarget = "line"
+regexes = [
+  '''ci-local-only''',
+  '''postgres(ql)?://user:pass@''',
+  '''postgres(ql)?://postgres:postgres@''',
+  '''postgres(ql)?://<[^>]*>''',
+  '''postgres(ql)?://[^:@\s]+:<[^>]*>@''',
+  '''["']maz-(erp|hrm)\.''',
+  '''DEMO_TOKEN''',
+]
+
+[[allowlists]]
+description = """
+โค้ดฝั่งเบราว์เซอร์ของร้านจำลองลิงก์ตรวจงานลูกค้า — ทั้งไฟล์ส่งลงเบราว์เซอร์อยู่แล้ว
+อะไรที่อยู่ในนี้เป็นความลับไม่ได้อยู่แล้ว ตัวที่ถูกจับเป็นชื่อกุญแจ localStorage กับโทเคนตัวอย่าง
+ของร้านจำลอง ไม่ใช่กุญแจของระบบจริง
+"""
+rules = ["generic-api-key"]
+paths = [
+  '''(^|/)src/lib/client-review-store\.ts$''',
+  '''(^|/)src/lib/local-data\.ts$''',
+  '''(^|/)src/lib/attendance\.ts$''',
+]

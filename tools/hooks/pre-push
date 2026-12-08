@@ -1,0 +1,38 @@
+#!/bin/sh
+#
+# ด่านก่อนดันขึ้น GitHub — หาความลับที่หลุดเข้า commit
+#
+# ติดตั้ง: bash tools/hooks/install.sh   (หรือ cp tools/hooks/pre-push .git/hooks/)
+#
+# ไม่มี docker ก็ไม่ขัดขวางการ push แต่จะเตือนให้รู้ว่าด่านนี้ไม่ได้ตรวจ
+# --redact ทำให้ข้อความที่พิมพ์ออกมาไม่มีค่าลับจริงอยู่ในนั้น
+set -e
+
+root=$(git rev-parse --show-toplevel)
+
+if ! command -v docker >/dev/null 2>&1; then
+  echo "pre-push: ไม่มี docker ในเครื่อง — ข้ามการตรวจความลับ (ตรวจอีกครั้งใน CI)" >&2
+  exit 0
+fi
+if ! docker version >/dev/null 2>&1; then
+  echo "pre-push: docker ยังไม่ทำงาน — ข้ามการตรวจความลับ (ตรวจอีกครั้งใน CI)" >&2
+  exit 0
+fi
+
+echo "pre-push: ตรวจความลับใน commit ด้วย gitleaks..."
+if MSYS_NO_PATHCONV=1 docker run --rm -v "$root:/repo" zricethezav/gitleaks:latest \
+     detect --source //repo --config //repo/.gitleaks.toml --redact --no-banner --exit-code 1; then
+  echo "pre-push: ไม่พบความลับ"
+  exit 0
+fi
+
+cat >&2 <<'MSG'
+
+pre-push: หยุดไว้ก่อน — เจอสิ่งที่ดูเหมือนความลับใน commit
+
+   ค่าจริงไม่ได้พิมพ์ออกมา (ใช้ --redact) ดูที่ไฟล์และบรรทัดที่บอกไว้ข้างบน
+   ถ้าเป็นความลับจริง: เอาออกจาก commit (rewrite ก่อน push) ให้สคริปต์อ่านจาก env แทน
+   ถ้าเป็นค่าสมมุติหรือตัวอย่าง: เพิ่มเข้า allowlist ใน .gitleaks.toml
+
+MSG
+exit 1
