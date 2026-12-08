@@ -29,7 +29,11 @@ jobs:
       DBURL: postgresql://postgres:ci-local-only@127.0.0.1:55433/postgres
 
     steps:
+      # fetch-depth: 0 — gitleaks ยกเว้นรายการด้วย fingerprint ที่มีเลข commit อยู่ข้างใน
+      # ถ้า clone มาแค่ commit เดียว เลขจะไม่ตรง รายการเก่าที่ตรวจแล้วจะกลับมาแดง
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # ตารางอ้างอิงต้องแก้ด้วยมือแล้ว commit แยก ห้ามให้เครื่องเขียนทับเองตอนขึ้นระบบ
       - name: ห้ามมีคำสั่งเขียนทับตารางอ้างอิงในขั้นตอนอัตโนมัติ
