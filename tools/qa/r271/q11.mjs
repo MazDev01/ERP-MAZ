@@ -10,6 +10,13 @@ import { sql, actors, PAD } from "./lib.mjs";
   const other = A.staff2.employee_id;
   const pj = (await sql`select id, pj, pm_id, net from public.projects limit 1`)[0];
   const deal = (await sql`select id, seller_id from public.deals limit 1`)[0];
+  /* ฐานข้อมูลทดสอบบางตู้ไม่มีดีลหรือโครงการเลย — บอกให้รู้ ไม่ใช่พังเป็น undefined */
+  const miss = [!pj && "projects", !deal && "deals"].filter(Boolean);
+  if (miss.length) {
+    console.error(`ฐานข้อมูลนี้ไม่มีข้อมูลในตาราง ${miss.join(", ")} — ชุดนี้ทดสอบไม่ได้`);
+    await sql.end();
+    process.exit(3);
+  }
   const WHO = [["staff", "staff"], ["sales", "sales"], ["maid", "maid"], ["intern", "intern"], ["pm", "pm"], ["hr", "hr"], ["gm", "gm"], ["ceo", "ceo"]];
   const Q = [
     ["commission_base('2026-11') กี่แถว", `select count(*)::text from public.commission_base('2026-11')`],

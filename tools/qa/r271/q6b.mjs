@@ -11,10 +11,6 @@ const rows = [];
   const A = await actors();
   try {
     await sql.begin(async (tx) => {
-      const as = async (uid) => {
-        await tx.unsafe(`set local role authenticated`);
-        await tx.unsafe(`select set_config('request.jwt.claims','{"sub":"${uid}","role":"authenticated"}',true)`);
-      };
       /* ใบลาของพนักงานทั่วไป + ไฟล์แนบของใบนั้น (สร้างด้วยสิทธิ์ระบบ เพื่อให้มีของให้ลองอ่าน) */
       const wd = (await tx`select d::date d from public.workdays_in('2099-10-01','2099-10-10') d`).map((r) => r.d.toISOString().slice(0, 10));
       const [lv] = await tx.unsafe(`insert into public.leave_requests (employee_id,leave_type,from_date,to_date,days,reason,status)

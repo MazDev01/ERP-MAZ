@@ -12,7 +12,7 @@ const SKIP = new Set(["review_comment_add", "review_comment_del", "review_commen
 
 (async () => {
   const A = await actors();
-  const me = A.staff.employee_id, other = A.staff2.employee_id, uid = A.staff.user_id;
+  const other = A.staff2.employee_id, uid = A.staff.user_id;
   const pick = async (q) => (await sql.unsafe(q))[0] ?? {};
   const ids = {
     deal: (await pick(`select id from public.deals limit 1`)).id,
