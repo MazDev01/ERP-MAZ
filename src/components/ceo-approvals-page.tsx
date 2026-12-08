@@ -29,7 +29,7 @@ import { decidePayroll, useHr } from "@/lib/hr-store";
 import { usePayrollSumFn, usePayrollVoidWatch } from "@/lib/hr-link";
 import { quotaAfterLeave, quotaAfterUsed, useAllLeave } from "@/lib/leave-store";
 import { useAllOt } from "@/lib/ot-store";
-import { approvesFor, useApprovalRoute, type Role } from "@/lib/role";
+import { NO_REQUESTS, ROLES, approvesFor, useApprovalRoute, type Role } from "@/lib/role";
 import { formatMinutesOfDay, minutesOfDay } from "@/lib/work-schedule";
 import { ApprovalsBoard, TABS, type ApprovalRequest } from "./approvals-page";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -58,6 +58,8 @@ type Item = {
   /** "yyyy-mm-dd hh:mm" — ใบลาไม่มีเวลายื่น ใช้วันที่ลา */
   at: string;
   hasTime: boolean;
+  /** รหัสใบเบิกในฐานข้อมูล — ชี้ใบตรง ๆ ตอนตัดสิน (เฉพาะ kind = expense) */
+  claimId?: string;
   /** ชื่อคำขอสั้น ๆ เช่น "ลาพักร้อน 2 วัน" */
   title: string;
   label: string;
@@ -158,33 +160,48 @@ export function useCeoRequests(): Item[] {
           });
         }
       }
-      if (kind === "expense") {
-        for (const v of claims[from]) {
-          if (v.status === "ร่าง") continue;
-          const total = claimTotal(v);
-          out.push({
-            kind,
-            emp,
-            src: "role",
-            role: from,
-            id: `${from}-${v.month}`,
-            key: v.month,
-            no: v.no ?? "",
-            status: statusOf(v.status),
-            at: v.submittedAt || `${v.month}-01 00:00`,
-            hasTime: Boolean(v.submittedAt),
-            title: `เบิกค่าใช้จ่าย ${baht(total)} บาท`,
-            label: "เบิกค่าใช้จ่าย",
-            big: `${baht(total)} บาท`,
-            lines: [
-              `รอบ ${thaiMonth(v.month)}`,
-              `${v.fuel.length} เที่ยว${v.plate ? ` · ทะเบียน ${v.plate}` : ""}`,
-            ],
-            note: "",
-            reason: v.comment,
-            decidedAt: v.decidedAt,
-          });
-        }
+    }
+    /*
+     * ใบเบิก — ยึดสายอนุมัติที่ฐานข้อมูลประทับบนตัวใบ ไม่ใช่ตารางสายอนุมัติของบทบาท
+     *
+     * ชนิดค่าใช้จ่ายบางชนิดขยับใบขึ้นถึงผู้บริหาร (claim_route ในหลังบ้าน) ใบแบบนั้น
+     * ไม่อยู่ในตารางที่ชี้มาที่ ceo จึงเคยไม่โผล่ทั้งหน้านี้และหน้าของหัวหน้า
+     * พนักงานยื่นแล้วไม่มีใครอนุมัติได้ (เจอตอนทดสอบ 7 ธ.ค. 2569)
+     */
+    const claimRoute = new Set(
+      approvesFor("ceo", route).filter((d) => d.kind === "expense").map((d) => d.from),
+    );
+    for (const r of ROLES) {
+      if (NO_REQUESTS.includes(r.key)) continue;
+      for (const v of claims[r.key]) {
+        if (v.status === "ร่าง") continue;
+        const to = v.approverRole ?? (claimRoute.has(r.key) ? "ceo" : "");
+        if (to !== "ceo") continue;
+        const total = claimTotal(v);
+        out.push({
+          kind: "expense",
+          emp: ROLE_EMPLOYEE[r.key] ?? r.key,
+          src: "role",
+          role: r.key,
+          /* ?req= ต้องชี้ใบให้ตรงใบ — บทบาทหนึ่งมีพนักงานหลายคน เดือนเดียวกันมีหลายใบ */
+          id: v.id ?? `${r.key}-${v.month}`,
+          key: v.month,
+          claimId: v.id,
+          no: v.no ?? "",
+          status: statusOf(v.status),
+          at: v.submittedAt || `${v.month}-01 00:00`,
+          hasTime: Boolean(v.submittedAt),
+          title: `เบิกค่าใช้จ่าย ${baht(total)} บาท`,
+          label: "เบิกค่าใช้จ่าย",
+          big: `${baht(total)} บาท`,
+          lines: [
+            `รอบ ${thaiMonth(v.month)}`,
+            `${v.fuel.length} เที่ยว${v.plate ? ` · ทะเบียน ${v.plate}` : ""}`,
+          ],
+          note: "",
+          reason: v.comment,
+          decidedAt: v.decidedAt,
+        });
       }
     }
     /* ทีมงานที่ยังไม่มีบัญชี — OT ของ SA / Dev / Website ขึ้นถึง CEO (CEO-BR-02) */
@@ -270,6 +287,8 @@ function toRequest(it: Item, name: string, sub: string): ApprovalRequest {
     ot: it.ot,
     quota: it.quota,
     note: it.note,
+    /* รหัสใบเบิก — ตัดสินใบด้วยรหัสจริง ไม่ใช่เดาจากบทบาทกับเดือน */
+    ...(it.claimId ? { claimId: it.claimId } : {}),
   };
 }
 

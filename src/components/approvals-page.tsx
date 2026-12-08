@@ -54,7 +54,7 @@ import {
 } from "@/lib/leave-store";
 import { type OtRecord } from "@/lib/ot-data";
 import { approveOt, rejectOt, undoOtDecision, useAllOt } from "@/lib/ot-store";
-import { approvesFor, roleLabel, useApprovalRoute, type Role } from "@/lib/role";
+import { ROLES, approvesFor, roleLabel, useApprovalRoute, type Role } from "@/lib/role";
 import { useMyRoles } from "@/lib/hr-link";
 import { useSearchParams } from "next/navigation";
 import { formatMinutesOfDay, minutesOfDay } from "@/lib/work-schedule";
@@ -116,6 +116,11 @@ type Request = {
   paid?: boolean;
   /** ชื่อคนที่กดตัดสิน — ผู้บริหารไม่มีแฟ้มพนักงาน จึงอ่านจากชื่อที่ใบจดไว้ (รอบที่ 195) */
   by?: string;
+  /**
+   * รหัสใบเบิกในฐานข้อมูล — เฉพาะ kind = expense
+   * ชี้ใบตรง ๆ แทนการเดาจาก "บทบาท + เดือน" ซึ่งไปโดนใบของเพื่อนร่วมตำแหน่งได้
+   */
+  claimId?: string;
 };
 
 /** โอทีที่อนุมัติไม่เท่าที่ขอ — คืนชั่วโมงที่อนุมัติ · เท่ากันหรือยังไม่อนุมัติคืน null */
@@ -209,8 +214,26 @@ export function ApprovalsPage() {
           if (v.status !== "ยกเลิก") out.push(fromLeave(from, v, as, leaves[from], spans));
       if (kind === "ot")
         for (const v of ots[from]) if (v.status !== "ยกเลิก") out.push(fromOt(from, v, as));
-      if (kind === "expense")
-        for (const v of claims[from]) if (v.status !== "ร่าง") out.push(fromClaim(from, v, as));
+    }
+    /*
+     * ใบเบิกไม่ได้เดินตามตารางสายอนุมัติของบทบาทเสมอ — ชนิดค่าใช้จ่ายบางชนิดขยับใบ
+     * ขึ้นถึงผู้บริหาร (claim_route ในหลังบ้าน) ถ้าจัดคิวจากตารางอย่างเดียว ใบที่ถูกขยับ
+     * จะไม่โผล่ทั้งหน้าของหัวหน้าและหน้าของผู้บริหาร พนักงานยื่นแล้วไม่มีใครอนุมัติได้
+     * (เจอตอนทดสอบ 7 ธ.ค. 2569) จึงยึด approverRole ที่ใบจดไว้เป็นหลัก
+     * ใบที่ไม่มีค่านี้ (ข้อมูลตัวอย่างในเครื่อง) ค่อยถอยไปใช้ตารางสายอนุมัติตามเดิม
+     */
+    const byRoute = new Map(
+      duties.filter((d) => d.kind === "expense").map((d) => [d.from, d.as] as const),
+    );
+    for (const r of ROLES) {
+      for (const v of claims[r.key]) {
+        if (v.status === "ร่าง") continue;
+        const to = v.approverRole ?? byRoute.get(r.key) ?? null;
+        if (!to) continue;
+        const as = myRoles.find((m) => m === to);
+        if (!as) continue;
+        out.push(fromClaim(r.key, v, as));
+      }
     }
     /* คิวของ PM / GM — คำขอของทีมงานตามรหัสพนักงาน (ต้นแบบ PM_APPROVALS · gm-approvals) */
     for (const as of myRoles) {
@@ -320,7 +343,7 @@ export function ApprovalsBoard({
           ? await undoLeaveDecision(item.role!, item.key, why)
           : item.kind === "ot"
             ? await undoOtDecision(item.role!, item.key, why)
-            : await undoClaimDecision(item.role!, item.key, why);
+            : await undoClaimDecision(item.role!, item.key, why, item.claimId);
     if (!ok) return false;
     logChange(
       "คำขออนุมัติ",
@@ -767,7 +790,7 @@ function Head() {
  */
 function Attachments({ item }: { item: Request }) {
   const [files, setFiles] = useState<Attachment[]>([]);
-  const { kind, no, role, key } = item;
+  const { kind, no, role, key, claimId } = item;
 
   useEffect(() => {
     let alive = true;
@@ -778,7 +801,7 @@ function Attachments({ item }: { item: Request }) {
           ? no && (await leaveIdOf(no))
           : kind === "ot"
             ? no && (await otIdOf(no))
-            : role && (await idOfClaim(role, key));
+            : claimId || (role && (await idOfClaim(role, key)));
       if (!id) return;
       const list = await listAttachments(kind, id);
       if (alive) setFiles(list);
@@ -786,7 +809,7 @@ function Attachments({ item }: { item: Request }) {
     return () => {
       alive = false;
     };
-  }, [kind, no, role, key]);
+  }, [kind, no, role, key, claimId]);
 
   if (!files.length) return null;
   return (
@@ -1058,8 +1081,8 @@ async function applyDecision(
       : await rejectOt(item.role, item.key, why);
   }
   return approve
-    ? await approveClaim(item.role, item.key, why)
-    : await rejectClaim(item.role, item.key, why);
+    ? await approveClaim(item.role, item.key, why, item.claimId)
+    : await rejectClaim(item.role, item.key, why, item.claimId);
 }
 
 function Kv({ label, value }: { label: string; value: React.ReactNode }) {
@@ -1243,6 +1266,7 @@ function fromClaim(role: Role, v: ExpenseClaim, as: Role): Request {
     lines,
     why: v.comment,
     ...(v.decidedBy ? { by: v.decidedBy } : {}),
+    ...(v.id ? { claimId: v.id } : {}),
     paid: Boolean(v.paidIn),
   };
 }
