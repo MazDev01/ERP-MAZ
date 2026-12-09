@@ -183,6 +183,8 @@ try {
     "push_retry()",  /* push_queue_drop เป็นฟังก์ชันทริกเกอร์ ชุดตรวจข้ามทริกเกอร์อยู่แล้ว */
     "push_done(uuid,text)",
     "push_drop(uuid)",
+    /* รอบที่ 283 — ทะเบียนผู้ใช้สำหรับงานสำรอง เรียกได้เฉพาะบัญชี backup_reader */
+    "backup_auth_users()",
   ];
   const noAuthAll = await sql`
     select p.oid::regprocedure::text sig

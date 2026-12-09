@@ -103,6 +103,14 @@ jobs:
       - name: ใครมีสิทธิ์ตัดสินใบ
         run: node tools/decide-rights-test.mjs --url "$DBURL"
 
+      # รอบที่ 283 — บัญชีของงานสำรองต้องอ่านได้อย่างเดียวจริง ๆ
+      - name: บัญชีสำรองข้อมูลเขียนอะไรไม่ได้
+        run: node tools/ci/backup-reader-test.mjs --url "$DBURL"
+
+      # รอบที่ 283 — เครื่องมือกู้คืนต้องชี้ไปฐานข้อมูลจริงไม่ได้เลย
+      - name: เครื่องมือกู้คืนชี้ไป Supabase ไม่ได้
+        run: node tools/ci/restore-guard-test.mjs
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true

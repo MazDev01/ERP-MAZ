@@ -6,8 +6,10 @@
 # ต้องกู้ไฟล์นั้นลงฐานข้อมูลเปล่าจริง ๆ แล้วนับแถวทุกตารางให้ตรงกับต้นทาง
 # ไม่ตรงเมื่อไรถือว่าการสำรองของวันนั้นล้มเหลว
 #
-# ความลับที่ต้องตั้งใน GitHub (Settings → Secrets and variables → Actions)
-#   SUPABASE_DB_URL     ที่อยู่ฐานข้อมูลจริงแบบเต็ม (session pooler) สำหรับอ่านข้อมูล
+# ความลับอยู่ใน Environment ชื่อ production-backup (ไม่ใช่ repository secrets)
+# ตั้ง Deployment branches ของ environment นั้นให้เป็น main เท่านั้น
+#   SUPABASE_DB_URL     ที่อยู่ฐานข้อมูลจริงของบัญชี backup_reader ซึ่งอ่านได้อย่างเดียว
+#                       (รอบที่ 283 — ห้ามใช้ที่อยู่ของบัญชี postgres ที่ทำได้ทุกอย่าง)
 #   BACKUP_PASSPHRASE   รหัสผ่านที่ใช้เข้ารหัสไฟล์สำรอง เก็บไว้ที่อื่นด้วย
 #                       ถ้ารหัสนี้หาย ไฟล์สำรองทุกไฟล์เปิดไม่ได้อีกเลย
 #
@@ -30,6 +32,9 @@ jobs:
   backup:
     name: สำรองแล้วซ้อมกู้คืน
     runs-on: ubuntu-latest
+    # ความลับอยู่ใน environment ชื่อ production-backup ซึ่งตั้งไว้ให้รันได้จาก main เท่านั้น
+    # ใครเปิด branch ใหม่แล้วแก้ไฟล์นี้เพื่อดูดข้อมูลออก ก็จะหยิบความลับไปไม่ได้
+    environment: production-backup
     timeout-minutes: 45
     env:
       PGIMAGE: public.ecr.aws/supabase/postgres:17.6.1.143
@@ -114,7 +119,7 @@ jobs:
       - name: เก็บไฟล์สำรองไว้ 30 วัน
         uses: actions/upload-artifact@v4
         with:
-          name: erp-maz-backup-${{ env.STAMP }}
+          name: erp-maz-backup-${{ github.run_id }}
           path: erp-maz-*.json.gpg
           retention-days: 30
           if-no-files-found: error

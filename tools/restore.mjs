@@ -121,6 +121,24 @@ host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
 if (!host) die("ที่อยู่ฐานข้อมูลไม่มีชื่อโฮสต์");
 SECRET.push(URL_IN, host, parsed.username, parsed.password, parsed.href);
 
+/*
+ * ด่านแข็ง: ฐานข้อมูลของ Supabase ห้ามเป็นปลายทางของเครื่องมือนี้ (รอบที่ 283)
+ *
+ * เครื่องมือนี้ใส่ข้อมูลทับและมี --wipe ที่ล้างตารางก่อนใส่
+ * พิมพ์ที่อยู่ผิดทีเดียวแล้วเผลอใส่ --allow-target ให้ตรง ก็ล้างของจริงได้ทันที
+ * ด่านนี้จึงไม่มีทางลัด ไม่มีธงเปิด ไม่สนใจ --allow-target
+ *
+ * กู้ข้อมูลลงระบบจริงต้องทำอีกทางหนึ่ง (ดู RESTORE.md หัวข้อ "กู้ลงของจริง")
+ * ไม่ใช่เพราะกู้ไม่ได้ แต่เพราะขั้นตอนนั้นต้องมีคนตัดสินใจทีละขั้น
+ * ไม่ใช่คำสั่งเดียวที่พิมพ์ผิดแล้วจบ
+ */
+if (/(^|\.)supabase\.co$|(^|\.)pooler\.supabase\.com$/.test(host)) {
+  die(
+    "ปฏิเสธ: ปลายทางเป็นฐานข้อมูลของ Supabase — เครื่องมือนี้ใช้กับฐานข้อมูลทดสอบเท่านั้น " +
+      "(ด่านนี้ปิดไม่ได้ ไม่ว่าจะใส่ --allow-target หรือ --wipe)",
+  );
+}
+
 const isSelf = SELF.includes(host);
 const allowed = ALLOW_TARGET ? ALLOW_TARGET.trim().toLowerCase() : "";
 if (!isSelf) {

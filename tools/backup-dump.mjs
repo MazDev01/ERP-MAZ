@@ -49,13 +49,24 @@ try {
     }
   }
 
-  /* ทะเบียนผู้ใช้ต้องมาก่อนทุกตารางตอนกู้คืน เก็บแยกช่องไว้ไม่ปนกับตารางงาน */
+  /*
+   * ทะเบียนผู้ใช้ต้องมาก่อนทุกตารางตอนกู้คืน เก็บแยกช่องไว้ไม่ปนกับตารางงาน
+   *
+   * บัญชี backup_reader แตะสคีมา auth ตรง ๆ ไม่ได้ตามตั้งใจ (รอบที่ 283)
+   * จึงอ่านผ่านฟังก์ชันที่คืนเฉพาะช่องที่ต้องใช้ ไม่มีรหัสผ่านและ token
+   * ถ้าเป็นบัญชีที่อ่าน auth.users ได้อยู่แล้ว (เช่นรันในเครื่องด้วย postgres)
+   * ก็ถอยไปอ่านตรง ๆ ได้ ผลลัพธ์เหมือนกันทุกช่อง
+   */
   let authUsers = [];
   try {
-    authUsers = await sql`select id, email, phone, created_at, raw_user_meta_data, raw_app_meta_data
-      from auth.users order by created_at`;
-  } catch (e) {
-    trouble.push(`auth.users: ${String(e.message).split("\n")[0]}`);
+    authUsers = await sql`select * from public.backup_auth_users()`;
+  } catch {
+    try {
+      authUsers = await sql`select id, email, phone, created_at, raw_user_meta_data, raw_app_meta_data
+        from auth.users order by created_at`;
+    } catch (e) {
+      trouble.push(`auth.users: ${String(e.message).split("\n")[0]}`);
+    }
   }
   counts["auth.users"] = authUsers.length;
   total["auth.users"] = authUsers.length;
