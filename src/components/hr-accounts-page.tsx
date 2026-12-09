@@ -12,6 +12,7 @@
  */
 
 import { ConfirmDialog } from "./confirm-dialog";
+import { HrUnlockPanel } from "./hr-unlock-panel";
 import { useMemo, useState } from "react";
 import { thaiDate } from "@/lib/format";
 import {
@@ -121,6 +122,9 @@ export function HrAccountsPage() {
           ทำรายการไม่สำเร็จ · {failed}
         </p>
       )}
+
+      {/* บัญชีที่ติดด่านเดารหัส — โผล่เฉพาะเมื่อมีคนติดอยู่จริง (R4-04) */}
+      <HrUnlockPanel />
 
       <section className="panel glass flex flex-col">
         <div className="scroll-stable min-h-0 flex-1 overflow-auto max-sm:hidden">

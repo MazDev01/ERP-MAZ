@@ -1,3 +1,4 @@
+import { csrfGuard } from "@/lib/csrf";
 import "server-only";
 
 /*
@@ -16,6 +17,7 @@ import "server-only";
  */
 
 import { serverSupabase } from "@/lib/supabase/server";
+import { LIMITS, clientIp, rateGate, rateHit, tooMany } from "@/lib/rate-limit";
 
 /** เพดานไฟล์ — ใหญ่กว่านี้ไม่ใช่บิล และกินหน่วยความจำของเซิร์ฟเวอร์ */
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -78,10 +80,27 @@ async function readImage(k: Keys, buf: Buffer): Promise<string | null> {
 }
 
 export async function POST(request: Request) {
+  /* ด่านกันคำขอข้ามเว็บไซต์ (R4-03) — ต้องมาก่อนทุกอย่าง ก่อนแตะฐานข้อมูลด้วยซ้ำ */
+  const notMine = csrfGuard(request);
+  if (notMine) return notMine;
+
+  /*
+   * ด่านชั้นที่มาของคำขอ มาก่อนด่านล็อกอิน (R3-04)
+   * ของเดิมตรวจ session ก่อน คนนอกจึงยิงรัวได้ไม่จำกัด
+   * แม้ได้ 401 ทุกครั้ง แต่ทุกครั้งเสียการถามฐานข้อมูลไปหนึ่งรอบ
+   */
+  const byIp = await rateHit("ocr-ip", clientIp(request), LIMITS.ocr.limit, LIMITS.ocr.window);
+  if (!byIp.ok) return tooMany(byIp.retryAfter);
+
   /* บิลค่าใช้จ่ายของบริษัทเป็นเอกสารการเงิน ต้องล็อกอินก่อน */
   const sb = await serverSupabase();
   const me = sb ? (await sb.auth.getUser()).data.user : null;
   if (!me) return Response.json({ ok: false, reason: "no_account" }, { status: 401 });
+
+  /* ชั้นบัญชี (SEC-04) — การอ่านบิลหนึ่งใบมีค่าใช้จ่ายกับผู้ให้บริการภายนอก
+     ไม่จำกัดคือเปิดช่องให้คนในยิงรัวจนค่าบริการบานปลาย */
+  const quota = await rateGate(request, "ocr", LIMITS.ocr, me.id);
+  if (!quota.ok) return tooMany(quota.retryAfter);
 
   let file: File | null = null;
   try {

@@ -137,15 +137,41 @@ try {
 
   /* ── ชุดที่ 4: ฟังก์ชันที่ authenticated ต้องเรียกได้ ── */
   say("\n── ชุดที่ 4: ฟังก์ชันที่ไม่ใช่ trigger ต้องให้สิทธิ์ authenticated ──");
-  const noAuth = await sql`
+  /*
+   * ยกเว้นตั้งใจ (รอบ 274): ฟังก์ชันด่านความปลอดภัยที่เรียกจากเซิร์ฟเวอร์ด้วยกุญแจลับเท่านั้น
+   * ถ้าเปิดให้ authenticated เรียกได้ คนที่ล็อกอินแล้วจะเดินตัวนับโควตา
+   * ปลดล็อกบัญชี หรือเปิดเอกสารรีวิวของลูกค้าคนอื่นได้เอง
+   */
+  const SERVER_ONLY = [
+    "login_gate(text,text)",
+    "rate_hit(text,text,integer,integer)",
+    "register_login_failure(text,text)",
+    /* รอบ 275 เพิ่มที่มาของคำขอเข้าไป เพื่อล้างประวัติเฉพาะที่มาที่เข้าสำเร็จ */
+    "register_login_success(uuid,text)",
+    "review_open(text,text,text)",
+    "review_pass_hash(text,text)",
+    /* รอบ 275 — ด่านของทุกเส้นทางที่ลูกค้าเขียนได้ เรียกผ่านฟังก์ชัน security definer เท่านั้น */
+    "review_live(text,text)",
+    "review_pass_ok(text,text,text)",
+    "review_try_fail(text,text)",
+    "review_try_state(text,text)",
+    /* รอบ 276 — คำตอบบอกได้ว่าชื่อนี้มีบัญชีจริง เส้นทางล็อกอินเรียกด้วยกุญแจของระบบ (R4-04) */
+    "account_lock_state(text)",
+  ];
+  const noAuthAll = await sql`
     select p.oid::regprocedure::text sig
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public'
        and p.prorettype <> 'trigger'::regtype
        and not has_function_privilege('authenticated', p.oid, 'execute')
      order by 1`;
+  const noAuth = noAuthAll.filter((x) => !SERVER_ONLY.includes(x.sig));
+  const revoked = noAuthAll.filter((x) => SERVER_ONLY.includes(x.sig)).map((x) => x.sig);
   check(`ฟังก์ชันที่คนล็อกอินแล้วเรียกไม่ได้ ${noAuth.length} ตัว`, noAuth.length === 0,
     noAuth.slice(0, 10).map((x) => x.sig).join(", "));
+  check(`ด่านความปลอดภัยถูกปิดจาก authenticated ครบ ${revoked.length}/${SERVER_ONLY.length} ตัว`,
+    revoked.length === SERVER_ONLY.length,
+    SERVER_ONLY.filter((x) => !revoked.includes(x)).join(", ") || "ปิดครบ");
 
   await sql.begin(async (tx) => {
     /* ── ชุดที่ 5: ลองจริงด้วยบทบาท anon ── */

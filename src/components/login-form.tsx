@@ -95,8 +95,14 @@ export function LoginForm() {
       /* เก็บไม่ได้ก็ไม่เป็นไร ไม่ใช่ส่วนที่ทำให้เข้าระบบไม่ได้ */
     }
   }
-  /* ผิดครบ MAX_TRIES ครั้ง — ปุ่มกลายเป็น "บัญชีถูกระงับ" กรอกต่อไม่ได้ (ต้นแบบ lockAccount) */
-  const frozen = fails >= MAX_TRIES;
+  /*
+   * ผิดครบ MAX_TRIES ครั้ง — ปุ่มกลายเป็น "บัญชีถูกระงับ" กรอกต่อไม่ได้ (ต้นแบบ lockAccount)
+   *
+   * เฉพาะโหมดเดโมที่ยังไม่ต่อหลังบ้าน ของจริงบัญชีไม่ถูกระงับจากการใส่รหัสผิดแล้ว
+   * (รอบที่ 274 · SEC-05 เปลี่ยนเป็นล็อกชั่วคราว) ถ้าปล่อยให้แช่แข็งตรงนี้ด้วย
+   * คนที่พิมพ์ผิดห้าครั้งจะเข้าระบบไม่ได้ทั้งที่ฝั่งเซิร์ฟเวอร์ปล่อยให้ลองแล้ว
+   */
+  const frozen = !hasBackend && fails >= MAX_TRIES;
   /* พร้อมรับคลิกเมื่อ React ผูกตัวจัดการเสร็จแล้วเท่านั้น */
   const ready = useHydrated();
   const waiting = busy || !ready;
@@ -181,7 +187,7 @@ export function LoginForm() {
     if (hasBackend) {
       setBusy(true);
       void (async () => {
-        let res: { ok?: boolean; reason?: string; roles?: Role[]; mustChange?: boolean } = {};
+        let res: { ok?: boolean; reason?: string; roles?: Role[]; mustChange?: boolean; retryAfter?: number } = {};
         try {
           const r = await fetch("/api/login", {
             method: "POST",
@@ -195,10 +201,17 @@ export function LoginForm() {
         setBusy(false);
 
         if (res.reason === "suspended") return setLocked("admin");
-        /* ระบบยืนยันตัวตนจำกัดจำนวนครั้ง ไม่ใช่รหัสผิด — บอกให้รอแล้วลองใหม่ (รอบที่ 249) */
+        /*
+         * ต้องรอก่อนลองใหม่ — มาจากสองทาง ทั้งระบบยืนยันตัวตนจำกัดจำนวนครั้ง (รอบที่ 249)
+         * และการล็อกชั่วคราวเมื่อใส่รหัสผิดบ่อย (รอบที่ 274 · SEC-05)
+         * ไม่บอกว่าเป็นทางไหน เพราะจะกลายเป็นตัวบอกว่าชื่อผู้ใช้นี้มีอยู่จริง
+         */
         if (res.reason === "too_many") {
           setPassword("");
-          return setCredError("ระบบกำลังมีคนเข้าพร้อมกันมาก รอสักครู่แล้วลองใหม่อีกครั้ง");
+          const sec = Math.max(0, Math.ceil(res.retryAfter ?? 0));
+          const wait =
+            sec <= 0 ? "สักครู่" : sec < 60 ? `อีก ${sec} วินาที` : `อีก ${Math.ceil(sec / 60)} นาที`;
+          return setCredError(`ลองเข้าระบบถี่เกินไป รอ${wait}แล้วลองใหม่อีกครั้ง`);
         }
         if (!res.ok) {
           const n = fails + 1;
@@ -206,11 +219,16 @@ export function LoginForm() {
           setPassword("");
           setBadUser(true);
           setBadPass(true);
-          const left = MAX_TRIES - n;
+          /*
+           * ไม่บอกว่าเหลืออีกกี่ครั้งก่อนบัญชีถูกระงับอีกแล้ว
+           * เพราะบัญชีไม่ถูกระงับจากการใส่รหัสผิดแล้ว (รอบที่ 274 · SEC-05
+           * เปลี่ยนเป็นล็อกชั่วคราว เพื่อไม่ให้ใครยิงรหัสผิดปิดบัญชีคนอื่นได้)
+           * และข้อความนั้นยังเป็นตัวยืนยันให้คนเดารู้ว่าชื่อผู้ใช้นี้มีอยู่จริง
+           */
           setCredError(
             res.reason === "offline"
               ? "ต่อฐานข้อมูลไม่ได้ ลองใหม่อีกครั้ง"
-              : `ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง${left > 0 && left <= 2 ? ` — เหลืออีก ${left} ครั้งก่อนบัญชีถูกระงับ` : ""}`,
+              : "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง",
           );
           passRef.current?.focus();
           return;

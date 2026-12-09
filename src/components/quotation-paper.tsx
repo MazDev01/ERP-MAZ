@@ -4,6 +4,7 @@ import { issuerOf, issuers, type IssuerCode } from "@/lib/crm-data";
 import { NO_WHT_NOTE } from "@/lib/acc-data";
 import { baht, bahtText, thaiDateLong, todayIso } from "@/lib/format";
 import { splitPages } from "@/lib/rich-text";
+import { safeHtml } from "@/lib/safe-html";
 import { serviceLabel } from "@/lib/pm-data";
 
 /*
@@ -75,7 +76,15 @@ export type PaperDoc = {
 };
 
 export function QuotationPaper({ doc }: { doc: PaperDoc }) {
-  const pages = splitPages(doc.body);
+  /*
+   * ล้างแท็กที่จุดแสดงผล (SEC-02)
+   *
+   * cleanHtml ตอนบันทึกกันได้แค่คนที่กรอกผ่านหน้าจอ แต่ระบบนี้ต่อฐานข้อมูลตรง
+   * ใครมี session ของฝ่ายขายยิง PostgREST เขียน quotations.body เองได้เลย
+   * และของที่ค้างอยู่ในฐานข้อมูลตั้งแต่ก่อนหน้านี้ก็ต้องถูกล้างด้วย
+   * ที่เดียวที่กันได้ครบทั้งสองกรณีคือตรงนี้
+   */
+  const pages = splitPages(safeHtml(doc.body));
   const t = doc.totals;
   const lines = doc.lines ?? [];
 
@@ -117,8 +126,9 @@ export function QuotationPaper({ doc }: { doc: PaperDoc }) {
                 <td className="c num">{i === 0 && lines.length === 0 ? "1" : ""}</td>
                 <td
                   className="rich-out leading-[1.68]"
-                  /* เนื้อหาผ่านการล้างแท็กแล้วตอนวางและตอนบันทึก */
-                  dangerouslySetInnerHTML={{ __html: page }}
+                  /* ล้างอีกชั้นที่จุดใส่จริง เพื่อให้อ่านโค้ดตรงนี้แล้วเห็นเองว่าปลอดภัย
+                     safeHtml ล้างซ้ำได้ผลเดิม จึงไม่เปลี่ยนรูปเอกสาร (มีกรณีทดสอบกำกับ) */
+                  dangerouslySetInnerHTML={{ __html: safeHtml(page) }}
                 />
                 <td className="r num">{i === 0 && lines.length === 0 ? baht(t.gross) : ""}</td>
               </tr>

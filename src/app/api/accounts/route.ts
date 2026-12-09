@@ -1,3 +1,4 @@
+import { csrfGuard } from "@/lib/csrf";
 import {
   createAccount,
   removeAccount,
@@ -19,6 +20,10 @@ async function readBody(request: Request): Promise<Record<string, unknown> | nul
  * ตรวจว่าคนเรียกเป็นฝ่ายบุคคลจริงในชั้น accounts.ts ที่ถามฐานข้อมูลด้วยสิทธิ์ของเขาเอง
  */
 export async function POST(request: Request) {
+  /* ด่านกันคำขอข้ามเว็บไซต์ (R4-03) — มาก่อนทุกอย่าง ก่อนแตะฐานข้อมูลด้วยซ้ำ */
+  const notMine = csrfGuard(request);
+  if (notMine) return notMine;
+
   let body: Record<string, unknown>;
   try {
     body = await request.json();
@@ -41,6 +46,10 @@ export async function POST(request: Request) {
  * ตรวจว่าคนเรียกเป็นฝ่ายบุคคลในชั้น accounts.ts เหมือนกับการสร้างบัญชี
  */
 export async function PATCH(request: Request) {
+  /* ด่านกันคำขอข้ามเว็บไซต์ (R4-03) — มาก่อนทุกอย่าง ก่อนแตะฐานข้อมูลด้วยซ้ำ */
+  const notMine = csrfGuard(request);
+  if (notMine) return notMine;
+
   const body = await readBody(request);
   if (!body) return Response.json({ ok: false, reason: "bad_json" }, { status: 400 });
 
@@ -57,6 +66,10 @@ export async function PATCH(request: Request) {
 
 /** ลบบัญชีเข้าระบบ — พนักงานยังอยู่ในทะเบียน */
 export async function DELETE(request: Request) {
+  /* ด่านกันคำขอข้ามเว็บไซต์ (R4-03) — มาก่อนทุกอย่าง ก่อนแตะฐานข้อมูลด้วยซ้ำ */
+  const notMine = csrfGuard(request);
+  if (notMine) return notMine;
+
   const body = await readBody(request);
   if (!body) return Response.json({ ok: false, reason: "bad_json" }, { status: 400 });
 

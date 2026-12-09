@@ -8,6 +8,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buildPage, pageModel, splitPages } from "@/lib/rich-text";
+import { safeHtml } from "@/lib/safe-html";
 import { issuerOf, type IssuerCode } from "@/lib/crm-data";
 import { thaiDateLong } from "@/lib/format";
 import { useHydrated } from "@/lib/pwa";
@@ -46,7 +47,16 @@ export function ContractPaper({
   /* รอ hydrate ก่อนค่อยวัดกระดาษ — ฝั่งเซิร์ฟเวอร์ไม่มี DOM ให้วัด
      ใช้ตัวเดียวกับหน้าอื่นทั้งระบบ ไม่ตั้ง state ใน effect เอง */
   const mounted = useHydrated();
-  const model = useMemo(() => (mounted ? pageModel(doc.body) : null), [mounted, doc.body]);
+  /*
+   * ล้างแท็กก่อนทุกอย่าง (SEC-02)
+   *
+   * ต้องล้างก่อน pageModel ไม่ใช่หลัง เพราะ pageModel ใส่เนื้อหาลง innerHTML
+   * ของ div เพื่อแตกเป็นก้อน ถ้าของดิบเข้าไปถึงตรงนั้นก็สายไปแล้ว
+   * cleanHtml ตอนบันทึกกันได้แค่คนที่กรอกผ่านหน้าจอ แต่ระบบนี้ต่อฐานข้อมูลตรง
+   * และของที่ค้างอยู่ในฐานข้อมูลตั้งแต่ก่อนหน้านี้ก็ต้องถูกล้างด้วย
+   */
+  const body = useMemo(() => safeHtml(doc.body), [doc.body]);
+  const model = useMemo(() => (mounted ? pageModel(body) : null), [mounted, body]);
   const allHtml = useMemo(() => (model ? buildPage(model.units, model.units.map((_, i) => i)) : ""), [model]);
 
   const firstRef = useRef<HTMLElement>(null);
@@ -138,7 +148,7 @@ export function ContractPaper({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, allHtml, width, docKey, fontTick]);
 
-  const pages: Sheet[] = (tooNarrow ? null : sheets) ?? [{ html: splitPages(doc.body).join("") }];
+  const pages: Sheet[] = (tooNarrow ? null : sheets) ?? [{ html: splitPages(body).join("") }];
   const pageH = width >= MIN_AUTO_W ? Math.round((width * A4_H) / A4_W) : undefined;
 
   return (
@@ -154,8 +164,8 @@ export function ContractPaper({
           {!page.footOnly && (
             <div
               className="rich-out ct-body"
-              /* เนื้อหาผ่านการล้างแท็กแล้วตอนบันทึก */
-              dangerouslySetInnerHTML={{ __html: page.html }}
+              /* ล้างอีกชั้นที่จุดใส่จริง เพื่อให้อ่านโค้ดตรงนี้แล้วเห็นเองว่าปลอดภัย */
+              dangerouslySetInnerHTML={{ __html: safeHtml(page.html) }}
             />
           )}
           {i === pages.length - 1 && <ContractFoot doc={doc} />}
@@ -178,7 +188,7 @@ export function ContractPaper({
         >
           <article ref={measureRef} className="paper flex flex-col" style={{ width, maxWidth: "none", minHeight: 0 }}>
             <ContractHead doc={doc} copy={copy} />
-            <div data-body="" className="rich-out ct-body" dangerouslySetInnerHTML={{ __html: allHtml }} />
+            <div data-body="" className="rich-out ct-body" dangerouslySetInnerHTML={{ __html: safeHtml(allHtml) }} />
             <div data-foot="">
               <ContractFoot doc={doc} />
             </div>
