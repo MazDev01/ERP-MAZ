@@ -103,6 +103,10 @@ jobs:
       - name: ใครมีสิทธิ์ตัดสินใบ
         run: node tools/decide-rights-test.mjs --url "$DBURL"
 
+      # รอบที่ 281 — ผู้ตรวจงานต้องเซ็นครบ และเสียงของฝ่ายเจ้าของงานไม่นับ
+      - name: ผู้ตรวจงานต้องเซ็นครบ
+        run: node tools/ci/task-review-test.mjs --url "$DBURL"
+
       # รอบที่ 283 — บัญชีของงานสำรองต้องอ่านได้อย่างเดียวจริง ๆ
       - name: บัญชีสำรองข้อมูลเขียนอะไรไม่ได้
         run: node tools/ci/backup-reader-test.mjs --url "$DBURL"

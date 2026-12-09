@@ -19,6 +19,7 @@ import { displayName, nameOf } from "@/lib/emp-name";
 import { roleLabel } from "@/lib/pm-data";
 import { hrPos } from "@/lib/hr-data";
 import { useHr } from "@/lib/hr-store";
+import { myEmpNo } from "@/lib/staff-identity";
 import { Field, Sheet } from "./lead-dialogs";
 import { ReadOnlyNote, usePmReadOnly } from "./pm-readonly";
 import { ClockIcon, TasksIcon } from "./icons";
@@ -309,6 +310,13 @@ function ReviewDialog({
   const people = hr.emp.filter((e) => e.status === "active");
   const reviewers = t.reviewers ?? [];
   const okBy = (t.reviews ?? []).filter((r) => r.ok).map((r) => r.who);
+  /*
+   * รอบที่ 281 — ฐานข้อมูลนับเฉพาะผู้ตรวจที่ตั้งไว้ และไม่นับเสียงของฝ่ายเจ้าของงาน
+   * ป้ายบนปุ่มต้องนับแบบเดียวกัน ไม่งั้นหน้าจอขึ้น 1/2 ทั้งที่ยังไม่มีใครเซ็นเลย
+   */
+  const need = reviewers.filter((id) => !t.whos.includes(id));
+  const okNeed = need.filter((id) => okBy.includes(id));
+  const myTurn = need.includes(myEmpNo());
   const [pickOpen, setPickOpen] = useState(false);
   const [draft, setDraft] = useState<string[]>(reviewers);
 
@@ -346,14 +354,14 @@ function ReviewDialog({
             onClick={() => {
               /* มีผู้ตรวจหลายคน = นับผลรายคน ครบทุกคนฐานข้อมูลจึงปิดงาน (รอบที่ 130)
                  ไม่มีใครถูกตั้งไว้ = ฝ่ายโครงการตรวจผ่านได้คนเดียวเหมือนเดิม */
-              if (reviewers.length) void reviewTask(p.pj, t.name, true).then(onDone);
+              if (need.length) void reviewTask(p.pj, t.name, true).then(onDone);
               else {
                 approveWorkFlow(p.pj, t.name, bkkStamp());
                 onDone();
               }
             }}
           >
-            {reviewers.length ? `ผ่าน (${okBy.length + 1}/${reviewers.length})` : "ผ่าน"}
+            {need.length ? `ผ่าน (${okNeed.length + (myTurn ? 1 : 0)}/${need.length})` : "ผ่าน"}
           </button>
         </>
       }

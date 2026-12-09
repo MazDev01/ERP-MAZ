@@ -75,8 +75,9 @@ try {
   const rev1 = await (await login(emps[0].username)).rpc("task_review", { p_task: task.id, p_ok: true, p_note: "" });
   const [afterOne] = await sql`select status from public.project_tasks where id = ${task.id}`;
   const rows = await sql`select who from public.task_reviews where task_id = ${task.id}`;
+  /* รอบที่ 281 เปลี่ยนกติกา: ต้องครบทุกคนที่ตั้งไว้ และเสียงของฝ่ายเจ้าของงานไม่นับ */
   show(
-    "ผู้จัดการเซ็นเองแล้วนับเป็นหนึ่งเสียงในสองเสียง",
+    "ผู้จัดการเซ็นเองแล้วนับเป็นหนึ่งเสียงในสองเสียง (แก้แล้วรอบ 281)",
     `หลังผู้จัดการ=${afterPm.status} · หลังคนตรวจคนแรก=${afterOne.status} · ผู้เซ็น ${rows.length} คน (ต้องการ 2) · ตอบ ${JSON.stringify(r1.data)} / ${JSON.stringify(rev1.data)}`,
     afterOne.status === "done" && !rows.some((r) => r.who === emps[1].emp_no),
   );
