@@ -46,36 +46,31 @@ const TEXT = /\.(mjs|js|jsx|ts|tsx|sql|md|json|html|css|yml|yaml|sh|txt)$/i;
 const readOr = (p) => { try { return readFileSync(p, "utf8"); } catch { return ""; } };
 
 /*
- * หารหัสผ่านที่ถูกเขียนตรง ๆ ไว้ในไฟล์ที่ขึ้น git
- * ไม่ฝังค่าใดไว้ในสคริปต์นี้ — ค่าที่เอามาเทียบคือค่าที่เจอในโค้ดเอง
- * ฉะนั้นถ้าวันหนึ่งไม่มีรหัสเขียนตรง ๆ แล้ว ข้อ 2 กับข้อ 3 ก็จะไม่มีอะไรให้เทียบ
+ * รายการรหัสผ่านที่เคยหลุดออกไป อ่านจาก tools/golive/leaked.local.txt (อยู่ใน gitignore)
+ *
+ * เดิมด่านนี้ดึงค่าที่จะเอาไปเทียบจากโค้ดเอง ซึ่งมีรูโหว่ตรงที่ลบรหัสออกจากโค้ดแล้ว
+ * ข้อ 2 กับข้อ 3 จะเขียวทันที ทั้งที่บัญชีจริงยังเข้าได้ด้วยรหัสนั้นอยู่
+ * รหัสที่หลุดไปแล้วไม่ได้หายไปจากมือคนที่โคลน repo ไปเพราะเราลบมันออกจาก HEAD
+ *
+ * ไฟล์ไม่มีหรือว่าง = ข้อ 2 และ 3 แดง ไม่ใช่เขียว
+ * "ไม่มีอะไรให้ตรวจ" ไม่เท่ากับ "ตรวจแล้วปลอดภัย"
  */
-const PW_PAT = [
-  /(?:PASS|PASSWORD|PASSWD|PW|DEMO_PASSWORD|TESTPW)\s*[:=]\s*["'`]([^"'`\n]{4,64})["'`]/g,
-  /\bpassword\s*[:=]\s*["'`]([^"'`\n]{4,64})["'`]/gi,
-];
-const PLACEHOLDER = /^(\$|<|\{|\.\.\.|\*+$|รหัส|password|changeme|xxx)/i;
-const candidates = new Set();
-const whereFound = new Map();  /* ค่า → ชุดไฟล์ */
-
-for (const f of tracked) {
-  if (!TEXT.test(f)) continue;
-  const txt = readOr(f);
-  if (!txt) continue;
-  for (const re of PW_PAT) {
-    re.lastIndex = 0;
-    let m;
-    while ((m = re.exec(txt))) {
-      const v = m[1];
-      if (PLACEHOLDER.test(v)) continue;
-      if (/process\.env|import\.meta|\$\{/.test(v)) continue;
-      if (!/[a-z]/i.test(v) || !/\d/.test(v)) continue;   /* เอาแต่ที่ดูเป็นรหัสจริง */
-      candidates.add(v);
-      if (!whereFound.has(v)) whereFound.set(v, new Set());
-      whereFound.get(v).add(f);
+const LEAK_FILE = "tools/golive/leaked.local.txt";
+const leakedPw = [];
+let leakFileWhy = "";
+{
+  const raw = readOr(join(process.cwd(), LEAK_FILE));
+  if (!raw) leakFileWhy = `ไม่มีไฟล์ ${LEAK_FILE} — อ่าน tools/golive/README.md แล้วขอไฟล์จากเจ้าของระบบ`;
+  else {
+    for (const line of raw.split(/\r?\n/)) {
+      const v = line.trim();
+      if (!v || v.startsWith("#")) continue;
+      leakedPw.push(v);
     }
+    if (!leakedPw.length) leakFileWhy = `${LEAK_FILE} มีแต่คอมเมนต์ ไม่มีรหัสในไฟล์`;
   }
 }
+const noLeakList = leakedPw.length === 0;
 
 /* ── ข้อ 1 · repo ยังเป็น public ไหม ── */
 {
@@ -125,8 +120,10 @@ for (const f of tracked) {
 {
   const bad = new Set();
   for (const f of tracked) {
-    if (!f.startsWith("src/")) continue;
-    for (const files of whereFound.values()) if (files.has(f)) bad.add(f);
+    if (!f.startsWith("src/") || !TEXT.test(f)) continue;
+    const txt = readOr(f);
+    if (!txt) continue;
+    for (const v of leakedPw) if (txt.includes(v)) { bad.add(f); break; }
   }
   /* ไฟล์ที่ build แล้ว — ถ้ารหัสหลุดไปถึง bundle คนนอกเปิดดูได้จากเบราว์เซอร์ */
   const bundle = [];
@@ -143,17 +140,19 @@ for (const f of tracked) {
   const staticDir = join(process.cwd(), ".next", "static");
   if (existsSync(staticDir)) walk(staticDir);
   const inBundle = new Set();
-  if (candidates.size) {
-    for (const p of bundle) {
-      const txt = readOr(p);
-      for (const v of candidates) if (txt.includes(v)) { inBundle.add(relative(process.cwd(), p)); break; }
-    }
+  for (const p of bundle) {
+    const txt = readOr(p);
+    for (const v of leakedPw) if (txt.includes(v)) { inBundle.add(relative(process.cwd(), p)); break; }
   }
   const hit = [...bad, ...inBundle];
-  add(3, "ไม่มีรหัสเขียนตรง ๆ ใน src/ และ bundle", hit.length === 0,
-    hit.length === 0
-      ? (bundle.length ? `ค้น src/ และไฟล์ที่ build แล้ว ${bundle.length} ไฟล์ ไม่พบ` : "ค้น src/ ไม่พบ (ยังไม่ได้ build จึงไม่ได้ค้น bundle)")
-      : `พบใน ${hit.length} ไฟล์ · ${hit.slice(0, 6).join(", ")}${hit.length > 6 ? " …" : ""}`);
+  if (noLeakList) {
+    add(3, "ไม่มีรหัสเขียนตรง ๆ ใน src/ และ bundle", false, "ไม่มีรายการรหัสที่หลุดให้ตรวจ · " + leakFileWhy);
+  } else {
+    add(3, "ไม่มีรหัสเขียนตรง ๆ ใน src/ และ bundle", hit.length === 0,
+      hit.length === 0
+        ? (bundle.length ? `ค้นรหัสที่หลุด ${leakedPw.length} ค่า ใน src/ และไฟล์ที่ build แล้ว ${bundle.length} ไฟล์ ไม่พบ` : `ค้นรหัสที่หลุด ${leakedPw.length} ค่า ใน src/ ไม่พบ (ยังไม่ได้ build จึงไม่ได้ค้น bundle)`)
+        : `พบใน ${hit.length} ไฟล์ · ${hit.slice(0, 6).join(", ")}${hit.length > 6 ? " …" : ""}`);
+  }
 }
 
 /* ── ต่อฐานข้อมูลสำหรับข้อ 2, 4, 5 ── */
@@ -179,13 +178,13 @@ try {
   } catch { pgcrypto = false; }
 
   let leaked = [];
-  if (!candidates.size) {
-    add(2, "ไม่มีบัญชีที่เข้าได้ด้วยรหัสที่หลุด", true, "ไม่เจอรหัสเขียนตรง ๆ ในไฟล์ที่ขึ้น git จึงไม่มีอะไรให้เทียบ");
+  if (noLeakList) {
+    add(2, "ไม่มีบัญชีที่เข้าได้ด้วยรหัสที่หลุด", false, "ไม่มีรายการรหัสที่หลุดให้ตรวจ · " + leakFileWhy);
   } else if (!pgcrypto) {
     add(2, "ไม่มีบัญชีที่เข้าได้ด้วยรหัสที่หลุด", null,
       "ไม่มี pgcrypto — ให้ดึง encrypted_password มาเทียบด้วย bcrypt ฝั่ง node (อ่านอย่างเดียว) ห้ามลองล็อกอินจริง");
   } else {
-    for (const v of candidates) {
+    for (const v of leakedPw) {
       const rows = await sql`
         select a.username
           from auth.users u
@@ -197,8 +196,8 @@ try {
     leaked = [...new Set(leaked)];
     add(2, "ไม่มีบัญชีที่เข้าได้ด้วยรหัสที่หลุด", leaked.length === 0,
       leaked.length === 0
-        ? `เทียบรหัสที่เจอในโค้ด ${candidates.size} ค่า กับทุกบัญชี ไม่มีใบไหนตรง`
-        : `${leaked.length} บัญชีเข้าได้ด้วยรหัสที่อยู่ในโค้ด (${leaked.map((u) => u.slice(0, 2) + "***").join(", ")})`);
+        ? `เทียบรหัสที่หลุด ${leakedPw.length} ค่า กับทุกบัญชี ไม่มีใบไหนตรง`
+        : `${leaked.length} บัญชีเข้าได้ด้วยรหัสที่หลุดไปแล้ว (${leaked.map((u) => u.slice(0, 2) + "***").join(", ")})`);
   }
 
   /*
