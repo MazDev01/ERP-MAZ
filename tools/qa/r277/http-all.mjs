@@ -1,4 +1,14 @@
-/* เทสชั้นเว็บจริง — ยิง HTTP ใส่เซิร์ฟเวอร์ที่ build แล้ว (พอร์ต 3111) */
+/*
+ * เทสชั้นเว็บจริง — ยิง HTTP ใส่เซิร์ฟเวอร์ของแอป
+ *
+ * ชุดนี้เขียนข้อมูล (ล็อกอิน · ตัวนับด่านอัตรา · ลิงก์ตรวจงาน) จึงต้องยิงใส่
+ * เซิร์ฟเวอร์ที่ต่อสแตกในเครื่องเท่านั้น ไม่ใช่เซิร์ฟเวอร์ที่ต่อฐานข้อมูลจริง
+ * ระวัง: `next dev` เฉย ๆ จะอ่าน .env.local ซึ่งอาจชี้ไปคลาวด์ ต้องสั่งทับด้วย
+ * ตัวแปรของสแตกในเครื่องก่อนเปิดเซิร์ฟเวอร์ แล้วบอกที่อยู่ด้วย APP_URL
+ *
+ *   NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 ... npx next dev -p 3112
+ *   APP_URL=http://127.0.0.1:3112 node tools/qa/r277/http-all.mjs
+ */
 import postgres from "postgres";
 import { localStack } from "./local-stack.mjs";
 
@@ -36,6 +46,20 @@ const sameOrigin = { origin: BASE, "sec-fetch-site": "same-origin" };
 const crossSite = { origin: "https://evil.example", "sec-fetch-site": "cross-site" };
 
 try {
+  /* ด่านกันยิงผิดเครื่อง — ลองล็อกอินผิดหนึ่งครั้ง แล้วดูว่ารอยไปโผล่ใน
+     ฐานข้อมูลของสแตกในเครื่องจริงไหม ถ้าไม่โผล่ เซิร์ฟเวอร์ตัวนั้นต่อที่อื่นอยู่ */
+  await sql`delete from public.login_tries`;
+  await post("/api/login", { username: "qa-probe-ไม่มีจริง", password: "x" }, sameOrigin).catch(() => null);
+  const [probe] = await sql`select count(*)::int n from public.login_tries`;
+  if (probe.n === 0) {
+    console.error(
+      `เซิร์ฟเวอร์ที่ ${BASE} ไม่ได้ต่อสแตกในเครื่อง — ชุดนี้เขียนข้อมูล จึงไม่ยิงต่อ
+` +
+        "เปิดเซิร์ฟเวอร์ใหม่โดยสั่งทับ NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY ให้ชี้ 127.0.0.1:54321 ก่อน",
+    );
+    process.exit(2);
+  }
+
   /* เริ่มจากตัวนับด่านอัตราที่ว่าง ไม่งั้นโควตาค้างจากรอบก่อนทำให้ผลเพี้ยน */
   await sql`delete from public.api_rate`;
   await sql`delete from public.login_tries`;
@@ -102,6 +126,9 @@ try {
   /* ล้างตัวนับของด่านอัตราก่อน ไม่งั้นโควตาที่ใช้ไปตอนทดสอบเดารหัสจะกินโควตาส่วนนี้
      (ตั้ง TRUSTED_PROXY=none ไว้ ทุกคำขอจึงอยู่ถังเดียวกันตามค่าที่เข้มที่สุด) */
   await sql`delete from public.api_rate`;
+  /* และล้างด่านถ่วงเวลาต่อลิงก์ด้วย — รันชุดนี้ซ้ำ ๆ ลิงก์ทดสอบจะยังติดล็อก
+     จากรอบก่อน (ของจริงล็อก 15 วินาที) แล้วทำให้ข้อแรกตกทั้งที่ระบบทำถูก */
+  await sql`delete from public.review_tries where token like 'qa-r275-%'`;
   const openLink = (token, pass) =>
     fetch(`${BASE}/api/review/${token}?pass=${encodeURIComponent(pass)}`, { redirect: "manual" });
   const r1 = await openLink("qa-r275-ok-token-0001", "qaPass123");
