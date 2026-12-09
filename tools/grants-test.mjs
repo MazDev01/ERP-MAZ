@@ -157,6 +157,32 @@ try {
     "review_try_state(text,text)",
     /* รอบ 276 — คำตอบบอกได้ว่าชื่อนี้มีบัญชีจริง เส้นทางล็อกอินเรียกด้วยกุญแจของระบบ (R4-04) */
     "account_lock_state(text)",
+    /*
+     * รอบ 277 — ของภายในที่รอบ 273 แจกสิทธิ์คืนไปโดยไม่ตั้งใจ (แจกเหมารวมทุกฟังก์ชัน)
+     * ปิดคืนแล้วใน migration รอบ 277 รายชื่อสองที่ต้องตรงกัน
+     */
+    "void_pay_approval(text,text,text)",
+    "check_payrun(text,jsonb)",
+    "next_doc_no(text)",
+    "next_month_no(text,text,integer)",
+    "next_sales_no(text,text)",
+    "next_quotation_no()",
+    "next_receipt_no()",
+    "next_lead_code()",
+    "leave_balance(uuid,text,integer)",
+    "worked_days_of(uuid,date,date)",
+    "name_of_user(uuid)",
+    "punch_claim(uuid,date,text)",
+    "punch_due(timestamp with time zone)",
+    "punch_tick()",
+    "punch_sent_sweep()",
+    "task_overdue()",
+    "task_due_done(uuid[])",
+    "task_due_tick()",
+    "push_fire(uuid,text,text)",
+    "push_retry()",  /* push_queue_drop เป็นฟังก์ชันทริกเกอร์ ชุดตรวจข้ามทริกเกอร์อยู่แล้ว */
+    "push_done(uuid,text)",
+    "push_drop(uuid)",
   ];
   const noAuthAll = await sql`
     select p.oid::regprocedure::text sig
