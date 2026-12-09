@@ -2,6 +2,7 @@
 
 import { signedIn, supabase } from "./client";
 import { myId } from "./people";
+import { todayIso } from "../format";
 import { uploadAttachment } from "./files";
 import { withAuto } from "../task-deps";
 import type {
@@ -746,7 +747,8 @@ export async function sbConfirmPlan(
 
   const up = await sb
     .from("projects")
-    .update({ phases, updated: new Date().toISOString().slice(0, 10) })
+    /* วันของประเทศไทย ไม่ใช่ของ UTC (รอบที่ 293) */
+    .update({ phases, updated: todayIso() })
     .eq("id", id);
   if (up.error) return { ok: false, reason: why(up.error.message) };
 

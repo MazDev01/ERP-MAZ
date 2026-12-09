@@ -62,6 +62,10 @@ jobs:
       - name: ติดตั้งแพ็กเกจ
         run: npm ci
 
+      # รอบที่ 293 — ห้ามเอาวันของ UTC มาใช้เป็นวันของงาน (เวลาไทยเร็วกว่า 7 ชั่วโมง)
+      - name: ห้ามใช้วันของ UTC เป็นวันของงาน
+        run: node tools/ci/no-utc-date-test.mjs
+
       - name: เปิดฐานข้อมูลทดสอบ
         run: |
           docker run -d --name erp-maz-ci \
