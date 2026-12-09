@@ -183,6 +183,8 @@ try {
     "push_retry()",  /* push_queue_drop เป็นฟังก์ชันทริกเกอร์ ชุดตรวจข้ามทริกเกอร์อยู่แล้ว */
     "push_done(uuid,text)",
     "push_drop(uuid)",
+    /* รอบที่ 281 — ตัวช่วยเทียบชื่อผู้ตรวจงาน ใช้ภายใน task_review เท่านั้น */
+    "task_who_key(text)",
   ];
   const noAuthAll = await sql`
     select p.oid::regprocedure::text sig
