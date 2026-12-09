@@ -1,0 +1,292 @@
+#!/usr/bin/env node
+/*
+ * ด่านก่อนเปิดใช้งานจริง (รอบที่ 286) — อ่านอย่างเดียว ไม่แก้ ไม่เขียน ไม่เตะใครออกจากระบบ
+ *
+ *   node tools/golive-check.mjs
+ *
+ * ทุกข้อต้องเขียวก่อนเปิดให้คนนอกทีมใช้ ข้อไหนแดงแปลว่ายังเปิดไม่ได้
+ * รายการนี้เคยเป็นหัวข้อจดไว้ใน README ซึ่งไม่มีใครรู้ว่ายังจริงอยู่ไหม
+ * ย้ายมาเป็นคำสั่งเดียวที่ตอบได้ว่า "ตอนนี้" ผ่านหรือยัง
+ *
+ * คืนรหัส 0 เมื่อเขียวครบ · 1 เมื่อมีข้อแดง · 2 เมื่อตรวจไม่ได้ (เช่นไม่มี gh หรือต่อฐานข้อมูลไม่ได้)
+ *
+ * ไม่พิมพ์รหัสผ่าน ชื่อผู้ใช้เต็ม ชื่อคน หรือค่าลับใด ๆ ออกมา — รายงานแต่จำนวนและชื่อไฟล์
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import postgres from "postgres";
+
+const REPO = "MazDev01/ERP-MAZ";
+
+/* ── ที่เก็บผล ── */
+const results = [];
+const add = (no, name, ok, why) => results.push({ no, name, ok, why });
+
+/* ── ตัวช่วย ── */
+const gh = (args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const ghSafe = (args) => { try { return { ok: true, out: gh(args) }; } catch (e) { return { ok: false, out: String(e.stderr || e.message) }; } };
+
+const env = {};
+try {
+  for (const line of readFileSync(new URL("../.env.local", import.meta.url), "utf8").split(/\r?\n/)) {
+    const m = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
+    if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
+} catch {
+  console.error("อ่าน .env.local ไม่ได้ — ด่านนี้ต้องต่อฐานข้อมูลเพื่อตรวจบัญชี");
+  process.exit(2);
+}
+
+/* ไฟล์ที่ขึ้น git ทั้งหมด ใช้เป็นขอบเขตการค้น */
+const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8", maxBuffer: 1 << 28 })
+  .split("\0").filter(Boolean);
+
+const TEXT = /\.(mjs|js|jsx|ts|tsx|sql|md|json|html|css|yml|yaml|sh|txt)$/i;
+const readOr = (p) => { try { return readFileSync(p, "utf8"); } catch { return ""; } };
+
+/*
+ * หารหัสผ่านที่ถูกเขียนตรง ๆ ไว้ในไฟล์ที่ขึ้น git
+ * ไม่ฝังค่าใดไว้ในสคริปต์นี้ — ค่าที่เอามาเทียบคือค่าที่เจอในโค้ดเอง
+ * ฉะนั้นถ้าวันหนึ่งไม่มีรหัสเขียนตรง ๆ แล้ว ข้อ 2 กับข้อ 3 ก็จะไม่มีอะไรให้เทียบ
+ */
+const PW_PAT = [
+  /(?:PASS|PASSWORD|PASSWD|PW|DEMO_PASSWORD|TESTPW)\s*[:=]\s*["'`]([^"'`\n]{4,64})["'`]/g,
+  /\bpassword\s*[:=]\s*["'`]([^"'`\n]{4,64})["'`]/gi,
+];
+const PLACEHOLDER = /^(\$|<|\{|\.\.\.|\*+$|รหัส|password|changeme|xxx)/i;
+const candidates = new Set();
+const whereFound = new Map();  /* ค่า → ชุดไฟล์ */
+
+for (const f of tracked) {
+  if (!TEXT.test(f)) continue;
+  const txt = readOr(f);
+  if (!txt) continue;
+  for (const re of PW_PAT) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(txt))) {
+      const v = m[1];
+      if (PLACEHOLDER.test(v)) continue;
+      if (/process\.env|import\.meta|\$\{/.test(v)) continue;
+      if (!/[a-z]/i.test(v) || !/\d/.test(v)) continue;   /* เอาแต่ที่ดูเป็นรหัสจริง */
+      candidates.add(v);
+      if (!whereFound.has(v)) whereFound.set(v, new Set());
+      whereFound.get(v).add(f);
+    }
+  }
+}
+
+/* ── ข้อ 1 · repo ยังเป็น public ไหม ── */
+{
+  const r = ghSafe(["repo", "view", REPO, "--json", "visibility", "-q", ".visibility"]);
+  if (!r.ok) add(1, "repo ไม่เป็น public", null, "ถาม GitHub ไม่ได้ — ติดตั้ง gh และล็อกอินก่อน");
+  else {
+    const vis = r.out.split("\n").pop().trim();
+    add(1, "repo ไม่เป็น public", vis === "PRIVATE" || vis === "INTERNAL",
+      vis === "PRIVATE" || vis === "INTERNAL" ? `repo เป็น ${vis}` : `repo ยังเป็น ${vis} — ใครก็อ่านโค้ดและประวัติได้`);
+  }
+}
+
+/* ── ข้อ 6 · main มีกฎบังคับใช้จริงไหม ── */
+{
+  const rules = ghSafe(["api", `repos/${REPO}/rules/branches/main`, "-q", "length"]);
+  const prot = ghSafe(["api", `repos/${REPO}/branches/main/protection`, "-q", ".required_pull_request_reviews != null"]);
+  if (!rules.ok && !prot.ok && !/Branch not protected/.test(rules.out + prot.out)) {
+    add(6, "main มีกฎกันเมอร์จตรง", null, "ถาม GitHub ไม่ได้");
+  } else {
+    const n = rules.ok ? Number(rules.out.split("\n").pop().trim()) : 0;
+    const classic = prot.ok;
+    add(6, "main มีกฎกันเมอร์จตรง", n > 0 || classic,
+      n > 0 ? `มีกฎบังคับใช้ ${n} ข้อ`
+      : classic ? "มี branch protection แบบเดิม"
+      : "main ไม่มี ruleset และไม่มี branch protection — ใครก็ดันเข้า main ตรง ๆ ได้");
+  }
+}
+
+/* ── ข้อ 8 · งานสำรองรายวันสำเร็จใน 48 ชม. ── */
+{
+  const r = ghSafe(["run", "list", "--repo", REPO, "--workflow", "backup.yml",
+    "--limit", "20", "--json", "conclusion,createdAt",
+    "-q", '[.[] | select(.conclusion=="success") | .createdAt] | .[0] // ""']);
+  if (!r.ok) add(8, "งานสำรองสำเร็จใน 48 ชม.", null, "ถาม GitHub ไม่ได้");
+  else {
+    const at = r.out.split("\n").pop().trim();
+    if (!at) add(8, "งานสำรองสำเร็จใน 48 ชม.", false, "ไม่เคยมีรอบที่สำเร็จเลย");
+    else {
+      const hrs = (Date.now() - Date.parse(at)) / 3600000;
+      add(8, "งานสำรองสำเร็จใน 48 ชม.", hrs <= 48,
+        `รอบที่สำเร็จล่าสุด ${hrs.toFixed(1)} ชม.ที่แล้ว` + (hrs > 48 ? " — เกิน 48 ชม. ไฟล์สำรองอาจเก่ากว่าที่คิด" : ""));
+    }
+  }
+}
+
+/* ── ข้อ 3 · รหัสเขียนตรง ๆ ใน src/ หรือใน bundle ── */
+{
+  const bad = new Set();
+  for (const f of tracked) {
+    if (!f.startsWith("src/")) continue;
+    for (const files of whereFound.values()) if (files.has(f)) bad.add(f);
+  }
+  /* ไฟล์ที่ build แล้ว — ถ้ารหัสหลุดไปถึง bundle คนนอกเปิดดูได้จากเบราว์เซอร์ */
+  const bundle = [];
+  const walk = (dir) => {
+    let items = [];
+    try { items = readdirSync(dir); } catch { return; }
+    for (const it of items) {
+      const p = join(dir, it);
+      let st; try { st = statSync(p); } catch { continue; }
+      if (st.isDirectory()) walk(p);
+      else if (/\.(js|css|json)$/.test(it) && st.size < 8 << 20) bundle.push(p);
+    }
+  };
+  const staticDir = join(process.cwd(), ".next", "static");
+  if (existsSync(staticDir)) walk(staticDir);
+  const inBundle = new Set();
+  if (candidates.size) {
+    for (const p of bundle) {
+      const txt = readOr(p);
+      for (const v of candidates) if (txt.includes(v)) { inBundle.add(relative(process.cwd(), p)); break; }
+    }
+  }
+  const hit = [...bad, ...inBundle];
+  add(3, "ไม่มีรหัสเขียนตรง ๆ ใน src/ และ bundle", hit.length === 0,
+    hit.length === 0
+      ? (bundle.length ? `ค้น src/ และไฟล์ที่ build แล้ว ${bundle.length} ไฟล์ ไม่พบ` : "ค้น src/ ไม่พบ (ยังไม่ได้ build จึงไม่ได้ค้น bundle)")
+      : `พบใน ${hit.length} ไฟล์ · ${hit.slice(0, 6).join(", ")}${hit.length > 6 ? " …" : ""}`);
+}
+
+/* ── ต่อฐานข้อมูลสำหรับข้อ 2, 4, 5 ── */
+if (!env.DATABASE_URL) {
+  console.error("ไม่เจอ DATABASE_URL ใน .env.local");
+  process.exit(2);
+}
+const sql = postgres(env.DATABASE_URL, { max: 1, prepare: false, onnotice: () => {} });
+
+try {
+  /*
+   * ข้อ 2 · มีบัญชีที่เข้าได้ด้วยรหัสที่หลุดไหม
+   *
+   * เทียบ hash ในฐานข้อมูลตรง ๆ ด้วย crypt() ของ pgcrypto — ไม่ยิง /api/login
+   * จึงไม่ขยับตัวนับรหัสผิด ไม่ล็อกบัญชีใคร และไม่สร้าง session
+   * ถ้าโปรเจคไหนไม่มี pgcrypto ให้ดึง encrypted_password มาเทียบด้วย bcrypt ฝั่ง node
+   * (อ่านอย่างเดียวเหมือนกัน) — ห้ามใช้วิธีลองล็อกอินจริงเพราะเขียน counter
+   */
+  let pgcrypto = false;
+  try {
+    const [e] = await sql`select 1 ok from pg_extension where extname = 'pgcrypto'`;
+    pgcrypto = !!e;
+  } catch { pgcrypto = false; }
+
+  let leaked = [];
+  if (!candidates.size) {
+    add(2, "ไม่มีบัญชีที่เข้าได้ด้วยรหัสที่หลุด", true, "ไม่เจอรหัสเขียนตรง ๆ ในไฟล์ที่ขึ้น git จึงไม่มีอะไรให้เทียบ");
+  } else if (!pgcrypto) {
+    add(2, "ไม่มีบัญชีที่เข้าได้ด้วยรหัสที่หลุด", null,
+      "ไม่มี pgcrypto — ให้ดึง encrypted_password มาเทียบด้วย bcrypt ฝั่ง node (อ่านอย่างเดียว) ห้ามลองล็อกอินจริง");
+  } else {
+    for (const v of candidates) {
+      const rows = await sql`
+        select a.username
+          from auth.users u
+          join public.user_accounts a on a.user_id = u.id
+         where u.encrypted_password is not null
+           and u.encrypted_password = extensions.crypt(${v}, u.encrypted_password)`;
+      for (const r of rows) leaked.push(String(r.username));
+    }
+    leaked = [...new Set(leaked)];
+    add(2, "ไม่มีบัญชีที่เข้าได้ด้วยรหัสที่หลุด", leaked.length === 0,
+      leaked.length === 0
+        ? `เทียบรหัสที่เจอในโค้ด ${candidates.size} ค่า กับทุกบัญชี ไม่มีใบไหนตรง`
+        : `${leaked.length} บัญชีเข้าได้ด้วยรหัสที่อยู่ในโค้ด (${leaked.map((u) => u.slice(0, 2) + "***").join(", ")})`);
+  }
+
+  /*
+   * ข้อ 4 · must_change_password = false แต่ยังไม่เคยเปลี่ยนรหัส
+   * "ยังไม่เคยเปลี่ยน" ดูจาก hash ที่เก็บอยู่ยังตรงกับรหัสที่หลุด
+   * ถ้าเทียบไม่ได้ ใช้สัญญาณรอง: auth.users.updated_at ยังไม่ขยับจาก created_at
+   */
+  {
+    const rows = await sql`
+      select a.username, a.must_change_password,
+             (u.updated_at is null or u.updated_at <= u.created_at + interval '1 minute') as never_touched
+        from public.user_accounts a
+        join auth.users u on u.id = a.user_id`;
+    const free = rows.filter((r) => !r.must_change_password);
+    const stuck = free.filter((r) => leaked.includes(String(r.username)) || r.never_touched);
+    add(4, "ไม่มีบัญชีที่ไม่เคยเปลี่ยนรหัสและไม่ถูกบังคับให้เปลี่ยน", stuck.length === 0,
+      stuck.length === 0
+        ? `บัญชีทั้งหมด ${rows.length} ใบ ผ่าน`
+        : `${stuck.length} จาก ${rows.length} ใบ ยังใช้รหัสที่ตั้งมาให้ และไม่ถูกบังคับเปลี่ยนตอนเข้า`);
+  }
+
+  /*
+   * ข้อ 5 · ชื่อคนจริงยังอยู่ในไฟล์ข้อมูลตัวอย่าง
+   * เทียบชื่อ-สกุล-ชื่อเล่น ของพนักงานที่ยังทำงานอยู่ และชื่อผู้ใช้ของบัญชีจริง
+   */
+  {
+    const FILES = ["supabase/seed.sql", "src/lib/hr-data.ts", "src/lib/mock-data.ts"];
+    const people = await sql`select first_name, last_name, nick from public.employees`;
+    const accounts = await sql`select username from public.user_accounts`;
+    const needles = new Set();
+    for (const p of people) for (const v of [p.first_name, p.last_name, p.nick]) {
+      if (v && String(v).trim().length >= 3) needles.add(String(v).trim());
+    }
+    for (const a of accounts) if (String(a.username).length >= 4) needles.add(String(a.username));
+
+    const hit = [];
+    for (const f of FILES) {
+      if (!tracked.includes(f)) continue;
+      const txt = readOr(f);
+      if (!txt) continue;
+      let n = 0;
+      for (const v of needles) if (txt.includes(v)) n += 1;
+      if (n) hit.push(`${f} (${n} ชื่อ)`);
+    }
+    add(5, "ไม่มีชื่อคนจริงในไฟล์ข้อมูลตัวอย่าง", hit.length === 0,
+      hit.length === 0
+        ? `ค้น ${FILES.length} ไฟล์ด้วย ${needles.size} ชื่อจากฐานข้อมูล ไม่พบ`
+        : `พบใน ${hit.join(", ")}`);
+  }
+} catch (e) {
+  console.error("ตรวจฝั่งฐานข้อมูลไม่สำเร็จ · " + String(e.message).slice(0, 160));
+  process.exit(2);
+} finally {
+  await sql.end();
+}
+
+/*
+ * ข้อ 7 · มี session timeout จริงไหม
+ * ต้องเป็นโค้ดที่ทำงาน ไม่ใช่คอมเมนต์ที่เขียนไว้ว่าอยากทำ
+ */
+{
+  const MARK = /(SESSION_(?:TIMEOUT|IDLE|MAX_AGE)|sessionTimeout|idleTimeout|IDLE_LIMIT_MS|lastSeenAt)/;
+  const found = [];
+  for (const f of tracked) {
+    if (!/^src\/.*\.(ts|tsx|js|jsx)$/.test(f) && f !== "proxy.ts") continue;
+    const txt = readOr(f);
+    if (!txt) continue;
+    const live = txt.split(/\r?\n/).filter((l) => {
+      const t = l.trim();
+      return t && !t.startsWith("//") && !t.startsWith("*") && !t.startsWith("/*");
+    }).join("\n");
+    if (MARK.test(live)) found.push(f);
+  }
+  add(7, "มี session timeout ในโค้ด", found.length > 0,
+    found.length ? `พบใน ${found.slice(0, 4).join(", ")}` : "ไม่เจอโค้ดที่ตัดเซสชันเมื่อไม่ใช้งาน (คอมเมนต์ไม่นับ)");
+}
+
+/* ── รายงาน ── */
+results.sort((a, b) => a.no - b.no);
+const mark = (ok) => (ok === true ? "เขียว" : ok === false ? "แดง " : "ตรวจไม่ได้");
+console.log("\nด่านก่อนเปิดใช้งานจริง\n");
+for (const r of results) console.log(`  ${mark(r.ok)}  ${r.no}. ${r.name}\n          ${r.why}`);
+
+const red = results.filter((r) => r.ok === false).length;
+const unknown = results.filter((r) => r.ok === null).length;
+console.log(`\nเขียว ${results.filter((r) => r.ok === true).length} · แดง ${red} · ตรวจไม่ได้ ${unknown} (จาก ${results.length} ข้อ)`);
+if (red || unknown) {
+  console.log("ยังเปิดใช้งานจริงไม่ได้ — ข้อที่แดงหรือตรวจไม่ได้ต้องจัดการก่อน");
+  process.exit(red ? 1 : 2);
+}
+console.log("ผ่านครบทุกข้อ");
