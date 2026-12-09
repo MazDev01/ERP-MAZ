@@ -10,6 +10,9 @@
 import postgres from "postgres";
 import { localStack } from "../r277/local-stack.mjs";
 
+const need = (k) => { const v = process.env[k]; if (!v) { console.error(`ต้องตั้ง ${k} ก่อน (ชื่อผู้ใช้ไม่ฝังในสคริปต์)`); process.exit(2); } return v; };
+const TARGET = need("QA_LOCK_TARGET");
+
 const BASE = process.env.APP_URL ?? "http://127.0.0.1:3290";
 const PW = process.env.TESTPW;
 if (!PW) { console.error("ต้องตั้ง TESTPW"); process.exit(2); }
@@ -32,21 +35,21 @@ const show = async (label, r) => {
 try {
   await sql`delete from public.api_rate`;
   await sql`delete from public.login_tries`;
-  const staff = await signIn("kamonchanok");
-  const hr = await signIn("paweena");
+  const staff = await signIn(need("QA_STAFF"));
+  const hr = await signIn(need("QA_HR"));
   
   console.log("\n1. เปลี่ยนรหัสของตัวเอง — ส่งรหัสที่แข็งพอ ไม่ล็อกอิน");
   await show("ไม่ล็อกอิน", await call("POST", "/api/accounts/password", { password: "Zq7!khrueangMai", current: "mai-ru" }));
   await show("staff (ไม่ส่งรหัสเดิม)", await call("POST", "/api/accounts/password", { password: "Zq7!khrueangMai", current: "mai-ru" }, staff));
 
   console.log("\n2. ปลดล็อกบัญชี — ส่ง employeeId จริง");
-  await show("ไม่ล็อกอิน", await call("POST", "/api/accounts/unlock", { username: "nattarika", reason: "ทดสอบรอบที่ 290" }));
-  await show("staff", await call("POST", "/api/accounts/unlock", { username: "nattarika", reason: "ทดสอบรอบที่ 290" }, staff));
-  await show("ฝ่ายบุคคล", await call("POST", "/api/accounts/unlock", { username: "nattarika", reason: "ทดสอบรอบที่ 290" }, hr));
+  await show("ไม่ล็อกอิน", await call("POST", "/api/accounts/unlock", { username: TARGET, reason: "ทดสอบรอบที่ 290" }));
+  await show("staff", await call("POST", "/api/accounts/unlock", { username: TARGET, reason: "ทดสอบรอบที่ 290" }, staff));
+  await show("ฝ่ายบุคคล", await call("POST", "/api/accounts/unlock", { username: TARGET, reason: "ทดสอบรอบที่ 290" }, hr));
 
   console.log("\n3. ดูบัญชีที่ถูกล็อก — ล็อกบัญชีหนึ่งใบไว้จริงก่อนถาม");
-  const before = await sql`select username, locked_until, lock_level from public.user_accounts where username = 'nattarika'`;
-  await sql`update public.user_accounts set locked_until = now() + interval '10 minutes', lock_level = 2 where username = 'nattarika'`;
+  const before = await sql`select username, locked_until, lock_level from public.user_accounts where username = ${TARGET}`;
+  await sql`update public.user_accounts set locked_until = now() + interval '10 minutes', lock_level = 2 where username = ${TARGET}`;
   try {
     await show("ไม่ล็อกอิน", await call("GET", "/api/accounts/unlock", undefined, ""));
     await show("staff", await call("GET", "/api/accounts/unlock", undefined, staff));
@@ -54,7 +57,7 @@ try {
   } finally {
     /* คืนค่าเดิมทุกครั้ง */
     const b = before[0];
-    await sql`update public.user_accounts set locked_until = ${b?.locked_until ?? null}, lock_level = ${b?.lock_level ?? 0} where username = 'nattarika'`;
+    await sql`update public.user_accounts set locked_until = ${b?.locked_until ?? null}, lock_level = ${b?.lock_level ?? 0} where username = ${TARGET}`;
     console.log("  (คืนสถานะล็อกของบัญชีทดสอบกลับแล้ว)");
   }
 } finally {

@@ -12,6 +12,8 @@
 import postgres from "postgres";
 import { localStack } from "../r277/local-stack.mjs";
 
+const need = (k) => { const v = process.env[k]; if (!v) { console.error(`ต้องตั้ง ${k} ก่อน (ชื่อผู้ใช้ไม่ฝังในสคริปต์)`); process.exit(2); } return v; };
+
 const BASE = process.env.APP_URL ?? "http://127.0.0.1:3290";
 const PW = process.env.TESTPW;
 if (!PW) { console.error("ต้องตั้ง TESTPW (รหัสของบัญชีทดสอบในสแตกในเครื่อง)"); process.exit(2); }
@@ -76,9 +78,9 @@ try {
 
   const who = {
     "ไม่ล็อกอิน": { jar: "" },
-    "staff": await signIn("kamonchanok"),
-    "ฝ่ายขาย": await signIn("chananchida"),
-    "แม่บ้าน": await signIn("bunma"),
+    "staff": await signIn(need("QA_STAFF")),
+    "ฝ่ายขาย": await signIn(need("QA_SALES")),
+    "แม่บ้าน": await signIn(need("QA_OTHER")),
   };
   for (const [name, w] of Object.entries(who)) {
     if (name !== "ไม่ล็อกอิน" && !w.ok) { console.error(`ล็อกอิน ${name} ไม่สำเร็จ — รหัสใน TESTPW ถูกไหม`); process.exit(2); }

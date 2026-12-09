@@ -10,6 +10,8 @@
  */
 import postgres from "postgres";
 
+const need = (k) => { const v = process.env[k]; if (!v) { console.error(`ต้องตั้ง ${k} ก่อน (ชื่อผู้ใช้ไม่ฝังในสคริปต์)`); process.exit(2); } return v; };
+
 const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
 const url = arg("--url") || process.env.DB_URL;
 if (!url) { console.error("ต้องมี --url"); process.exit(2); }
@@ -47,9 +49,9 @@ try {
    * ซึ่งปลอดภัยแต่ไม่ได้ทดสอบการชนกันเลย — ตัวแปรให้ตั้งทับได้
    */
   const u = (name) => sql`select a.user_id, a.employee_id from public.user_accounts a where a.username = ${name} limit 1`;
-  const [gm]  = await u(process.env.QA_GM ?? "prasert");       /* หัวหน้าของพนักงานทดสอบ + อนุมัติค่าคอม */
-  const [pm]  = await u(process.env.QA_PM ?? "chanikan");      /* ปิดใบงานโปรเจกต์ */
-  const [emp] = await u(process.env.QA_EMP ?? "kamonchanok");  /* เจ้าของใบลา */
+  const [gm]  = await u(need("QA_GM"));       /* หัวหน้าของพนักงานทดสอบ + อนุมัติค่าคอม */
+  const [pm]  = await u(need("QA_PM"));      /* ปิดใบงานโปรเจกต์ */
+  const [emp] = await u(need("QA_EMP"));  /* เจ้าของใบลา */
   if (!gm || !pm || !emp) { console.error("ไม่เจอบัญชีทดสอบในสแตกในเครื่อง (ต้อง seed ก่อน)"); process.exit(2); }
 
   head(`1. อนุมัติใบลาใบเดียวกัน ${N} ครั้งพร้อมกัน`);

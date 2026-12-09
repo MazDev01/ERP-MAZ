@@ -12,6 +12,8 @@
  */
 import postgres from "postgres";
 
+const need = (k) => { const v = process.env[k]; if (!v) { console.error(`ต้องตั้ง ${k} ก่อน (ชื่อผู้ใช้ไม่ฝังในสคริปต์)`); process.exit(2); } return v; };
+
 const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
 const url = arg("--url") || process.env.DB_URL;
 if (!url) { console.error("ต้องมี --url"); process.exit(2); }
@@ -88,7 +90,7 @@ try {
       values ('R290-LV2', ${D}, 'ลาไม่รับค่าจ้าง', ${lv2[0].d}, ${lv2[1].d}, 2, 'ทดสอบ', 'approved', 'gm')`;
 
     /* ── ถามระบบในฐานะฝ่ายบุคคล ── */
-    const [hr] = await tx`select user_id from public.user_accounts where username = 'paweena' limit 1`;
+    const [hr] = await tx`select user_id from public.user_accounts where username = ${need("QA_HR")} limit 1`;
     await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: hr.user_id, role: "authenticated" })}, true)`;
     await tx`set local role authenticated`;
     const rows = await tx`select * from public.payroll_lines(${MONTH}, '{}'::jsonb, '{}'::jsonb)`;
