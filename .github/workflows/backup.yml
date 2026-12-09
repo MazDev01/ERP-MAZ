@@ -1,0 +1,131 @@
+#
+# สำรองข้อมูลอัตโนมัติ แล้วซ้อมกู้คืนทุกครั้ง (รอบที่ 282)
+#
+# ทำไมต้องซ้อมกู้คืนทุกครั้ง — ไฟล์สำรองที่กู้ไม่ได้อันตรายกว่าไม่มีไฟล์
+# เพราะทำให้เลิกหาทางสำรองทางอื่น งานนี้จึงไม่จบแค่ได้ไฟล์
+# ต้องกู้ไฟล์นั้นลงฐานข้อมูลเปล่าจริง ๆ แล้วนับแถวทุกตารางให้ตรงกับต้นทาง
+# ไม่ตรงเมื่อไรถือว่าการสำรองของวันนั้นล้มเหลว
+#
+# ความลับอยู่ใน Environment ชื่อ production-backup (ไม่ใช่ repository secrets)
+# ตั้ง Deployment branches ของ environment นั้นให้เป็น main เท่านั้น
+#   SUPABASE_DB_URL     ที่อยู่ฐานข้อมูลจริงของบัญชี backup_reader ซึ่งอ่านได้อย่างเดียว
+#                       (รอบที่ 283 — ห้ามใช้ที่อยู่ของบัญชี postgres ที่ทำได้ทุกอย่าง)
+#   BACKUP_PASSPHRASE   รหัสผ่านที่ใช้เข้ารหัสไฟล์สำรอง เก็บไว้ที่อื่นด้วย
+#                       ถ้ารหัสนี้หาย ไฟล์สำรองทุกไฟล์เปิดไม่ได้อีกเลย
+#
+# ไฟล์ที่ได้เก็บเป็น artifact 30 วัน และเข้ารหัสไว้เสมอ
+# ตัวงานเองก็ถอดรหัสไฟล์ก่อนซ้อมกู้ จึงได้ตรวจด้วยว่าไฟล์ที่เก็บไว้เปิดได้จริง
+#
+name: สำรองข้อมูลรายวัน
+
+on:
+  schedule:
+    # 19:00 UTC = 02:00 ของวันถัดไปตามเวลาไทย
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: สำรองแล้วซ้อมกู้คืน
+    runs-on: ubuntu-latest
+    # ความลับอยู่ใน environment ชื่อ production-backup ซึ่งตั้งไว้ให้รันได้จาก main เท่านั้น
+    # ใครเปิด branch ใหม่แล้วแก้ไฟล์นี้เพื่อดูดข้อมูลออก ก็จะหยิบความลับไปไม่ได้
+    environment: production-backup
+    timeout-minutes: 45
+    env:
+      PGIMAGE: public.ecr.aws/supabase/postgres:17.6.1.143
+      PGPASS: ci-local-only
+      DBURL: postgresql://postgres:ci-local-only@127.0.0.1:55434/postgres
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: ติดตั้งแพ็กเกจ
+        run: npm ci
+
+      - name: อ่านข้อมูลจากฐานข้อมูลจริง
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "ยังไม่ได้ตั้งความลับ SUPABASE_DB_URL" >&2
+            exit 1
+          fi
+          node tools/backup-dump.mjs --url "$SUPABASE_DB_URL" --out backup.json
+          echo "STAMP=$(date -u -d '+7 hours' +%Y%m%d-%H%M)" >> "$GITHUB_ENV"
+
+      # เข้ารหัสก่อนแล้วค่อยซ้อมกู้จากไฟล์ที่ถอดรหัสออกมา
+      # จะได้รู้ด้วยว่าไฟล์ที่เก็บไว้เปิดได้จริง ไม่ใช่เพิ่งมารู้ตอนข้อมูลหาย
+      - name: เข้ารหัสไฟล์สำรอง
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "ยังไม่ได้ตั้งความลับ BACKUP_PASSPHRASE" >&2
+            exit 1
+          fi
+          gpg --batch --yes --symmetric --cipher-algo AES256 \
+            --passphrase "$BACKUP_PASSPHRASE" \
+            --output "erp-maz-$STAMP.json.gpg" backup.json
+          rm -f backup.json
+          ls -lh "erp-maz-$STAMP.json.gpg"
+
+      - name: เปิดฐานข้อมูลเปล่าสำหรับซ้อมกู้คืน
+        run: |
+          docker run -d --name erp-maz-restore \
+            -e POSTGRES_PASSWORD="$PGPASS" \
+            -p 127.0.0.1:55434:5432 "$PGIMAGE"
+          for i in $(seq 1 120); do
+            s=$(docker inspect --format '{{.State.Health.Status}}' erp-maz-restore 2>/dev/null || echo starting)
+            [ "$s" = "healthy" ] && break
+            sleep 2
+          done
+          if [ "$s" != "healthy" ]; then
+            docker logs erp-maz-restore | tail -40
+            echo "ฐานข้อมูลสำหรับซ้อมกู้คืนไม่พร้อม" >&2
+            exit 1
+          fi
+
+      # SKIP_SEED=1 — ต้องเป็นฐานข้อมูลเปล่าจริง ๆ ถึงจะนับแถวเทียบกับไฟล์ได้ตรงตัว
+      - name: ลงโครงฐานข้อมูลจาก migration ทั้งหมด
+        env:
+          PSQL_CMD: docker exec -i erp-maz-restore psql -U postgres -d postgres
+          PSQL_ADMIN_CMD: docker exec -i erp-maz-restore psql -U supabase_admin -d postgres
+          SKIP_SEED: "1"
+        run: bash tools/ci/setup-db.sh "$DBURL"
+
+      - name: ถอดรหัสแล้วกู้คืนลงฐานข้อมูลเปล่า
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          gpg --batch --yes --quiet --decrypt \
+            --passphrase "$BACKUP_PASSPHRASE" \
+            --output backup.json "erp-maz-$STAMP.json.gpg"
+          node tools/restore.mjs --file backup.json --url "$DBURL" --wipe
+
+      - name: นับแถวทุกตารางให้ตรงกับต้นทาง
+        run: node tools/ci/verify-restore.mjs --file backup.json --url "$DBURL"
+
+      # เก็บเฉพาะไฟล์ที่เข้ารหัสแล้ว ไฟล์ดิบไม่ขึ้นไปไหนทั้งนั้น
+      - name: เก็บไฟล์สำรองไว้ 30 วัน
+        uses: actions/upload-artifact@v4
+        with:
+          name: erp-maz-backup-${{ github.run_id }}
+          path: erp-maz-*.json.gpg
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: เก็บกวาด
+        if: always()
+        run: |
+          rm -f backup.json
+          docker rm -f erp-maz-restore || true

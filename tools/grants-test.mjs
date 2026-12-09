@@ -185,6 +185,8 @@ try {
     "push_drop(uuid)",
     /* รอบที่ 281 — ตัวช่วยเทียบชื่อผู้ตรวจงาน ใช้ภายใน task_review เท่านั้น */
     "task_who_key(text)",
+    /* รอบที่ 283 — ทะเบียนผู้ใช้สำหรับงานสำรอง เรียกได้เฉพาะบัญชี backup_reader */
+    "backup_auth_users()",
   ];
   const noAuthAll = await sql`
     select p.oid::regprocedure::text sig

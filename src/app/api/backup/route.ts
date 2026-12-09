@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import backupTables from "@/lib/backup-tables.json";
 import { adminSupabase, serverSupabase } from "@/lib/supabase/server";
 import { LIMITS, clientIp, rateGate, rateHit, tooMany } from "@/lib/rate-limit";
 
@@ -23,44 +24,7 @@ import { LIMITS, clientIp, rateGate, rateHit, tooMany } from "@/lib/rate-limit";
  */
 
 /** ตารางที่สำรอง — ระบุชื่อตรง ๆ ไม่กวาดทั้ง schema เพื่อไม่ให้ของใหม่หลุดมาโดยไม่ได้ตรวจ */
-const TABLES = [
-  /* ทะเบียนคนและบัญชีเข้าระบบ */
-  "employees", "user_accounts", "salary_steps", "work_hours",
-  /* เวลาทำงานและคำขอ */
-  "punches", "time_edits", "time_reviews", "wfh_notices",
-  "leave_requests", "leave_entitlements", "leave_types", "leave_clash_ok",
-  "ot_requests", "expense_claims", "expense_fuel_rows", "expense_income_rows", "expense_other_rows",
-  /* เงินเดือน */
-  "pay_periods", "pay_approvals", "pay_adjusts", "pay_extras", "pay_reopens",
-  "payruns", "payslips", "payslip_lines", "payslip_reads",
-  /* ค่าคอมมิชชันที่ผู้จัดการทั่วไปอนุมัติแล้ว — เป็นเงินที่ต้องจ่าย ถ้าหายต้องคิดใหม่ทั้งเดือน
-     (ตกสำรวจมาตั้งแต่รอบที่ 238 ที่เพิ่งเพิ่มตารางนี้ · เจอตอน QA Round 7) */
-  "commissions",
-  /* งานขาย */
-  "customers", "customer_activities", "customer_changes",
-  "presales_requests", "presales_rounds", "presales_notes", "presales_templates", "proposal_templates",
-  "quotations", "quotation_revisions", "deals", "deal_contracts", "deal_contract_docs", "deal_installments",
-  "followup_cols", "followup_cards", "followup_moves",
-  /* โครงการ */
-  "projects", "project_tasks", "project_acts", "project_chat", "project_docs",
-  "project_drafts", "project_inbox", "project_transfers",
-  "pm_events", "pm_event_edits", "task_asks", "task_reviews", "task_talks",
-  "review_rounds", "review_comments", "review_files",
-  /* บัญชี */
-  "invoices", "invoice_collections", "payments", "receipts", "wht_rows",
-  "billing_requests", "bill_scans", "job_orders", "ad_contents", "ad_runs",
-  /* ของระบบ */
-  "system_settings", "approval_routes", "approval_routes_pos", "expense_kind_routes",
-  /* ใครยื่นคำขอชนิดไหนได้บ้าง — ฝ่ายบุคคลตั้งไว้ ถ้าหายทุกคนกลับไปยื่นได้หมดหรือยื่นไม่ได้เลย
-     (ตกสำรวจมาแต่แรก · เจอตอนแก้ BUG-01) */
-  "request_rights",
-  "holidays", "work_areas", "doc_counters", "announcements",
-  "attachments", "lead_files", "notify_settings", "user_prefs",
-  "setting_log", "audit_log",
-  /* การผูกกลุ่มและบัญชี LINE — ไม่มีสองตารางนี้ ต้องเชิญบอทเข้ากลุ่มใหม่
-     และให้พนักงานทุกคนผูกบัญชีใหม่ทีละคน (รอบที่ 261) */
-  "line_chats", "line_users",
-] as const;
+const TABLES = backupTables.tables as readonly string[];
 
 /*
  * ตารางที่ตั้งใจไม่สำรอง พร้อมเหตุผล — อย่าเพิ่มโดยไม่อ่านตรงนี้ก่อน
