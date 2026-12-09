@@ -1,3 +1,4 @@
+import { csrfGuard } from "@/lib/csrf";
 import { lineReady, lineSay } from "@/lib/line/send";
 import { serverSupabase } from "@/lib/supabase/server";
 
@@ -11,7 +12,11 @@ import { serverSupabase } from "@/lib/supabase/server";
  */
 export const runtime = "nodejs";
 
-export async function POST() {
+export async function POST(request: Request) {
+  /* ด่านกันคำขอข้ามเว็บไซต์ (R4-03) — ต้องมาก่อนทุกอย่าง ก่อนแตะฐานข้อมูลด้วยซ้ำ */
+  const notMine = csrfGuard(request);
+  if (notMine) return notMine;
+
   const sb = await serverSupabase();
   if (!sb) return Response.json({ ok: false, reason: "no_backend" }, { status: 500 });
   const { data: user } = await sb.auth.getUser();

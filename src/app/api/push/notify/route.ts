@@ -1,3 +1,4 @@
+import { csrfGuard } from "@/lib/csrf";
 import { notifyDoc } from "@/lib/supabase/push";
 
 /*
@@ -18,6 +19,10 @@ async function signedIn() {
 }
 
 export async function POST(request: Request) {
+  /* ด่านกันคำขอข้ามเว็บไซต์ (R4-03) — มาก่อนทุกอย่าง ก่อนแตะฐานข้อมูลด้วยซ้ำ */
+  const notMine = csrfGuard(request);
+  if (notMine) return notMine;
+
   if (!(await signedIn())) {
     return Response.json({ ok: false, reason: "no_session" }, { status: 401 });
   }

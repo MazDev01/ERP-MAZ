@@ -1,3 +1,4 @@
+import { csrfGuard } from "@/lib/csrf";
 import type { PushPayload } from "@/lib/push-scenarios";
 import { pushToMe } from "@/lib/supabase/push";
 
@@ -9,6 +10,7 @@ import { pushToMe } from "@/lib/supabase/push";
  * จากฝั่งเซิร์ฟเวอร์ตรง ๆ ไม่ผ่านทางนี้
  */
 import { serverSupabase } from "@/lib/supabase/server";
+import { LIMITS, clientIp, rateGate, rateHit, tooMany } from "@/lib/rate-limit";
 
 /*
  * ทางนี้ต้องมี session เสมอ — ยังไม่ล็อกอินก็ไม่มีเครื่องของตัวเองให้ส่งถึง
@@ -16,15 +18,33 @@ import { serverSupabase } from "@/lib/supabase/server";
  */
 async function signedIn() {
   const sb = await serverSupabase();
-  if (!sb) return false;
+  if (!sb) return null;
   const { data } = await sb.auth.getUser();
-  return Boolean(data.user);
+  return data.user?.id ?? null;
 }
 
 export async function POST(request: Request) {
-  if (!(await signedIn())) {
+  /* ด่านกันคำขอข้ามเว็บไซต์ (R4-03) — ต้องมาก่อนทุกอย่าง ก่อนแตะฐานข้อมูลด้วยซ้ำ */
+  const notMine = csrfGuard(request);
+  if (notMine) return notMine;
+
+  /*
+   * ด่านชั้นที่มาของคำขอ มาก่อนด่านล็อกอิน (R3-04)
+   * คำอธิบายข้างบนบอกว่ากั้นตั้งแต่ต้น แต่เดิมกั้นด้วย session
+   * ซึ่งเองก็ต้องถามฐานข้อมูลหนึ่งรอบ จึงยังเป็นช่องให้ยิงรัวได้ฟรี
+   */
+  const byIp = await rateHit("push-send-ip", clientIp(request), LIMITS.pushSend.limit, LIMITS.pushSend.window);
+  if (!byIp.ok) return tooMany(byIp.retryAfter);
+
+  const who = await signedIn();
+  if (!who) {
     return Response.json({ ok: false, reason: "no_session" }, { status: 401 });
   }
+
+  /* ชั้นบัญชี (SEC-04) — ทุกครั้งที่เรียกคือยิงข้อความเข้ามือถือคนอื่น
+     ไม่จำกัดคือเปิดช่องให้คนในสร้างเสียงรบกวนทั้งบริษัทได้ */
+  const quota = await rateGate(request, "push-send", LIMITS.pushSend, who);
+  if (!quota.ok) return tooMany(quota.retryAfter);
 
   let body: Record<string, unknown>;
   try {

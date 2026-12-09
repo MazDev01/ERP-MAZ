@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cleanHtml, textToHtml } from "@/lib/rich-text";
+import { safeHtml } from "@/lib/safe-html";
 
 /*
  * ช่องรายละเอียดงานของใบเสนอราคา
@@ -27,7 +28,20 @@ export function RichEditor({ value, onChange, disabled, placeholder, invalid, la
    */
   useEffect(() => {
     const el = ref.current;
-    if (el && el.innerHTML !== value) el.innerHTML = value;
+    if (!el) return;
+    /*
+     * ล้างก่อนใส่ลง DOM (R3-08)
+     *
+     * value มาจากคอลัมน์ body ในฐานข้อมูล ซึ่งมีคนเขียนลงไปตรง ๆ ได้
+     * innerHTML ไม่รัน <script> แต่รัน onerror ของ <img> กับ onload ของ <svg>
+     * ก่อนหน้านี้ตัวกันเหลือแค่ CSP ชั้นเดียว ถ้า CSP หลุดก็ไม่มีอะไรเหลือ
+     *
+     * ตัวล้างอนุญาตแท็กและ attribute ครอบชุดที่ cleanHtml เก็บไว้ทั้งหมด
+     * (b strong i em u ul ol li p br hr table thead tbody tr th td
+     *  กับ data-u data-g start colspan rowspan) เนื้อหาที่ถูกต้องจึงไม่เสีย
+     */
+    const clean = safeHtml(value);
+    if (el.innerHTML !== clean) el.innerHTML = clean;
   }, [value]);
 
   function emit() {
@@ -106,7 +120,8 @@ export function RichEditor({ value, onChange, disabled, placeholder, invalid, la
     range.deleteContents();
 
     const holder = document.createElement("div");
-    holder.innerHTML = clean;
+    /* วางจาก Word หรือเว็บอื่น — cleanHtml ล้างรูปแบบแล้ว ตัวนี้ล้างทางรันสคริปต์อีกชั้น */
+    holder.innerHTML = safeHtml(clean);
     const frag = document.createDocumentFragment();
     let last: ChildNode | null = null;
     while (holder.firstChild) {

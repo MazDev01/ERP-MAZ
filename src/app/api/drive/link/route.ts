@@ -1,3 +1,4 @@
+import { csrfGuard } from "@/lib/csrf";
 import "server-only";
 
 /*
@@ -39,6 +40,10 @@ async function accessToken(k: { id: string; secret: string; refresh: string }) {
 }
 
 export async function POST(request: Request) {
+  /* ด่านกันคำขอข้ามเว็บไซต์ (R4-03) — ต้องมาก่อนทุกอย่าง ก่อนแตะฐานข้อมูลด้วยซ้ำ */
+  const notMine = csrfGuard(request);
+  if (notMine) return notMine;
+
   const sb = await serverSupabase();
   const me = sb ? (await sb.auth.getUser()).data.user : null;
   if (!me) return Response.json({ ok: false, reason: "no_account" }, { status: 401 });

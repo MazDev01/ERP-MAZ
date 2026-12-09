@@ -2,6 +2,7 @@ import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, hasBackend } from "@/lib/supabase/env";
+import { LIMITS, clientIp, rateHit, tooMany } from "@/lib/rate-limit";
 
 /*
  * เปิดรอบตรวจงานของลูกค้า (รอบที่ 119)
@@ -39,15 +40,35 @@ export async function GET(request: Request, ctx: { params: Promise<{ token: stri
   const sb = admin();
   if (!sb) return Response.json({ ok: false, reason: "no_backend" }, { status: 503 });
 
-  const got = await sb.rpc("review_open", { p_token: decodeURIComponent(token), p_pass: pass });
+  /*
+   * จำกัดอัตราก่อนแตะฐานข้อมูล (SEC-04)
+   *
+   * สองถัง: เปิดดูทั่วไป กับการส่งรหัสมาด้วย
+   * ถังที่สองเข้มกว่า เพราะเป็นทางเดียวที่ใช้เดารหัสได้
+   * นับต่อที่มาของคำขอ ไม่ใช่ต่อลิงก์ ไม่งั้นคนยิงเปลี่ยนลิงก์ก็หลุด
+   * (การถ่วงเวลาต่อลิงก์อยู่ในฐานข้อมูลอีกชั้นหนึ่ง)
+   */
+  const ip = clientIp(request);
+  const gate = pass ? LIMITS.reviewPass : LIMITS.reviewOpen;
+  const quota = await rateHit(pass ? "review-pass" : "review-open", ip, gate.limit, gate.window);
+  if (!quota.ok) return tooMany(quota.retryAfter);
+
+  const got = await sb.rpc("review_open", {
+    p_token: decodeURIComponent(token),
+    p_pass: pass,
+    p_ip: ip,
+  });
   if (got.error || !got.data) return Response.json({ ok: false, reason: "not_found" }, { status: 404 });
 
   const out = got.data as {
     ok?: boolean;
     reason?: string;
+    retryAfter?: number;
     round?: { expired?: boolean; expiresAt?: string };
     files?: FileOut[];
   };
+  /* เดารหัสผิดบ่อยเกิน — ตอบ 429 พร้อมบอกว่าต้องรออีกนานเท่าไร */
+  if (out.reason === "too_many") return tooMany(out.retryAfter ?? 60);
   /* ต้องใส่รหัส — ตอบ 401 พร้อมเหตุผล ไม่ส่งข้อมูลงานออกไปเลย */
   if (out.reason === "need_pass") return Response.json(out, { status: 401, headers: { "cache-control": "no-store" } });
   if (!out.ok) return Response.json(out, { status: 404 });
