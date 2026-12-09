@@ -51,3 +51,6 @@ certificates
 
 # ความลับที่เครื่องมือในเครื่องเขียนออกมา (รหัสของ backup_reader, passphrase) — ห้ามขึ้น git
 /tools/out/
+
+# รายการรหัสที่เคยหลุด ใช้ให้ด่านก่อนเปิดใช้งานจริงตรวจ — ห้ามขึ้น git
+/tools/golive/*.local.txt
