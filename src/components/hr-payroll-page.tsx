@@ -60,6 +60,7 @@ import {
   type ComSource,
   type PayLine,
   GROUP_LABEL,
+  ssBaseOf,
 } from "@/lib/hr-data";
 import { reopenPayrunWithReason, sendPayrollToCeo, useHr } from "@/lib/hr-store";
 import { closePayrunFlow } from "@/lib/flow";
@@ -1147,8 +1148,8 @@ function PayDetail({
 
       <Sect title="รายการหัก">
         <Kv>
-          <Row k="ฐานคิดประกันสังคม" v={`${baht(Math.min(c.base, cap.ceiling))} บาท`} num />
-          <Row k="เพดานปีนี้" v={`${baht(cap.ceiling)} บาท · หักสูงสุด ${baht(cap.max)} บาท`} num />
+          <Row k="ฐานคิดประกันสังคม" v={`${baht(ssBaseOf(c.base, range.to))} บาท`} num />
+          <Row k="ช่วงที่คิดได้ปีนี้" v={`${baht(cap.floor)} – ${baht(cap.ceiling)} บาท · หักสูงสุด ${baht(cap.max)} บาท`} num />
           <Row k={`ประกันสังคม ${settings().rates.socialSecurity}%`} v={`${baht(c.ss)} บาท`} num />
           {c.lateMin > 0 && <Row k={`หักมาสาย ${c.lateMin} นาที`} v={`${baht(c.late)} บาท`} num />}
           {/* ขาดงานและลาไม่รับค่าจ้าง หักเต็มวันตามค่าจ้างรายวัน (เจ้าของตัดสิน 6 ต.ค. 2569) */}

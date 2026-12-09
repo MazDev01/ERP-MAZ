@@ -281,7 +281,11 @@ export type WhtChange = { key: string; at: string; rate: number };
  * เพดานประกันสังคมตามช่วงปี พ.ศ. (Full Proposal · M5 "เพดานประกันสังคมบันทึกล่วงหน้าเป็นช่วงปี")
  * ceiling = ฐานเงินเดือนสูงสุดที่คิด · max = เงินสมทบสูงสุดต่อเดือน
  */
-export type SsCeiling = { from: number; to: number; ceiling: number; max: number };
+/* ฐานค่าจ้างขั้นต่ำที่ใช้คิดเงินสมทบ — ค่าที่ใช้จริงอ่านจากตาราง ss_wage_bands ในฐานข้อมูล
+   ค่านี้มีไว้เติมให้เครื่องที่บันทึกตั้งค่าไว้ก่อนรอบที่ 291 เท่านั้น */
+export const SS_FLOOR_DEFAULT = 1650;
+
+export type SsCeiling = { from: number; to: number; ceiling: number; max: number; floor: number };
 
 export type PosRoute = Record<string, { leave?: string; ot?: string; expense?: string }>;
 
@@ -450,9 +454,9 @@ export const DEFAULT_SETTINGS: SystemSettings = {
   rateHistory: [],
   attHistory: [],
   ssCeiling: [
-    { from: 2569, to: 2571, ceiling: 17500, max: 875 },
-    { from: 2572, to: 2574, ceiling: 20000, max: 1000 },
-    { from: 2575, to: 9999, ceiling: 23000, max: 1150 },
+    { from: 2569, to: 2571, ceiling: 17500, max: 875, floor: 1650 },
+    { from: 2572, to: 2574, ceiling: 20000, max: 1000, floor: 1650 },
+    { from: 2575, to: 9999, ceiling: 23000, max: 1150, floor: 1650 },
   ],
   whtHistory: [],
   /* ไม่ปิดเมนูไหนไว้ตั้งแต่ต้น (รอบที่ 156) */
@@ -536,7 +540,12 @@ function fill(v: SystemSettings): SystemSettings {
     rateHistory: Array.isArray(v.rateHistory) ? v.rateHistory : [],
     /* หมวดนี้เพิ่ม 29 ก.ย. 2569 — เครื่องที่บันทึกไว้ก่อนยังไม่มีประวัติเวลาทำงาน */
     attHistory: Array.isArray(v.attHistory) ? v.attHistory : [],
-    ssCeiling: Array.isArray(v.ssCeiling) && v.ssCeiling.length ? v.ssCeiling : DEFAULT_SETTINGS.ssCeiling,
+    /* ช่องขั้นต่ำเพิ่มรอบที่ 291 — ของที่บันทึกไว้ก่อนยังไม่มี เติมขั้นต่ำตามกฎหมายให้
+       (ฐานคิดเงินสมทบของกฎหมายคือช่วง ขั้นต่ำ ถึง เพดาน ไม่ใช่ 0 ถึง เพดาน) */
+    ssCeiling:
+      Array.isArray(v.ssCeiling) && v.ssCeiling.length
+        ? v.ssCeiling.map((c) => ({ ...c, floor: c.floor ?? SS_FLOOR_DEFAULT }))
+        : DEFAULT_SETTINGS.ssCeiling,
     whtHistory: Array.isArray(v.whtHistory) ? v.whtHistory : [],
     issuers:
       Array.isArray(v.issuers) && v.issuers.length

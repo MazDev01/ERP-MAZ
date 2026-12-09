@@ -20,6 +20,21 @@ if (!url) { console.error("ต้องมี --url"); process.exit(2); }
 if (!/@(127\.0\.0\.1|localhost)[:/]/.test(url)) { console.error("ฐานข้อมูลในเครื่องเท่านั้น"); process.exit(2); }
 
 const MONTH = arg("--month") || "2026-12";
+
+/*
+ * ค่าที่ใช้คิดด้วยมือ "ต้องมาจากกฎหมาย" ไม่ใช่จากค่าที่ระบบตั้งไว้
+ * ประกันสังคม (ประกาศกระทรวงแรงงาน) — ลูกจ้างส่ง 5% ของค่าจ้าง
+ * ฐานที่ใช้คิดคือช่วง ขั้นต่ำ 1,650 บาท ถึงเพดานของช่วงเวลานั้น
+ */
+const LAW_SS_RATE = 0.05;
+const LAW_SS_FLOOR = 1650;
+const LAW_SS_BANDS = [
+  { from: "1900-01-01", to: "2025-12-31", ceiling: 15000 },
+  { from: "2026-01-01", to: "2028-12-31", ceiling: 17500 },
+  { from: "2029-01-01", to: "2031-12-31", ceiling: 20000 },
+  { from: "2032-01-01", to: "9999-12-31", ceiling: 23000 },
+];
+const lawCeilingOn = (iso) => LAW_SS_BANDS.filter((b) => b.from <= iso && iso <= b.to).pop().ceiling;
 const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 let pass = 0, fail = 0;
 const head = (t) => console.log(`\n══ ${t} ══`);
@@ -43,12 +58,17 @@ try {
     const [{ c: CEIL }] = await tx`select public.ss_ceiling_on(public.cycle_to(${MONTH})) c`;
     const TOTAL_DAYS = Math.round((Date.parse(cTo) - Date.parse(cFrom)) / 86400000) + 1;
     console.log(`รอบ ${MONTH}: ${String(cFrom).slice(0, 10)} ถึง ${String(cTo).slice(0, 10)} = ${TOTAL_DAYS} วัน`);
+    const [{ i: CTO_ISO }] = await tx`select to_char(public.cycle_to(${MONTH}), 'YYYY-MM-DD') i`;
+    const LAW_CEIL = lawCeilingOn(CTO_ISO);
+    console.log(`ตามกฎหมาย (ไม่ได้อ่านจากระบบ): อัตราลูกจ้าง ${LAW_SS_RATE * 100}% · ฐานคิดเงินสมทบ ${LAW_SS_FLOOR} ถึง ${LAW_CEIL} บาท`);
+    if (Number(SSR) !== LAW_SS_RATE) console.log(`   เตือน: อัตราที่ระบบตั้งไว้ ${Number(SSR) * 100}% ไม่เท่าอัตราตามกฎหมาย`);
+    if (Number(CEIL) !== LAW_CEIL) console.log(`   เตือน: เพดานที่ระบบใช้ ${CEIL} ไม่เท่าเพดานตามกฎหมาย ${LAW_CEIL}`);
     console.log(`ค่าตั้งค่า: ชม./วัน ${HOURS} · วันทำการ/เดือน ${DPM} · ประกันสังคม ${Number(SSR) * 100}% · เพดาน ${CEIL} · โอทีหลังเลิกงาน ×${OT15}`);
     console.log("สูตรที่ระบบใช้ (public.payroll_lines)");
     console.log("   ฐานรายเดือน = เงินเดือน × วันที่อยู่ในรอบ ÷ วันทั้งรอบ");
     console.log("   ฐานรายวัน   = (เงินเดือน ÷ วันทำการต่อเดือน) × วันที่มาตอกบัตร");
     console.log("   ค่าล่วงเวลา = Σ(ชั่วโมง × ตัวคูณของวันนั้น) × (เงินเดือน ÷ 30 ÷ ชม.ต่อวัน)");
-    console.log("   ประกันสังคม = min(ฐาน, เพดาน) × อัตรา");
+    console.log("   ประกันสังคม = min(max(ฐาน, ขั้นต่ำ), เพดาน) × อัตรา");
     console.log("   หักลาไม่รับค่าจ้าง = วัน × (เงินเดือน ÷ 30)");
     console.log("   รวมก่อนหัก = ฐาน + โอที + ค่าคอม + เงินจูงใจ + ค่าตำแหน่ง + ปรับปรุง");
     console.log("   สุทธิ = รวมก่อนหัก − ประกันสังคม − มาสาย − ขาดงาน − ลาไม่รับค่าจ้าง + เบิกคืน");
@@ -69,6 +89,7 @@ try {
     const C = await mk("R290-3", "ทดลองงาน", "probat", 15000);
     const D = await mk("R290-4", "ลาไม่รับค่าจ้าง", "full", 20000);
     const E = await mk("R290-5", "ฐานสูงกว่าเพดาน", "full", 60000);
+    const F = await mk("R290-6", "ค่าจ้างต่ำกว่าขั้นต่ำ", "probat", 15000);
 
     /* โอที 10 ชั่วโมงหลังเลิกงาน (วันทำการ) */
     const [wd] = await tx`select min(d) d from public.workdays_in(${cFrom}::date, ${cTo}::date) d where d <= (now() at time zone 'Asia/Bangkok')::date`;
@@ -82,6 +103,12 @@ try {
     for (const { d } of days) {
       await tx`insert into public.punches (employee_id, type, at, work_date, geo_status)
         values (${C}, 'in', (${d}::date + interval '8 hours') at time zone 'Asia/Bangkok', ${d}, 'inside')`;
+    }
+
+    /* กรณีที่ 6 มาตอกบัตรแค่ 2 วัน — ค่าจ้างในงวดจึงต่ำกว่าฐานขั้นต่ำของประกันสังคม */
+    for (const { d } of days.slice(0, 2)) {
+      await tx`insert into public.punches (employee_id, type, at, work_date, geo_status)
+        values (${F}, 'in', (${d}::date + interval '8 hours') at time zone 'Asia/Bangkok', ${d}, 'inside')`;
     }
 
     /* ลาไม่รับค่าจ้าง 2 วัน */
@@ -99,7 +126,10 @@ try {
 
     const perHour = (full) => full / 30 / Number(HOURS);
     const perDay = (full) => full / 30;
-    const ssOf = (base) => r2(Math.min(base, Number(CEIL)) * Number(SSR));
+    /* คิดด้วยมือตามกฎหมาย — ไม่อ่านอัตราหรือเพดานจากระบบ
+       ไม่มีค่าจ้างในงวดนั้นเลยไม่ต้องส่งเงินสมทบ จึงไม่ดันขึ้นขั้นต่ำ */
+    const ssOf = (base) =>
+      base <= 0 ? 0 : r2(Math.min(Math.max(base, LAW_SS_FLOOR), LAW_CEIL) * LAW_SS_RATE);
 
     head("กรณีที่ 1 · พนักงานรายเดือน อยู่ครบรอบ เงินเดือน 20,000");
     {
@@ -107,10 +137,14 @@ try {
       const base = r2(20000 * TOTAL_DAYS / TOTAL_DAYS);
       console.log(`   ฐาน = 20000 × ${TOTAL_DAYS}/${TOTAL_DAYS} = ${base}`);
       const ss = ssOf(base);
-      console.log(`   ประกันสังคม = min(${base}, ${CEIL}) × ${SSR} = ${ss}`);
+      console.log(`   ประกันสังคม = min(max(${base}, ${LAW_SS_FLOOR}), ${LAW_CEIL}) × ${LAW_SS_RATE} = ${ss}`);
+      console.log(`   เงินเดือน 20,000 สูงกว่าเพดาน ${LAW_CEIL} จึงหักเท่าเพดาน = 875 บาทพอดี`);
       const net = r2(base - ss);
       console.log(`   สุทธิ = ${base} − ${ss} = ${net}`);
-      cmp("ฐาน", base, r.base); cmp("ประกันสังคม", ss, r.ss); cmp("สุทธิ", net, r.net);
+      cmp("ฐาน", base, r.base);
+      cmp("ประกันสังคม (กฎหมายบอก 875)", 875, r.ss);
+      cmp("ประกันสังคมที่คิดด้วยมือต้องได้ 875", ss, 875);
+      cmp("สุทธิ", net, r.net);
     }
 
     head("กรณีที่ 2 · มีโอที 5 ชั่วโมงหลังเลิกงาน เงินเดือน 20,000");
@@ -192,6 +226,20 @@ try {
       console.log("   หมายเหตุ: ในโค้ดเขียนไว้ว่าภาษีหัก ณ ที่จ่ายไม่ทำในระบบ สำนักงานบัญชีทำ — เป็นการตัดสินใจของเจ้าของ ไม่ใช่ความผิดพลาดของสูตร");
       const hasTax = Object.keys(r).some((k) => /tax|wht|withhold/i.test(k));
       console.log(`   ตรวจช่องในผลลัพธ์: มีช่องภาษีไหม = ${hasTax ? "มี" : "ไม่มี"}`);
+    }
+
+    head(`กรณีที่ 6 · ค่าจ้างในงวดต่ำกว่าฐานขั้นต่ำ ${LAW_SS_FLOOR} บาท (ทดลองงาน มาทำงาน 2 วัน)`);
+    {
+      const r = by.get("R290-6");
+      const rate = r2(15000 / Number(DPM));
+      const base = r2(rate * 2);
+      console.log(`   ค่าแรงต่อวัน = 15000 ÷ ${DPM} = ${rate}`);
+      console.log(`   ฐาน = ${rate} × 2 วัน = ${base} (ต่ำกว่าขั้นต่ำ ${LAW_SS_FLOOR})`);
+      const ss = ssOf(base);
+      console.log(`   กฎหมาย: ฐานคิดเงินสมทบดันขึ้นเป็น ${LAW_SS_FLOOR} → ${LAW_SS_FLOOR} × ${LAW_SS_RATE} = ${ss}`);
+      cmp("ฐานค่าจ้าง", base, r.base);
+      cmp("ประกันสังคม (กฎหมายบอก 82.50)", 82.5, r.ss);
+      cmp("สุทธิ", r2(base - ss), r.net);
     }
 
     console.log(`\nเทียบทั้งหมด ตรง ${pass} · ต่าง ${fail}`);
