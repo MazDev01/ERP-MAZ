@@ -305,15 +305,20 @@ export function useAllClaims() {
   return store.useAll();
 }
 
-/** หัวหน้าอนุมัติใบเบิกของเดือนนั้น */
+/**
+ * หัวหน้าอนุมัติใบเบิกของเดือนนั้น
+ * claimId = รหัสใบจริง หน้าอนุมัติส่งมาด้วยเสมอเมื่อต่อฐานข้อมูล
+ * เดือนเดียวกันมีใบของบทบาทเดียวกันได้หลายใบ เพราะตำแหน่งหนึ่งมีพนักงานหลายคน
+ */
 export async function approveClaim(
   role: Role,
   month: string,
   comment: string,
+  claimId?: string,
 ): Promise<ClaimWriteResult> {
   if (store.live) {
-    const res = await decideClaim(role, month, true, comment);
-    if (res.ok) pingDoc("expense", await idOfClaim(role, month));
+    const res = await decideClaim(role, month, true, comment, claimId);
+    if (res.ok) pingDoc("expense", claimId || (await idOfClaim(role, month)));
     store.refresh();
     return res.ok ? { ok: true } : { ok: false, message: say(res.reason, res) };
   }
@@ -335,10 +340,11 @@ export async function rejectClaim(
   role: Role,
   month: string,
   comment: string,
+  claimId?: string,
 ): Promise<ClaimWriteResult> {
   if (store.live) {
-    const res = await decideClaim(role, month, false, comment);
-    if (res.ok) pingDoc("expense", await idOfClaim(role, month));
+    const res = await decideClaim(role, month, false, comment, claimId);
+    if (res.ok) pingDoc("expense", claimId || (await idOfClaim(role, month)));
     store.refresh();
     return res.ok ? { ok: true } : { ok: false, message: say(res.reason, res) };
   }
@@ -381,12 +387,13 @@ export async function undoClaimDecision(
   role: Role,
   month: string,
   why: string,
+  claimId?: string,
 ): Promise<boolean> {
   const reason = why.trim();
   if (!reason) return false;
 
   if (store.live) {
-    const res = await undoClaim(role, month, reason);
+    const res = await undoClaim(role, month, reason, claimId);
     store.refresh();
     return res.ok;
   }

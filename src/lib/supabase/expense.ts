@@ -63,6 +63,7 @@ type Row = {
   undone_at: string | null;
   undone_why: string;
   submitted_at: string | null;
+  approver_role: string | null;
   expense_fuel_rows: FuelDbRow[] | null;
   expense_other_rows: OtherDbRow[] | null;
   expense_income_rows: IncomeDbRow[] | null;
@@ -70,7 +71,7 @@ type Row = {
 
 const COLS =
   "id, no, employee_id, month, status, plate, decision_note, decided_at, decided_by_name, paid_in," +
-  " undone_at, undone_why, submitted_at," +
+  " undone_at, undone_why, submitted_at, approver_role," +
   " expense_fuel_rows (id, on_date, place, work, km, note, sort)," +
   " expense_other_rows (id, on_date, kind, amount, note, sort)," +
   " expense_income_rows (id, item, amount, deal_no, sort)";
@@ -120,6 +121,9 @@ export function toClaim(row: Row): ExpenseClaim {
     ...(row.paid_in ? { paidIn: row.paid_in } : {}),
     ...(row.undone_at ? { undoneAt: stamp(row.undone_at) } : {}),
     ...(row.undone_why ? { undoneWhy: row.undone_why } : {}),
+    /* ชี้ใบด้วยรหัสจริง และยึดสายอนุมัติที่ใบจดไว้ ไม่ใช่เดาจากบทบาทของผู้ยื่น */
+    id: row.id,
+    ...(row.approver_role ? { approverRole: row.approver_role } : {}),
     employee: nameById(row.employee_id),
   };
 }
@@ -247,8 +251,12 @@ export async function claimIdOfMonth(month: string): Promise<string | null> {
 }
 
 /*
- * หน้าอนุมัติอ้างถึงใบเบิกด้วย "บทบาท + เดือน" ไม่ใช่เลขที่ใบ (ของเดิมเป็นแบบนั้น)
- * จึงต้องแปลงกลับเป็นรหัสใบ — หนึ่งบทบาทคือหนึ่งคน จึงหาคนของบทบาทนั้นก่อน
+ * หน้าอนุมัติเคยอ้างถึงใบเบิกด้วย "บทบาท + เดือน" ไม่ใช่เลขที่ใบ
+ *
+ * ใช้ได้เฉพาะเมื่อหนึ่งบทบาทมีคนเดียว ซึ่งไม่จริง — ตำแหน่งพนักงานมีหลายคน
+ * เดือนเดียวกันจึงมีใบของบทบาทเดียวกันหลายใบ แล้วตัวนี้คืนใบแรกที่เจอ
+ * ตอนนี้หน้าอนุมัติส่งรหัสใบมาเองแล้ว (ExpenseClaim.id) ตัวนี้เหลือไว้เป็นทางสำรอง
+ * ของหน้าที่ยังไม่มีรหัส และของข้อมูลตัวอย่างในเครื่องที่ไม่มีรหัสใบ
  */
 export async function idOfClaim(role: Role, month: string): Promise<string | null> {
   const sb = supabase();
@@ -263,16 +271,20 @@ export async function idOfClaim(role: Role, month: string): Promise<string | nul
   return rows.find((r) => roleById(r.employee_id) === role)?.id ?? null;
 }
 
-/** ผู้อนุมัติตัดสินใบเบิก */
+/**
+ * ผู้อนุมัติตัดสินใบเบิก — ชี้ใบด้วยรหัสจริงเมื่อหน้าอนุมัติส่งมาให้
+ * ไม่มีรหัสจึงค่อยเดาจากบทบาทกับเดือน (ข้อมูลตัวอย่างในเครื่องไม่มีรหัสใบ)
+ */
 export async function decideClaim(
   role: Role,
   month: string,
   ok: boolean,
   note: string,
+  claimId?: string,
 ): Promise<ClaimDone> {
   const sb = supabase();
   if (!sb) return { ok: false, reason: "no_backend" };
-  const id = await idOfClaim(role, month);
+  const id = claimId || (await idOfClaim(role, month));
   if (!id) return { ok: false, reason: "not_found" };
 
   const { data, error } = await sb.rpc("decide_request", {
@@ -288,10 +300,15 @@ export async function decideClaim(
 }
 
 /** ดึงใบที่ตัดสินแล้วกลับมารออนุมัติ — ใบที่จ่ายคืนไปแล้วย้อนไม่ได้ (already_paid) */
-export async function undoClaim(role: Role, month: string, why: string): Promise<ClaimDone> {
+export async function undoClaim(
+  role: Role,
+  month: string,
+  why: string,
+  claimId?: string,
+): Promise<ClaimDone> {
   const sb = supabase();
   if (!sb) return { ok: false, reason: "no_backend" };
-  const id = await idOfClaim(role, month);
+  const id = claimId || (await idOfClaim(role, month));
   if (!id) return { ok: false, reason: "not_found" };
 
   const { data, error } = await sb.rpc("undo_decision", {
