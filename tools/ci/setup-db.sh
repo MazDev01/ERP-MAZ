@@ -52,8 +52,14 @@ echo "   ลง migration ครบ $n ไฟล์"
 echo "── ทำ auth.uid() ให้เหมือนของจริง ──"
 admin "$HERE/auth-uid.sql"
 
-echo "── ข้อมูลจำลอง 10 บทบาท ──"
-admin "$HERE/seed.sql"
+# SKIP_SEED=1 — เอาไว้ให้งานซ้อมกู้คืนใช้ ต้องได้ฐานข้อมูลเปล่าจริง ๆ
+# ถึงจะนับแถวเทียบกับไฟล์สำรองได้ตรงตัว
+if [ "${SKIP_SEED:-0}" = "1" ]; then
+  echo "── ข้ามข้อมูลจำลองตามที่สั่ง (SKIP_SEED=1) ──"
+else
+  echo "── ข้อมูลจำลอง 10 บทบาท ──"
+  admin "$HERE/seed.sql"
+fi
 
 ask "select 'พนักงานจำลอง ' || count(*) from public.employees"
 ask "select 'บัญชีจำลอง ' || count(*) from public.user_accounts"
