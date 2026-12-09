@@ -77,7 +77,7 @@ try {
       return null;
     };
 
-    const day = (await tx`select d::date d from public.workdays_in('2099-12-01','2099-12-31') d limit 6`)
+    const day = (await tx`select d::date d from public.workdays_in(current_date + 20, current_date + 80) d limit 6`)
       .map((r) => r.d.toISOString().slice(0, 10));
 
     /* สร้างใบที่ยังรออนุมัติ 1 ใบ แล้วคืนรหัสใบ */
@@ -93,7 +93,7 @@ try {
             values ('${owner.employee_id}','${day[i]}',1080,1200,2,'ทดสอบสิทธิ์ตัดสิน','pending')
             returning id, approver_role`))[0];
       const c = (await tx.unsafe(`insert into public.expense_claims (employee_id,month,status)
-          values ('${owner.employee_id}','2099-1${i}','draft') returning id`))[0];
+          values ('${owner.employee_id}', to_char(current_date - make_interval(months => ${i}), 'YYYY-MM'),'draft') returning id`))[0];
       await tx.unsafe(`insert into public.expense_other_rows (claim_id,on_date,kind,amount,note,sort)
           values ('${c.id}','${day[i]}','ค่าเดินทาง',120,'',0)`);
       await tx.unsafe(`update public.expense_claims set status='pending' where id='${c.id}'`);
