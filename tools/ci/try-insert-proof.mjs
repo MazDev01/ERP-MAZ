@@ -28,7 +28,7 @@ const want = (name, got, expect) => {
 const kindOf = (r) => (r.broken ? `เทสต์พัง(${r.code})` : r.ok ? "ใส่ได้" : `ถูกกัน(${r.code})`);
 
 const ot = (emp) => `insert into public.ot_requests (employee_id, work_date, start_min, end_min, hours, reason, status)
-  values ('${emp}', '2099-01-05', 1080, 1200, 2, 'พิสูจน์ตัวแยกผล', 'pending')`;
+  values ('${emp}', (current_date + 30)::date, 1080, 1200, 2, 'พิสูจน์ตัวแยกผล', 'pending')`;
 
 try {
   const who = await sql`select a.username, a.user_id, e.id as emp

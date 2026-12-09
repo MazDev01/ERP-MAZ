@@ -8,7 +8,7 @@ import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
 import { localStack } from "./local-stack.mjs";
 
-const { api: API, db: DB, anon: ANON, service: SERVICE } = localStack();
+const { api: API, db: DB, anon: ANON } = localStack();
 const PASS = "maz1234";
 
 const sql = postgres(DB, { max: 1, prepare: false, onnotice: () => {} });

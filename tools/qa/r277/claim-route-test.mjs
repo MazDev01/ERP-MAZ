@@ -182,5 +182,15 @@ try {
   console.error("ชุดทดสอบล้ม ·", e.message);
   process.exitCode = 1;
 } finally {
+  /* เก็บกวาดบัญชีทดสอบ ไม่งั้นชุดตรวจสายอนุมัติจะเห็นบัญชีแปลกปลอม */
+  try {
+    const [s2] = await sql`select user_id from public.user_accounts where username = 'sales2'`;
+    if (s2) {
+      await sql`delete from public.user_accounts where username = 'sales2'`;
+      await admin.auth.admin.deleteUser(s2.user_id);
+    }
+  } catch {
+    /* ล้างไม่ได้ก็ไม่เป็นไร ชุดทดสอบถัดไปสร้างทับเอง */
+  }
   await sql.end();
 }

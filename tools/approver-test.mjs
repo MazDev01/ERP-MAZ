@@ -173,13 +173,13 @@ try {
     const FORMS = [
       ["leave", "leave_requests",
         (emp) => `insert into public.leave_requests (employee_id, leave_type, from_date, to_date, days, reason, status)
-                  values ('${emp}', 'ลากิจ', '2099-01-05', '2099-01-05', 1, 'ตรวจสิทธิ์', 'pending')`],
+                  values ('${emp}', 'ลากิจ', (current_date + 30)::date, (current_date + 30)::date, 1, 'ตรวจสิทธิ์', 'pending')`],
       ["ot", "ot_requests",
         (emp) => `insert into public.ot_requests (employee_id, work_date, start_min, end_min, hours, reason, status)
-                  values ('${emp}', '2099-01-05', 1080, 1200, 2, 'ตรวจสิทธิ์', 'pending')`],
+                  values ('${emp}', (current_date + 30)::date, 1080, 1200, 2, 'ตรวจสิทธิ์', 'pending')`],
       ["expense", "expense_claims",
         (emp) => `insert into public.expense_claims (employee_id, month, status)
-                  values ('${emp}', '2099-01', 'draft')`],
+                  values ('${emp}', to_char(current_date, 'YYYY-MM'), 'draft')`],
     ];
     for (const w of people) {
       const [acct] = await tx`select roles from public.user_accounts where username = ${w.username}`;
