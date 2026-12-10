@@ -175,6 +175,10 @@ jobs:
       - name: ชื่อผู้ใช้แบบ wildcard เข้าไม่ได้
         run: node tools/ci/login-wildcard-test.mjs --url "$DBURL"
 
+      # รอบที่ 305 — กุญแจ Google Drive ของบริษัทใช้ได้เฉพาะคนที่แนบเอกสารโปรเจคได้
+      - name: เปิดไฟล์ Drive เป็นสาธารณะต้องมีสิทธิ์
+        run: node tools/ci/drive-guard-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
