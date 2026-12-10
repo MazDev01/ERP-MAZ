@@ -1418,7 +1418,9 @@ export async function closePayrun(
     refreshPayruns();
     if (res.ok) return { ok: true };
     const extra =
-      res.reason === "mismatch"
+      res.reason === "negative_net" && res.names?.length
+        ? ` — ${res.names.join(" · ")}`
+        : res.reason === "mismatch"
         ? " — ตรวจตัวเลขเวลาทำงานอีกครั้ง"
         : res.reason === "sum_mismatch" || res.reason === "line_mismatch"
           ? " — ยอดบนจอไม่ตรงกับที่ฐานข้อมูลคำนวณได้ โหลดหน้าใหม่แล้วลองอีกครั้ง"
@@ -1537,6 +1539,8 @@ export async function saveExtra(month: string, id: string, extra: Extra): Promis
     return { ok: false, message: REVIEW_REASON[res.reason] ?? res.reason };
   }
   refreshExtras(month);
+  /* แก้ตัวตั้งแล้วฐานข้อมูลยกเลิกการอนุมัติเดิมให้ — ป้ายสถานะต้องอ่านใหม่ */
+  refreshPayruns();
   return { ok: true };
 }
 

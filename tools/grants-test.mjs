@@ -191,6 +191,10 @@ try {
     "leave_quota_base(uuid,text,integer)",
     "leave_carried(uuid,text,integer)",
     "holiday_year_tick()",
+    /* รอบที่ 301 — ของภายในของการปิดรอบจ่าย (payroll_rows คืนเงินเดือนทั้งกลุ่ม) */
+    "absent_ok(jsonb)",
+    "payroll_drift(jsonb,jsonb)",
+    "payroll_rows(text,text,jsonb)",
   ];
   const noAuthAll = await sql`
     select p.oid::regprocedure::text sig
