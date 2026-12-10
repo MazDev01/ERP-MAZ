@@ -969,7 +969,7 @@ export async function replanProject(pj: string, tasks: PlannedTask[], phases: Pr
       if (old.due !== next.due) return stampAssign(next, "due", at, p0.pm);
       return next;
     });
-    await sbConfirmPlan(p0.pj, phases, made);
+    await sbConfirmPlan(p0.pj, phases, made, tasks.map((t) => t.from ?? -1));
     await sbPatchProject(p0.pj, { due: lastEnd, updated: today() });
     /* เวลาที่กดจริง ไม่ใช่ 09:00 ตายตัว — นี่คือหลักฐานว่าใครแก้แผนตอนไหน */
     await sbAddAct(p0.pj, { kind: "status", who: "PM", at, tx: "ปรับแผนงานของโปรเจค" });
@@ -1305,6 +1305,7 @@ export async function submitWork(
         status: "sent",
         subs: [...(t.subs ?? []), sub],
         back: undefined,
+        reviews: undefined,
       }),
       /* รอบแรกกับรอบแก้เขียนคนละแบบ PM จะได้รู้ว่าใบนี้เคยตีกลับไปแล้ว */
       {
@@ -1433,7 +1434,18 @@ export async function approveWork(pj: string, taskName: string, stamp: string) {
   if (live) {
     const hit = await pmTask(pj, taskName);
     if (!hit) return;
-    await sbPatchTask(hit.pj, hit.i, { status: "done", pct: 100, done_at: stampToIso(stamp), back: null });
+    /*
+     * งานรอตรวจปิดผ่าน task_review เท่านั้น ฐานข้อมูลเป็นคนนับผู้ตรวจ (#40)
+     * งานรอลูกค้าตรวจผ่านผู้ตรวจมาแล้ว ปิดตรง ๆ ได้ · ลูกค้าอนุมัติแล้วฐานข้อมูลปิดให้ก่อนหน้านี้
+     */
+    const res =
+      hit.status === "sent"
+        ? await sbTaskReview(hit.pj, hit.i, true)
+        : await sbPatchTask(hit.pj, hit.i, { status: "done", pct: 100, done_at: stampToIso(stamp), back: null });
+    if (!res.ok) {
+      refreshPm();
+      return;
+    }
     await sbAddAct(hit.pj, { kind: "status", who: "PM", at: stamp, tx: `ตรวจผ่าน ${taskName}` });
     /* งานครบทุกใบแล้วถือว่าโปรเจคส่งมอบเสร็จ ไม่ต้องมากดปิดซ้ำอีกที
        (ทางเดิมคิดให้ใน patchTask — ทางฐานข้อมูลต้องคิดตรงนี้เอง) */
@@ -1466,7 +1478,7 @@ export async function approveWork(pj: string, taskName: string, stamp: string) {
 async function pmTask(pj: string, taskName: string) {
   const p0 = mergedState().projects.find((p) => isRef(p, pj));
   const i = p0?.tasks.findIndex((t) => t.name === taskName) ?? -1;
-  return p0 && i >= 0 ? { pj: p0.pj, i } : null;
+  return p0 && i >= 0 ? { pj: p0.pj, i, status: p0.tasks[i].status } : null;
 }
 
 /** "YYYY-MM-DD HH:mm" (เวลาไทย) เป็นเวลาแบบที่ฐานข้อมูลเก็บ */
@@ -1497,6 +1509,7 @@ export async function sendBackWork(pj: string, taskName: string, why: string, st
         ...t,
         status: "revise",
         back: { why, at: stamp, by: "PM" },
+        reviews: undefined,
       }),
       { kind: "status", who: "PM", at: stamp, tx: `ส่งกลับให้แก้ ${taskName}` },
     ),

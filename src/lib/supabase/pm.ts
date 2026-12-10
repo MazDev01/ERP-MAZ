@@ -737,6 +737,8 @@ export async function sbConfirmPlan(
   pj: string,
   phases: ProjectPhase[],
   tasksIn: ProjectTask[],
+  /** ลำดับเดิมของแต่ละใบ (-1 = ใบใหม่) — แถวต้องย้ายตามใบงานไป ผู้ตรวจและผลตรวจจะได้ไม่สลับใบ (#40) */
+  from?: number[],
 ): Promise<PmWrite> {
   /* เติมลำดับงานตั้งต้นให้ก่อนบันทึก — ใบที่ตั้งไว้เองแล้วไม่ทับ */
   const tasks = withAuto(tasksIn);
@@ -751,6 +753,11 @@ export async function sbConfirmPlan(
     .update({ phases, updated: todayIso() })
     .eq("id", id);
   if (up.error) return { ok: false, reason: why(up.error.message) };
+
+  if (from) {
+    const moved = await sb.rpc("project_tasks_reorder", { p_project: id, p_from: from });
+    if (moved.error) return { ok: false, reason: why(moved.error.message) };
+  }
 
   const rows = tasks.map((t, i) => ({
     project_id: id,
