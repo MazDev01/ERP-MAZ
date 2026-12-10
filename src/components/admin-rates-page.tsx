@@ -17,10 +17,12 @@ import {
   DEFAULT_SETTINGS,
   ratesOn,
   saveRatesFrom,
+  SS_FLOOR_DEFAULT,
   useSystemSettings,
   type RateSettings,
   type SsCeiling,
 } from "@/lib/system-settings";
+import { ssBaseOf } from "@/lib/hr-data";
 import { logChange } from "@/lib/admin-log";
 import { thaiDate, todayIso } from "@/lib/format";
 import { AdminHead, Input2, SaveBar, inputCls, useSectionDraft } from "./admin-ui";
@@ -88,7 +90,9 @@ export function AdminRatesPage() {
   const ssList = [...ss.draft].sort((a, b) => a.from - b.from);
   const setSs = (i: number, patch: Partial<SsCeiling>) =>
     ss.setDraft(ssList.map((x, k) => (k === i ? { ...x, ...patch } : x)));
-  const badSs = ssList.some((c) => c.to < c.from || c.ceiling <= 0 || c.max <= 0)
+  const badSs = ssList.some(
+    (c) => c.to < c.from || c.ceiling <= 0 || c.max <= 0 || (c.floor ?? 0) <= 0 || c.ceiling < (c.floor ?? 0),
+  )
     ? "ช่วงปีและจำนวนเงินของเพดานประกันสังคมไม่ถูกต้อง"
     : "";
 
@@ -204,7 +208,14 @@ export function AdminRatesPage() {
               const last = ssList[ssList.length - 1];
               ss.setDraft([
                 ...ssList,
-                { from: (last?.to ?? 2569) + 1, to: 9999, ceiling: last?.ceiling ?? 17500, max: last?.max ?? 875 },
+                {
+                  from: (last?.to ?? 2569) + 1,
+                  to: 9999,
+                  ceiling: last?.ceiling ?? 17500,
+                  max: last?.max ?? 875,
+                  /* ขั้นต่ำยกมาจากช่วงก่อน — ประกาศปัจจุบันคือ 1,650 บาท/เดือน (รอบที่ 291) */
+                  floor: last?.floor ?? SS_FLOOR_DEFAULT,
+                },
               ]);
             }}
           >
@@ -213,9 +224,10 @@ export function AdminRatesPage() {
           </button>
         </div>
         <div className="px-4 pt-3 pb-4 sm:px-5">
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 border-b border-border pb-2 text-[11.5px] font-bold text-muted-foreground sm:grid-cols-[90px_90px_minmax(0,1fr)_minmax(0,1fr)_44px]">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 border-b border-border pb-2 text-[11.5px] font-bold text-muted-foreground sm:grid-cols-[82px_82px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_44px]">
             <span className="max-sm:hidden">ปีเริ่ม</span>
             <span className="max-sm:hidden">ถึงปี</span>
+            <span>ขั้นต่ำ (บาท)</span>
             <span>เพดานเงินเดือน (บาท)</span>
             <span>หักสูงสุด/เดือน (บาท)</span>
             <span className="max-sm:hidden" />
@@ -223,7 +235,7 @@ export function AdminRatesPage() {
           {ssList.map((c, i) => (
             <div
               key={c.from}
-              className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 border-b border-border py-2 last:border-b-0 sm:grid-cols-[90px_90px_minmax(0,1fr)_minmax(0,1fr)_44px]"
+              className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 border-b border-border py-2 last:border-b-0 sm:grid-cols-[82px_82px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_44px]"
             >
               <input
                 type="number"
@@ -238,6 +250,13 @@ export function AdminRatesPage() {
                 aria-label={`ปีสุดท้ายของช่วงที่ ${i + 1}`}
                 onChange={(e) => setSs(i, { to: Number(e.target.value) })}
                 className={`${inputCls} num h-9 text-right max-sm:hidden`}
+              />
+              <input
+                type="number"
+                value={c.floor ?? SS_FLOOR_DEFAULT}
+                aria-label={`ฐานขั้นต่ำของช่วงที่ ${i + 1}`}
+                onChange={(e) => setSs(i, { floor: Number(e.target.value) })}
+                className={`${inputCls} num h-9 text-right`}
               />
               <input
                 type="number"
@@ -275,8 +294,10 @@ export function AdminRatesPage() {
           <ExampleBox label={`โอทีวันทำงาน (× ${rates.otAfterWork})`} value={`${round2(hourly * rates.otAfterWork)} บาท/ชม.`} />
           <ExampleBox label={`โอทีวันหยุด (× ${rates.otHoliday})`} value={`${round2(hourly * rates.otHoliday)} บาท/ชม.`} />
           <ExampleBox
-            label={`ประกันสังคมที่หัก (เพดาน ${capNow ? capNow.ceiling.toLocaleString() : "—"})`}
-            value={`${round2((Math.min(sal, capNow?.ceiling ?? sal) * rates.socialSecurity) / 100)} บาท`}
+            label={`ประกันสังคมที่หัก (ฐาน ${
+              capNow ? `${(capNow.floor ?? SS_FLOOR_DEFAULT).toLocaleString()}–${capNow.ceiling.toLocaleString()}` : "—"
+            })`}
+            value={`${round2(ssBaseOf(sal, today) * rates.socialSecurity / 100)} บาท`}
           />
         </div>
       </section>

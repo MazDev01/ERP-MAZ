@@ -689,7 +689,7 @@ function SlipView({
    */
   const deductions: [string, number][] = [
     [
-      `ประกันสังคม ${settings().rates.socialSecurity}% (เพดาน ${baht(cap.ceiling)})`,
+      `ประกันสังคม ${settings().rates.socialSecurity}% (ฐาน ${baht(cap.floor)} – ${baht(cap.ceiling)})`,
       pay.ss,
     ],
     [

@@ -13,7 +13,7 @@
 
 import { ROLES, type Role } from "./role";
 import { daysBetween, thaiDate, toIsoDate } from "./format";
-import { ratesOn, settings } from "./system-settings";
+import { ratesOn, settings, SS_FLOOR_DEFAULT, type SsCeiling } from "./system-settings";
 import { merged } from "./catalog";
 import { holidays } from "./holidays";
 import { otKindOf } from "./ot-data";
@@ -940,11 +940,11 @@ export const hrSsRate = (on?: string) => (on ? ratesOn(on) : settings().rates).s
 
 /** เพดานประกันสังคมเปลี่ยนตามปี — เก็บเป็นช่วงปีที่มีผล ไม่ใช่ค่าเดียว */
 /** ค่าตั้งต้นของเพดานประกันสังคม — ค่าที่ใช้จริงอ่านผ่าน ssCeilings() (ตั้งได้ที่ /admin/rates) */
-export const HR_SS_CEILING: { from: number; to: number; ceiling: number; max: number }[] =
+export const HR_SS_CEILING: SsCeiling[] =
   [
-  {from:2569, to:2571, ceiling:17500, max:875},
-  {from:2572, to:2574, ceiling:20000, max:1000},
-  {from:2575, to:9999, ceiling:23000, max:1150}
+  {from:2569, to:2571, ceiling:17500, max:875, floor:1650},
+  {from:2572, to:2574, ceiling:20000, max:1000, floor:1650},
+  {from:2575, to:9999, ceiling:23000, max:1150, floor:1650}
 ];
 
 /**
@@ -1302,6 +1302,22 @@ export function ssCeilings() {
   return [...(list.length ? list : HR_SS_CEILING)].sort((a, b) => a.from - b.from);
 }
 
+/**
+ * ฐานค่าจ้างที่ใช้คิดเงินสมทบประกันสังคม — ไม่ต่ำกว่าขั้นต่ำ ไม่เกินเพดานของงวดนั้น
+ * ตรงกับ public.ss_base_on ในฐานข้อมูล (รอบที่ 291)
+ * ไม่มีค่าจ้างในงวดนั้นเลยไม่ต้องส่งเงินสมทบ จึงไม่ดันขึ้นขั้นต่ำ
+ */
+export function ssBaseOf(wage: number, monthOrDate: string) {
+  if (!(wage > 0)) return 0;
+  const c = ceilingOf(monthOrDate);
+  return Math.min(Math.max(wage, c.floor ?? SS_FLOOR_DEFAULT), c.ceiling);
+}
+
+/** เงินสมทบประกันสังคมของงวดนั้น (ลูกจ้างจ่ายเท่าไร) */
+export function ssAmountOf(wage: number, monthOrDate: string) {
+  return round2(ssBaseOf(wage, monthOrDate) * hrSsRate(monthOrDate));
+}
+
 export function extraOf(all: Record<string, Record<string, Extra>>, id: string, month: string) {
   return all[month]?.[id] ?? { incentive: 0, allowance: 0, adjust: [] };
 }
@@ -1542,8 +1558,8 @@ export function payIn(
   const com = round2(approvedComIn(e, c, src) ?? 0);
   const x = extraOf(extras, e.id, key);
   const adj = x.adjust.reduce((a, y) => a + y.amt, 0);
-  /* BR-04 ประกันสังคมคิดจากเงินเดือนฐาน ไม่รวมค่าล่วงเวลาและไม่เกินเพดาน */
-  const ss = round2(Math.min(base, ceilingOf(c.to).ceiling) * hrSsRate(c.to));
+  /* BR-04 ประกันสังคมคิดจากเงินเดือนฐาน ไม่รวมค่าล่วงเวลา · ไม่ต่ำกว่าขั้นต่ำ ไม่เกินเพดาน (รอบที่ 291) */
+  const ss = ssAmountOf(base, c.to);
   const gross = round2(base + ot + com + x.incentive + x.allowance + adj);
   const lateTotal = lateMin(r);
   const lateCut = lateDeduction(e, c, lateTotal);

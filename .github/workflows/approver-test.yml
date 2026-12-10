@@ -107,6 +107,18 @@ jobs:
       - name: ผู้ตรวจงานต้องเซ็นครบ
         run: node tools/ci/task-review-test.mjs --url "$DBURL"
 
+      # รอบที่ 291 — ลิงก์ตรวจงานของลูกค้าแก้ได้แค่คอมเมนต์ของตัวเอง
+      - name: ลิงก์ตรวจงานแก้คอมเมนต์คนอื่นไม่ได้
+        run: node tools/ci/review-comment-own-test.mjs --url "$DBURL"
+
+      # รอบที่ 291 — กดปิดใบงานพร้อมกันหลายครั้ง ต้องสำเร็จครั้งเดียว
+      - name: ปิดใบงานซ้ำพร้อมกันต้องสำเร็จครั้งเดียว
+        run: node tools/ci/task-review-race-test.mjs --url "$DBURL"
+
+      # รอบที่ 291 — ขั้นต่ำ 1,650 และเพดานประกันสังคมตามช่วงวันที่
+      - name: ฐานขั้นต่ำและเพดานประกันสังคม
+        run: node tools/ci/ss-wage-test.mjs --url "$DBURL"
+
       # รอบที่ 283 — บัญชีของงานสำรองต้องอ่านได้อย่างเดียวจริง ๆ
       - name: บัญชีสำรองข้อมูลเขียนอะไรไม่ได้
         run: node tools/ci/backup-reader-test.mjs --url "$DBURL"
