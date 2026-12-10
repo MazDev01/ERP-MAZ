@@ -335,6 +335,10 @@ export const ACC_REASON: Record<string, string> = {
   payment_locked: "รายการรับชำระที่บันทึกแล้วแก้ไม่ได้",
   payment_over_invoice: "รับเงินเกินยอดของใบแจ้งหนี้ — อาจมีคนบันทึกรับไปแล้ว",
   invoice_cancelled: "ใบแจ้งหนี้หรือดีลนี้ถูกยกเลิกแล้ว รับเงินไม่ได้",
+  invoice_no_installment: "ยังไม่มีงวดนี้ในแผนวางบิล",
+  invoice_amount_mismatch: "ยอดใบแจ้งหนี้ไม่ตรงกับยอดงวด — โหลดหน้าใหม่แล้วออกอีกครั้ง",
+  invoice_sum_mismatch: "ฐานภาษี + VAT − หัก ณ ที่จ่าย ไม่เท่ายอดใบแจ้งหนี้",
+  invoice_tax_mismatch: "ฐานภาษีหรือภาษีหัก ณ ที่จ่ายไม่ตรงกับใบเสนอราคา — โหลดหน้าใหม่แล้วออกอีกครั้ง",
   need_cancel_reason: "ยกเลิกต้องบอกเหตุผล",
 };
 
@@ -342,7 +346,7 @@ function why(message: string): string {
   if (/row-level security/i.test(message)) return "denied";
   /* ข้อความจากด่านลำดับงวด (รอบที่ 112) — ส่งข้อความของฐานข้อมูลต่อให้หน้าจอตรง ๆ */
   if (/ออกบิลงวดที่/.test(message)) return message.slice(0, 120);
-  const hit = /invoice_locked|receipt_locked|payment_locked|payment_over_invoice|invoice_cancelled|need_cancel_reason/.exec(message);
+  const hit = /invoice_(locked|cancelled|no_installment|amount_mismatch|sum_mismatch|tax_mismatch)|receipt_locked|payment_locked|payment_over_invoice|need_cancel_reason/.exec(message);
   if (hit) return hit[0];
   return message.split("\n")[0].slice(0, 80);
 }
@@ -423,9 +427,7 @@ export async function sbIssueInvoice(input: {
     .select("no")
     .single();
   if (got.error) return { ok: false, reason: why(got.error.message) };
-
-  /* วันครบกำหนดของงวดนั้นเดินตามใบที่เพิ่งออก */
-  await sb.from("deal_installments").update({ due: input.due || null }).eq("deal_id", id).eq("seq", input.seq);
+  /* วันครบกำหนดของงวดนั้นเดินตามใบ — ฐานข้อมูลเป็นคนเขียน (รอบที่ 303) */
   return { ok: true, no: (got.data as { no: string }).no };
 }
 
