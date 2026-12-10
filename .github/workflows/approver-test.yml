@@ -191,6 +191,10 @@ jobs:
       - name: ยื่นใบเบิกเคารพสิทธิ์และสายอนุมัติ
         run: node tools/ci/intern-claim-test.mjs --url "$DBURL"
 
+      # รอบที่ 302 — ด่านลาชนตอกบัตรทำงานตั้งแต่ปิดรอบครั้งแรก (#56)
+      - name: ลาชนตอกบัตรต้องยืนยันก่อนปิดรอบ
+        run: node tools/ci/leave-clash-close-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true

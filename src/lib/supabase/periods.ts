@@ -158,7 +158,48 @@ export const PERIOD_REASON: Record<string, string> = {
   not_closed: "รอบนี้ยังไม่ได้ปิด",
   need_reason: "ต้องกรอกเหตุผลเมื่อเปิดรอบใหม่",
   payrun_closed: "รอบเงินเดือนของเดือนนี้ปิดแล้ว ต้องเปิดรอบเงินเดือนก่อน",
+  leave_clash: "ยังมีวันลาเต็มวันที่มีตอกบัตรและยังไม่ได้ยืนยัน ตรวจรายการด้านบนก่อนปิดรอบ",
+  not_allowed: "ยืนยันได้เฉพาะฝ่ายบุคคล",
+  need_why: "ต้องกรอกเหตุผลที่ยืนยัน",
+  not_found: "ไม่พบพนักงาน",
 };
+
+/** วันที่ลาเต็มวันแต่มีตอกบัตร และยังไม่มีใครยืนยัน — ด่านปิดรอบนับชุดเดียวกันนี้ (รอบที่ 302) */
+export type PeriodClash = {
+  empNo: string;
+  name: string;
+  date: string;
+  leaveNo: string;
+  leaveType: string;
+};
+
+export async function fetchLeaveClashes(from: string, to: string): Promise<PeriodClash[]> {
+  const sb = supabase();
+  if (!sb) return [];
+  const { data, error } = await sb.rpc("leave_clashes", { p_from: from, p_to: to });
+  if (error) return [];
+  type Row = { emp_no: string; emp_name: string; on_date: string; leave_no: string; leave_type: string };
+  return ((data ?? []) as Row[]).map((r) => ({
+    empNo: r.emp_no,
+    name: r.emp_name,
+    date: r.on_date,
+    leaveNo: r.leave_no,
+    leaveType: r.leave_type,
+  }));
+}
+
+export async function confirmLeaveClash(empNo: string, date: string, why: string): Promise<PeriodDone> {
+  const sb = supabase();
+  if (!sb) return { ok: false, reason: "no_backend" };
+  const { data, error } = await sb.rpc("leave_clash_confirm", {
+    p_emp: empNo,
+    p_date: date,
+    p_why: why,
+  });
+  if (error) return { ok: false, reason: error.message };
+  const res = (data ?? {}) as { ok?: boolean; reason?: string };
+  return res.ok ? { ok: true } : { ok: false, reason: res.reason ?? "unknown" };
+}
 
 export async function closePeriodRemote(month: string, group: PayGroup): Promise<PeriodDone> {
   const sb = supabase();
@@ -168,7 +209,8 @@ export async function closePeriodRemote(month: string, group: PayGroup): Promise
     p_group: group,
     p_sum: null,
   });
-  if (error) return { ok: false, reason: error.message };
+  /* ด่านลาชนตอกบัตรยกเป็น check_violation (รอบที่ 302) */
+  if (error) return { ok: false, reason: error.code === "23514" ? "leave_clash" : error.message };
   const res = (data ?? {}) as { ok?: boolean; reason?: string };
   return res.ok ? { ok: true } : { ok: false, reason: res.reason ?? "unknown" };
 }
