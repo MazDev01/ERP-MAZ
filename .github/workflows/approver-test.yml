@@ -199,6 +199,10 @@ jobs:
       - name: ตอกบัตรตัดค่าความแม่นปลอมและเก็บร่องรอย
         run: node tools/ci/punch-trace-test.mjs --url "$DBURL"
 
+      # รอบที่ 302 — คนพ้นสภาพไม่มีบทบาท และถอนคำตัดสินใบตัวเองไม่ได้ (#60 ข้อ 4–5)
+      - name: บทบาทของคนพ้นสภาพและการถอนใบตัวเอง
+        run: node tools/ci/roles-undo-own-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
