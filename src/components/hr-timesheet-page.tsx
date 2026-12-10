@@ -51,6 +51,8 @@ import {
   useHr,
 } from "@/lib/hr-store";
 import { usePunchesByEmp } from "@/lib/attendance-store";
+import { useByEmpLeave } from "@/lib/leave-store";
+import { leaveClashes } from "@/lib/hr-clash";
 import { dayKey } from "@/lib/attendance";
 
 /** เวลาไทยแบบ ชช:นน ของเวลาที่บันทึกไว้ */
@@ -269,6 +271,8 @@ export function HrTimesheetPage() {
       <div className={mgroup === null ? "max-md:hidden" : ""}>
         <HrSteps month={month} group={tab === "daily" ? "day" : "month"} />
       </div>
+
+      <ClashWarning month={month} />
 
       {mgroup !== null && (
         <GroupBack
@@ -1287,5 +1291,51 @@ function CycleTag({
       <i />
       {ended ? "รอบจบแล้ว รอปิดรอบ" : "รอบยังไม่จบ ตัวเลขจะเพิ่มทุกวันทำงาน"}
     </span>
+  );
+}
+
+
+/*
+ * คำเตือน "ลาแล้วแต่มีตอกบัตร" (รอบที่ 296)
+ *
+ * วันที่ลาเต็มวันแล้วมีตอกบัตรเข้า หมายถึงมีอย่างน้อยหนึ่งอย่างผิด — มาทำงานจริง
+ * แต่เสียวันลาไปฟรี หรือไม่ได้มาแต่มีคนตอกบัตรให้ · ฝ่ายบุคคลต้องเห็นก่อนปิดรอบ
+ * เพราะปิดรอบแล้วแก้ไม่ได้ · เป็นคำเตือน ไม่ใช่ด่าน ไม่ได้ห้ามปิดรอบ
+ */
+function ClashWarning({ month }: { month: string }) {
+  const hr = useHr();
+  const leaveByEmp = useByEmpLeave();
+  const punchByEmp = usePunchesByEmp();
+  const hits = leaveClashes(leaveByEmp, punchByEmp, month);
+  if (hits.length === 0) return null;
+
+  const nameOf = (id: string) => {
+    const e = hr.emp.find((x) => x.id === id);
+    return e ? e.name : id;
+  };
+  return (
+    <div className="rounded-[12px] border border-[var(--warning)] bg-[var(--warning-soft)] px-3.5 py-3">
+      <p className="text-[13px] font-bold text-[var(--warning)]">
+        ลาเต็มวันแต่มีตอกบัตร {hits.length} วัน — ตรวจก่อนปิดรอบ
+      </p>
+      <ul className="mt-1.5 flex flex-col gap-1 text-[12.5px]">
+        {hits.slice(0, 8).map((c) => (
+          <li key={`${c.who}-${c.date}`} className="flex flex-wrap items-baseline gap-x-2">
+            <b className="font-semibold">{nameOf(c.who)}</b>
+            <span className="num">{thaiDate(c.date)}</span>
+            <span className="text-muted-foreground">
+              {c.leaveType || "ใบลา"}
+              {c.leaveNo ? ` ${c.leaveNo}` : ""} · ตอกบัตรเข้า {c.punches} ครั้ง
+            </span>
+          </li>
+        ))}
+      </ul>
+      {hits.length > 8 && (
+        <p className="mt-1 text-[11.5px] text-muted-foreground">และอีก {hits.length - 8} วัน</p>
+      )}
+      <p className="mt-1.5 text-[11.5px] text-muted-foreground">
+        ถ้ามาทำงานจริง ให้ยกเลิกใบลาคืนสิทธิ์ให้พนักงาน · ถ้าไม่ได้มา ให้ลบการตอกบัตรวันนั้นพร้อมเหตุผล
+      </p>
+    </div>
   );
 }

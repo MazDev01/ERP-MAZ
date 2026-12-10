@@ -66,6 +66,10 @@ jobs:
       - name: ห้ามใช้วันของ UTC เป็นวันของงาน
         run: node tools/ci/no-utc-date-test.mjs
 
+      # รอบที่ 296 — ลาเต็มวันแต่มีตอกบัตร ฝ่ายบุคคลต้องเห็นก่อนปิดรอบ
+      - name: ตัวเตือนลาแล้วแต่มีตอกบัตร
+        run: node tools/ci/hr-clash-test.mjs
+
       - name: เปิดฐานข้อมูลทดสอบ
         run: |
           docker run -d --name erp-maz-ci \
