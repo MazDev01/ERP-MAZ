@@ -74,6 +74,10 @@ jobs:
       - name: ใบเสร็จค้นด้วยเลขและงวด
         run: node tools/ci/receipt-seq-test.mjs
 
+      # รอบที่ 301 — ป้าย "เลย N วัน" และแถวสลิปบนหน้าแรกมือถือต้องไม่หลอกตา
+      - name: หน้าแรกมือถือบอกตามจริง
+        run: node tools/ci/home-card-test.mjs
+
       # รอบที่ 302 — ปุ่มและช่องกรอกบนมือถือต้องไม่เล็กกว่านิ้ว
       - name: ขนาดปุ่มและช่องกรอกบนมือถือ
         run: node tools/ci/mobile-tap-test.mjs
@@ -174,6 +178,10 @@ jobs:
       # รอบที่ 300 — ใบเบิกที่อนุมัติหลังวันตัดรอบต้องไปโผล่รอบถัดไป ไม่หายไปเลย
       - name: ใบเบิกไม่หายระหว่างรอบ
         run: node tools/ci/expense-carryover-test.mjs --url "$DBURL"
+
+      # รอบที่ 301 — ตารางใหม่ต้องมีคำตอบว่าสำรองหรือไม่สำรอง จะหลุดเงียบ ๆ ไม่ได้
+      - name: ชุดสำรองครอบคลุมทุกตาราง
+        run: node tools/ci/backup-coverage-test.mjs --url "$DBURL"
 
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()

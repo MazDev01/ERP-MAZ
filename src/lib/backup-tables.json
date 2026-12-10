@@ -71,6 +71,7 @@
     "ad_contents",
     "ad_runs",
     "system_settings",
+    "ss_wage_bands",
     "approval_routes",
     "approval_routes_pos",
     "expense_kind_routes",
