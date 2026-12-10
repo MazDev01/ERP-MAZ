@@ -391,7 +391,7 @@ export async function takeOverLead(code: string, reason: string) {
   if (live) {
     const now = snapshot().customers.find((c) => c.code === code);
     if (!now || now.owner === currentProfile().name) return;
-    await sbMoveCustomer({ code, kind: "owner", from: now.owner, to: currentProfile().name, reason });
+    await sbMoveCustomer({ code, kind: "owner", to: currentProfile().name, reason });
     refreshParties();
     return;
   }
@@ -514,7 +514,7 @@ export async function logActivity(input: {
 async function moveLead(code: string, to: CustomerStatus, reason: string) {
   const now = snapshot().customers.find((c) => c.code === code);
   if (!now || now.status === to) return;
-  await sbMoveCustomer({ code, kind: "status", from: now.status, to, reason });
+  await sbMoveCustomer({ code, kind: "status", to, reason });
   refreshParties();
 }
 

@@ -73,31 +73,41 @@ export async function POST(request: Request) {
   if (!quota.ok) return tooMany(quota.retryAfter);
 
   /*
+   * หาเจ้าของชื่อผู้ใช้ — ชื่อตรงตัว ไม่สนตัวพิมพ์เล็กใหญ่เหมือน index ในฐานข้อมูล
+   *
+   * ห้ามกรองด้วย ilike: % _ และ * ในชื่อที่ส่งมาเป็น wildcard จึงเข้าบัญชีคนอื่นด้วยชื่อ
+   * บางส่วนได้ และตัวนับรหัสผิดแยกกันต่อข้อความ (รอบที่ 305)
+   */
+  const { data: found } = await sv.rpc("login_account", { p_username: username });
+  const acc = found as {
+    user_id: string;
+    username: string;
+    roles: string[];
+    status: string;
+    must_change_password: boolean;
+  } | null;
+  /* ตัวนับรหัสผิดใช้ชื่อบัญชีจริงเป็นคีย์เสมอ ชื่อที่ไม่มีจริงจึงนับตามที่ส่งมา */
+  const key = acc?.username ?? username;
+
+  /*
    * ด่านล็อกชั่วคราว (SEC-05)
    *
-   * ถามก่อนลองรหัส และถามด้วยชื่อที่ส่งมาตรง ๆ ไม่ว่าชื่อนั้นจะมีจริงหรือไม่
+   * ถามก่อนลองรหัส และถามทั้งชื่อที่มีจริงและไม่มีจริง
    * คำตอบจึงหน้าตาเหมือนกันทั้งสองกรณี ใช้ไล่ชื่อผู้ใช้ไม่ได้
    */
-  const { data: gate } = await sv.rpc("login_gate", { p_username: username, p_ip: ip });
+  const { data: gate } = await sv.rpc("login_gate", { p_username: key, p_ip: ip });
   const g = gate as { ok?: boolean; retry_after?: number } | null;
   if (g && g.ok === false) {
     await evenOut(began);
     return tooMany(g.retry_after ?? 60);
   }
 
-  /* หาเจ้าของชื่อผู้ใช้ — เทียบแบบไม่สนตัวพิมพ์เล็กใหญ่เหมือน index ในฐานข้อมูล */
-  const { data: acc } = await sv
-    .from("user_accounts")
-    .select("user_id, employee_id, roles, status, must_change_password, failed_attempts")
-    .ilike("username", username)
-    .maybeSingle();
-
   /*
    * ไม่มีชื่อนี้ — ต้องนับเป็นรหัสผิดของที่มานั้นด้วย
    * ไม่งั้นคนยิงเดาชื่อผู้ใช้ไปเรื่อย ๆ โดยไม่มีตัวนับไหนขึ้นเลย
    */
   if (!acc) {
-    await sv.rpc("register_login_failure", { p_username: username, p_ip: ip });
+    await sv.rpc("register_login_failure", { p_username: key, p_ip: ip });
     await evenOut(began);
     return DENY();
   }
@@ -139,7 +149,7 @@ export async function POST(request: Request) {
   }
 
   if (error) {
-    const { data: fail } = await sv.rpc("register_login_failure", { p_username: username, p_ip: ip });
+    const { data: fail } = await sv.rpc("register_login_failure", { p_username: key, p_ip: ip });
     const wait = (fail as { retry_after?: number } | null)?.retry_after ?? 0;
     /*
      * แจ้งเตือนเมื่อบัญชีถูกล็อกทั้งใบ (R4-04)
@@ -153,7 +163,7 @@ export async function POST(request: Request) {
      * — รายละเอียดครบอยู่ใน audit_log (account.throttled) ให้ฝ่ายบุคคลดูอยู่แล้ว
      */
     if (wait > 0) {
-      const { data: lock } = await sv.rpc("account_lock_state", { p_username: username });
+      const { data: lock } = await sv.rpc("account_lock_state", { p_username: key });
       const st = lock as { account_locked?: boolean; lock_level?: number } | null;
       if (st?.account_locked) {
         console.error(

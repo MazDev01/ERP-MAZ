@@ -13,16 +13,17 @@
 
 export type DriveUp =
   | { ok: true; id: string; name: string; url: string; size: string }
-  | { ok: false; reason: "no_keys" | "bad_keys" | "no_account" | "failed"; message: string };
+  | { ok: false; reason: DriveFail; message: string };
 
 const SAY: Record<string, string> = {
   no_keys: "ยังไม่ได้ตั้งกุญแจ Google Drive — เก็บไฟล์ไว้ที่ระบบตามเดิม",
   bad_keys: "กุญแจ Google Drive ใช้ไม่ได้ ให้ผู้ดูแลระบบตรวจอีกครั้ง",
   no_account: "ต้องเข้าสู่ระบบก่อน",
+  denied: "บัญชีนี้ไม่มีสิทธิ์ส่งไฟล์ขึ้น Google Drive ของบริษัท",
   failed: "อัปโหลดขึ้น Google Drive ไม่สำเร็จ",
 };
 
-type DriveFail = "no_keys" | "bad_keys" | "no_account" | "failed";
+type DriveFail = "no_keys" | "bad_keys" | "no_account" | "denied" | "failed";
 
 const no = (reason: DriveFail): DriveUp => ({
   ok: false,
@@ -66,6 +67,7 @@ export async function uploadToDrive(file: File, onProgress?: (p: number) => void
     if (out.reason === "no_keys") return no("no_keys");
     if (out.reason === "bad_keys" || out.reason === "drive_refused") return no("bad_keys");
     if (out.reason === "no_account") return no("no_account");
+    if (out.reason === "denied") return no("denied");
     return no("failed");
   }
   const { uploadUrl } = (await session.json()) as { uploadUrl: string };
