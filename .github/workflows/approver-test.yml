@@ -195,6 +195,10 @@ jobs:
       - name: ลาชนตอกบัตรต้องยืนยันก่อนปิดรอบ
         run: node tools/ci/leave-clash-close-test.mjs --url "$DBURL"
 
+      # รอบที่ 302 — ตอกบัตรตัดความแม่นปลอม และจดไอพี/อุปกรณ์ (#55)
+      - name: ตอกบัตรตัดค่าความแม่นปลอมและเก็บร่องรอย
+        run: node tools/ci/punch-trace-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
