@@ -2,6 +2,7 @@
 
 import { signedIn, supabase } from "./client";
 import { myId, nameById } from "./people";
+import { todayIso } from "../format";
 import type {
   Activity,
   BuyerType,
@@ -545,7 +546,8 @@ export async function sbAddPresalesRound(
   const add = await sb.from("presales_rounds").insert({
     request_id: id,
     round,
-    at: new Date().toISOString().slice(0, 10),
+    /* วันของประเทศไทย ไม่ใช่ของ UTC — ก่อนเจ็ดโมงเช้าสองอย่างนี้คนละวัน (รอบที่ 293) */
+    at: todayIso(),
     by_name: input.by,
     by_id: myId(),
     hours: input.hours,
@@ -843,7 +845,8 @@ export async function sbRejectQuotation(no: string, reason: string): Promise<Crm
     .from("quotations")
     .update({
       status: "ปฏิเสธ",
-      rejected_at: new Date().toISOString().slice(0, 10),
+      /* วันของประเทศไทย ไม่ใช่ของ UTC (รอบที่ 293) */
+      rejected_at: todayIso(),
       reject_reason: reason,
     })
     .eq("no", no)
