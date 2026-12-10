@@ -15,15 +15,13 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
-  creditKind,
-  debitKind,
   INVOICE_STATUS,
   NO_WHT_NOTE,
   seqText,
   WHT_CERT_WAIT,
   type AccDeal,
 } from "@/lib/acc-data";
-import { debitsOfCredit, invoiceStatus, useAcc } from "@/lib/acc-store";
+import { invoiceStatus, useAcc } from "@/lib/acc-store";
 import { taxInvoiceBuyer, type TaxInvoiceBuyer } from "@/lib/crm-data";
 import { customerOfDeal, useCrm, type CrmState } from "@/lib/crm-store";
 import { baht, bahtText, thaiDateLong, thaiStamp } from "@/lib/format";
@@ -173,139 +171,6 @@ export function AccReceiptView({ no }: { no: string }) {
         signs={["ผู้รับเงิน", "ผู้ชำระเงิน"]}
       />
     </DocShell>
-  );
-}
-
-/*
- * ★ สามคอมโพเนนต์ข้างล่างนี้ "พักไว้" ไม่มี route ไหนเรียกแล้ว
- *   เจ้าของระบบสั่งพักใบลดหนี้ ใบเพิ่มหนี้ และการคืนเงิน (24 ก.ย. 2569)
- *   เก็บโค้ดไว้เผื่อเปิดใช้ใหม่ — วิธีเปิดคืนอยู่ที่หัวข้อเอกสารพักไว้ใน acc-data.ts
- *   ตอนนั้นต้องสร้าง src/app/acc/credits/[no]/page.tsx คืนให้เรียก AccCreditDocView
- *
- * ใบลดหนี้และใบเพิ่มหนี้ — /acc/credits/<เลขที่>
- *
- * ใช้กระดาษชุดเดียวกับใบแจ้งหนี้และใบเสร็จ จึงได้กติกาเดียวกันทั้งหมด
- * ผู้ซื้อต้องครบทั้งชื่อตามหนังสือรับรอง ที่อยู่ เลขประจำตัวผู้เสียภาษี และสำนักงานใหญ่/สาขา
- * ช่องที่ขาดไม่พิมพ์ขีดคั่นแทน · หัวเอกสารเป็นไทยคู่อังกฤษ และขึ้นกับการจดทะเบียน VAT ของผู้ออก
- * ยอดทุกบรรทัดอ่านจากเอกสารที่บันทึกไว้ ไม่คิดใหม่ เอกสารออกเลขแล้วห้ามเปลี่ยน (ข้อ 2)
- */
-export function AccCreditNoteView({ no }: { no: string }) {
-  const acc = useAcc();
-  const crm = useCrm();
-  const c = acc.credits.find((x) => x.no === no && x.status === "issued");
-
-  if (!c)
-    return (
-      <NotFound
-        back="/acc/credits"
-        backLabel="กลับไปหน้าใบลดหนี้"
-        no={no}
-        what="ไม่พบใบลดหนี้นี้ — ใบที่ยังไม่ผ่านการอนุมัติยังไม่มีเลขที่"
-      />
-    );
-
-  const deal = acc.deals.find((d) => d.no === c.deal);
-  const inv = acc.invoices.find((v) => v.no === c.inv);
-  const seqs = deal?.plan.length ?? 0;
-  const { info, buyer } = parties(crm, deal, c.cus);
-  /* ใบเพิ่มหนี้ที่ออกมาแก้ใบนี้ ต้องอ้างกลับถึงกันทั้งสองทาง ไม่งั้นคนถือเอกสารใบเดียวไม่รู้ว่ามีอีกใบ */
-  const fixes = debitsOfCredit(acc, c.no);
-
-  return (
-    <DocShell
-      back="/acc/credits"
-      backLabel="กลับไปหน้าใบลดหนี้"
-      no={c.no}
-      cus={c.cus}
-      reference={`อ้างอิงใบแจ้งหนี้ ${c.inv}${inv ? ` งวดที่ ${inv.seq}${seqs ? ` จาก ${seqs}` : ""}` : ""}${
-        c.receipt ? ` · ใบเสร็จ ${c.receipt}` : ""
-      }`}
-      tag={{ label: "ออกเอกสารแล้ว", cls: "t-ok" }}
-    >
-      <Paper
-        title={`${creditKind(c.vatDoc)} / CREDIT NOTE`}
-        no={c.no}
-        date={`วันที่ ${longDate(c.issue)}`}
-        note={`อ้างอิงใบแจ้งหนี้ ${c.inv}`}
-        info={info}
-        buyer={buyer}
-        fallbackName={c.cus}
-        lines={[
-          `ลดหนี้ตามใบแจ้งหนี้ ${c.inv}${inv ? ` งวดที่ ${inv.seq}` : ""}`,
-          ...(deal ? [`ค่าบริการตามใบเสนอราคา ${deal.quo}`] : []),
-          `เหตุผล : ${c.reason}`,
-        ]}
-        amount={c.base}
-        totals={taxRows(c)}
-        grand={{ label: "ยอดลดหนี้สุทธิ", value: c.total }}
-        notes={[
-          `ยอดตามใบแจ้งหนี้เดิม ${baht(inv?.total ?? 0)} บาท — ใบแจ้งหนี้และใบเสร็จเดิมยังมีผลตามเลขที่เดิมทุกประการ`,
-          ...fixes.map(
-            (d) => `แก้ไขด้วยใบเพิ่มหนี้ ${d.no} จำนวน ${baht(d.total)} บาท เมื่อ ${longDate(d.issue)}`,
-          ),
-        ]}
-        payTitle="ติดต่อฝ่ายบัญชี"
-        signs={["ผู้รับใบลดหนี้", "ผู้ออกใบลดหนี้"]}
-      />
-    </DocShell>
-  );
-}
-
-export function AccDebitNoteView({ no }: { no: string }) {
-  const acc = useAcc();
-  const crm = useCrm();
-  /* ใบที่ยังรอผู้บริหารยังไม่มีเลขที่และยังไม่ใช่เอกสาร — เปิดหน้าเอกสารไม่ได้ */
-  const d = acc.debits.find((x) => x.no === no && x.status === "issued");
-
-  if (!d)
-    return <NotFound back="/acc/credits" backLabel="กลับไปหน้าใบลดหนี้" no={no} what="ไม่พบใบเพิ่มหนี้นี้" />;
-
-  const deal = acc.deals.find((x) => x.no === d.deal);
-  const { info, buyer } = parties(crm, deal, d.cus);
-  const credit = acc.credits.find((c) => c.no === d.credit);
-
-  return (
-    <DocShell
-      back="/acc/credits"
-      backLabel="กลับไปหน้าใบลดหนี้"
-      no={d.no}
-      cus={d.cus}
-      reference={`แก้ไขใบลดหนี้ ${d.credit} · อ้างอิงใบแจ้งหนี้ ${d.inv}`}
-      tag={{ label: "ออกเอกสารแล้ว", cls: "t-ok" }}
-    >
-      <Paper
-        title={`${debitKind(d.vatDoc)} / DEBIT NOTE`}
-        no={d.no}
-        date={`วันที่ ${longDate(d.issue)}`}
-        note={`แก้ไขใบลดหนี้ ${d.credit}`}
-        info={info}
-        buyer={buyer}
-        fallbackName={d.cus}
-        lines={[
-          `เพิ่มหนี้เพื่อแก้ไขใบลดหนี้ ${d.credit}`,
-          `อ้างอิงใบแจ้งหนี้ ${d.inv}`,
-          `เหตุผล : ${d.reason}`,
-        ]}
-        amount={d.base}
-        totals={taxRows(d)}
-        grand={{ label: "ยอดเพิ่มหนี้สุทธิ", value: d.total }}
-        notes={[
-          `ใบลดหนี้ ${d.credit}${credit ? ` ลงวันที่ ${longDate(credit.issue)} จำนวน ${baht(credit.total)} บาท` : ""} ยังมีผลตามเลขที่เดิม เอกสารที่ออกเลขแล้วยกเลิกย้อนหลังไม่ได้ ใบนี้จึงเป็นการแก้ด้วยเอกสารใหม่`,
-        ]}
-        payTitle="เงื่อนไขการชำระเงิน"
-        signs={["ผู้รับใบเพิ่มหนี้", "ผู้ออกใบเพิ่มหนี้"]}
-      />
-    </DocShell>
-  );
-}
-
-/** หน้าเอกสารเดียวที่แยกตามชนิดจากเลขที่ — ใบลดหนี้กับใบเพิ่มหนี้อยู่ใต้เมนูเดียวกัน */
-export function AccCreditDocView({ no }: { no: string }) {
-  const acc = useAcc();
-  return acc.debits.some((d) => d.no === no && d.status === "issued") ? (
-    <AccDebitNoteView no={no} />
-  ) : (
-    <AccCreditNoteView no={no} />
   );
 }
 
