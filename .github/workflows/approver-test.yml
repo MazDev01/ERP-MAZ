@@ -119,6 +119,10 @@ jobs:
       - name: ฐานขั้นต่ำและเพดานประกันสังคม
         run: node tools/ci/ss-wage-test.mjs --url "$DBURL"
 
+      # รอบที่ 295 — ทีมคอมเมนต์/ปักหมุดได้ แต่ลูกค้าไม่เห็นบันทึกของทีม
+      - name: บันทึกของทีมต้องไม่หลุดไปถึงลูกค้า
+        run: node tools/ci/team-notes-test.mjs --url "$DBURL"
+
       # รอบที่ 283 — บัญชีของงานสำรองต้องอ่านได้อย่างเดียวจริง ๆ
       - name: บัญชีสำรองข้อมูลเขียนอะไรไม่ได้
         run: node tools/ci/backup-reader-test.mjs --url "$DBURL"

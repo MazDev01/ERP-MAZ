@@ -985,7 +985,8 @@ function VideoStage({
   );
 }
 
-function ImageStage({
+/* หน้าของ PM ใช้ตัวเดียวกันเพื่อปักหมุดบันทึกของทีม (รอบที่ 295) — อย่าทำสองชุด */
+export function ImageStage({
   f,
   pins,
   pending,
