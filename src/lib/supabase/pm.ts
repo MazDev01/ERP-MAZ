@@ -658,7 +658,10 @@ export async function sbCreateProject(input: {
   if (!sb || !(await signedIn())) return NO_BACKEND;
   const p = input.project;
 
-  const inv = p.bill ? await sb.from("invoices").select("id").eq("no", p.bill).maybeSingle() : { data: null };
+  /* ทุกงวดใช้เลขใบแจ้งหนี้เดียวกัน — โปรเจคผูกกับงวดแรกเสมอ (รอบที่ 303) */
+  const inv = p.bill
+    ? await sb.from("invoices").select("id").eq("no", p.bill).eq("seq", 1).maybeSingle()
+    : { data: null };
   const deal = p.deal ? await sb.from("deals").select("id, customer_id").eq("no", p.deal).maybeSingle() : { data: null };
 
   const made = await sb

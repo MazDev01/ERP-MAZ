@@ -56,6 +56,7 @@ import {
   sbTransferProject,
   type PmData,
 } from "./supabase/pm";
+import { sbMarkJobsDelivered } from "./supabase/crm";
 
 /* ─── ร่างแผนงานที่ยังไม่ยืนยัน ─────────────────────────────────────
  * เฟสและงานย่อยระหว่างวางแผน เก็บรูปเดียวกับกระดานในหน้าจัดคิวงาน
@@ -1410,7 +1411,12 @@ export async function closeProject(pj: string): Promise<{ ok: true } | { ok: fal
       };
     }
     await sbAddAct(now.pj, { kind: "status", who: "PM", at, tx: "ปิดงาน" });
+    /* โปรเจคปิดแล้ว ใบสั่งงานฝั่งขายต้องขึ้นส่งมอบตาม (รอบที่ 303) — ไม่ผ่านต้องบอก */
+    const delivered = now.deal ? await sbMarkJobsDelivered(now.deal) : { ok: true };
     refreshPm();
+    if (!delivered.ok) {
+      return { ok: false, message: "ปิดงานแล้ว แต่ใบสั่งงานฝั่งขายยังไม่ขึ้นส่งมอบ แจ้งฝ่ายขายให้ตรวจใบสั่งงาน" };
+    }
     return { ok: true };
   }
   store.update((s) => ({
