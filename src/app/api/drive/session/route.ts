@@ -16,7 +16,7 @@ import "server-only";
  * ของระบบตามเดิม (เจ้าของสั่ง 27 พ.ย. 2569 ว่า "เตรียมโครงไว้รอกุญแจ")
  */
 
-import { serverSupabase } from "@/lib/supabase/server";
+import { driveCaller } from "@/lib/drive-guard";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true";
@@ -28,7 +28,8 @@ function keys(): Keys | null {
   const secret = process.env.GOOGLE_DRIVE_CLIENT_SECRET ?? "";
   const refresh = process.env.GOOGLE_DRIVE_REFRESH_TOKEN ?? "";
   const folder = process.env.GOOGLE_DRIVE_FOLDER_ID ?? "";
-  if (!id || !secret || !refresh) return null;
+  /* ต้องมีโฟลเดอร์ปลายทางเสมอ — เส้นทางเปิดลิงก์รับเฉพาะไฟล์ในโฟลเดอร์นี้ (รอบที่ 305) */
+  if (!id || !secret || !refresh || !folder) return null;
   return { id, secret, refresh, folder };
 }
 
@@ -54,12 +55,11 @@ export async function POST(request: Request) {
   const notMine = csrfGuard(request);
   if (notMine) return notMine;
 
-  /* ต้องล็อกอินก่อน — ไฟล์ผลงานเป็นของลูกค้า ไม่ใช่ของสาธารณะ */
-  const sb = await serverSupabase();
-  const me = sb ? (await sb.auth.getUser()).data.user : null;
-  if (!me) return Response.json({ ok: false, reason: "no_account" }, { status: 401 });
+  /* เฉพาะคนที่แนบเอกสารโปรเจคได้ — ไฟล์ผลงานเป็นของลูกค้า (รอบที่ 305) */
+  const caller = await driveCaller();
+  if (!caller.ok) return caller.res;
 
-  let body: { name?: string; size?: number; type?: string; folder?: string };
+  let body: { name?: string; size?: number; type?: string };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -77,7 +77,7 @@ export async function POST(request: Request) {
   const token = await accessToken(k);
   if (!token) return Response.json({ ok: false, reason: "bad_keys" }, { status: 502 });
 
-  const folder = String(body.folder ?? "").trim() || k.folder;
+  /* โฟลเดอร์ปลายทางมาจากการตั้งค่าของระบบเท่านั้น ไม่รับจากหน้าจอ */
   const start = await fetch(UPLOAD_URL, {
     method: "POST",
     headers: {
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
       ...(body.size ? { "x-upload-content-length": String(body.size) } : {}),
       ...(body.type ? { "x-upload-content-type": String(body.type) } : {}),
     },
-    body: JSON.stringify({ name, ...(folder ? { parents: [folder] } : {}) }),
+    body: JSON.stringify({ name, parents: [k.folder] }),
   });
   const uploadUrl = start.headers.get("location");
   if (!start.ok || !uploadUrl) {

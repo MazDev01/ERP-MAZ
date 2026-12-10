@@ -193,6 +193,8 @@ try {
     "holiday_year_tick()",
     /* รอบที่ 302 — ของภายในของ payroll_lines ไม่มีด่านกันดูของคนอื่น */
     "leave_over_in(date,date)",
+    /* รอบที่ 305 — คำตอบบอกได้ว่าชื่อนี้มีบัญชีจริง /api/login เรียกด้วยกุญแจของระบบ */
+    "login_account(text)",
   ];
   const noAuthAll = await sql`
     select p.oid::regprocedure::text sig
