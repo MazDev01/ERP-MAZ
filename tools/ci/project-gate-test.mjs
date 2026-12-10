@@ -94,8 +94,13 @@ try {
     check("ฝ่ายโครงการ insert โปรเจคให้ดีลที่ยังไม่จ่าย",
       await asUser(tx, pm.user_id, `insert into public.projects (pj, deal_id, name)
         values ('PJ-X-${rnd()}', '${unpaid.d.id}', 'ยังไม่จ่าย')`), "ถูกกัน:42501");
+    /* deal_id มีสองด่าน ด่านเจ้าของค่าคอม (รอบที่ 301, P0001) ทำงานก่อนตามลำดับชื่อ trigger
+       invoice_id มีด่านของรอบนี้ด่านเดียว จึงเช็คแยก */
     check("สวมดีลที่ยังไม่จ่ายใส่โปรเจคที่มีอยู่",
       await asUser(tx, pm.user_id, `update public.projects set deal_id = '${unpaid.d.id}' where id = '${pj.id}'`),
+      "ถูกกัน:P0001");
+    check("สวมใบแจ้งหนี้ที่ยังไม่จ่ายใส่โปรเจคที่มีอยู่",
+      await asUser(tx, pm.user_id, `update public.projects set invoice_id = '${unpaid.i.id}' where id = '${pj.id}'`),
       "ถูกกัน:42501");
 
     /* ── 3. รับเงินครบ = งานเข้ากล่องเอง ── */

@@ -62,10 +62,15 @@ await run("ค่าคอมมิชชันไม่หาย ไม่ซ�
   check("PM ย้ายโปรเจคไปผูกดีลอื่น", await edit(`deal_id = null`), "locked");
   check("PM ยังแก้ข้อมูลอื่นของโปรเจคได้", await edit(`name = 'แก้ชื่อ'`), "ok");
 
+  /* รอบที่ 304 ถอนสิทธิ์ insert โปรเจคของฝ่ายโครงการแล้ว จึงใส่ในนามระบบ — ดัชนีต้องกันทุกทางเขียน */
   const second = async (status, why = "") => {
-    const r = await t.asUser(PM, `insert into public.projects (pj, name, deal_id, status, cancel_why)
-                                   values ('PJ-T301-${status}', 'ซ้ำ', '${a.deal}', '${status}', '${why}') returning id`);
-    return r.error ? r.error.slice(0, 5) : "ok";
+    try {
+      await tx.savepoint((sp) => sp`insert into public.projects (pj, name, deal_id, status, cancel_why)
+                                     values (${"PJ-T301-" + status}, 'ซ้ำ', ${a.deal}, ${status}, ${why})`);
+      return "ok";
+    } catch (e) {
+      return e.code ?? "-";
+    }
   };
   check("ดีลเดียวสองโปรเจคที่ใช้งานอยู่", await second("running"), "23505");
   check("โปรเจคที่ยกเลิกแล้วไม่นับ", await second("cancelled", "ชุดตรวจ"), "ok");
