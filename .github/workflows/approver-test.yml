@@ -187,6 +187,10 @@ jobs:
       - name: วันลาเกินสิทธิ์ของคนอื่นไม่รั่ว
         run: node tools/ci/leave-over-leak-test.mjs --url "$DBURL"
 
+      # รอบที่ 302 — file_claim เคารพสิทธิ์ยื่นและสายรายตำแหน่ง (#54)
+      - name: ยื่นใบเบิกเคารพสิทธิ์และสายอนุมัติ
+        run: node tools/ci/intern-claim-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
