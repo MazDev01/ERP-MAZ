@@ -191,6 +191,38 @@ jobs:
       - name: ค่าคอมมิชชันไม่หายและไม่ซ้ำ
         run: node tools/ci/commission-test.mjs --url "$DBURL"
 
+      # รอบที่ 305 — % _ * ในชื่อผู้ใช้ต้องไม่เข้าบัญชีใคร และไม่หลบการล็อก
+      - name: ชื่อผู้ใช้แบบ wildcard เข้าไม่ได้
+        run: node tools/ci/login-wildcard-test.mjs --url "$DBURL"
+
+      # รอบที่ 305 — กุญแจ Google Drive ของบริษัทใช้ได้เฉพาะคนที่แนบเอกสารโปรเจคได้
+      - name: เปิดไฟล์ Drive เป็นสาธารณะต้องมีสิทธิ์
+        run: node tools/ci/drive-guard-test.mjs --url "$DBURL"
+
+      # รอบที่ 305 — สมัครเองได้ก็ต้องไม่เห็นอะไร และพนักงานปลอมประกาศการตั้งค่าไม่ได้
+      - name: คนนอกอ่านตั้งค่าบริษัทไม่ได้
+        run: node tools/ci/outsider-read-test.mjs --url "$DBURL"
+
+      # รอบที่ 305 — ธงบังคับเปลี่ยนรหัสต้องบังคับที่ proxy และ API ไม่ใช่แค่หน้าจอ
+      - name: บังคับเปลี่ยนรหัสผ่านที่ฝั่งเซิร์ฟเวอร์
+        run: node tools/ci/must-change-test.mjs --url "$DBURL"
+
+      # รอบที่ 305 — งานจัดการบัญชีและการส่งออกข้อมูลต้องมีชื่อคนทำใน audit_log
+      - name: บันทึกการจัดการบัญชีและการส่งออกมีคนทำ
+        run: node tools/ci/audit-actor-test.mjs --url "$DBURL"
+
+      # รอบที่ 305 — คิวแจ้งเตือนของคนอื่น กุญแจของฐานข้อมูล และการเดารหัสผูก LINE
+      - name: ช่องโหว่ระบบย่อย (แจ้งเตือน และ LINE)
+        run: node tools/ci/subsystem-guard-test.mjs --url "$DBURL"
+
+      # รอบที่ 305 — ประวัติฝ่ายขายแก้ย้อนหลังไม่ได้ และหน้าเว็บยังเปลี่ยนสถานะได้
+      - name: ประวัติของฝ่ายขายแก้ไม่ได้
+        run: node tools/ci/sales-history-lock-test.mjs --url "$DBURL"
+
+      # รอบที่ 305 — ด่านก่อนเปิดใช้จริงต้องแดงเมื่อฐานจริงขาดงานตั้งเวลา
+      - name: ด่านเปิดใช้จริงตรวจงานตั้งเวลา
+        run: node tools/ci/golive-cron-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true

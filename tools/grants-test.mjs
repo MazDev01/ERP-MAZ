@@ -198,6 +198,8 @@ try {
     /* รอบที่ 301 — ฐานค่าคอมที่ไม่ตรวจสิทธิ์ ใช้ภายใน commission_base/build/decide */
     "commission_base_all(text)",
     "commission_signer(uuid)",
+    /* รอบที่ 305 — คำตอบบอกได้ว่าชื่อนี้มีบัญชีจริง /api/login เรียกด้วยกุญแจของระบบ */
+    "login_account(text)",
   ];
   const noAuthAll = await sql`
     select p.oid::regprocedure::text sig
