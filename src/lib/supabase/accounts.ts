@@ -33,12 +33,32 @@ const aliasEmail = () => `acc-${crypto.randomUUID()}@maz.local`;
 
 export type AccountResult = { ok: true; data?: unknown } | { ok: false; reason: string };
 
-/** คนที่กำลังเรียกเป็นฝ่ายบุคคลหรือไม่ — ถามฐานข้อมูลด้วยสิทธิ์ของเขาเอง ไม่เชื่อค่าใน token */
-async function callerIsHr() {
+/**
+ * คนที่กำลังเรียกเป็นฝ่ายบุคคลหรือไม่ — ถามฐานข้อมูลด้วยสิทธิ์ของเขาเอง ไม่เชื่อค่าใน token
+ * คืนรหัสผู้ใช้ของเขาไว้ลง audit_log (รอบที่ 305) · ไม่ใช่ฝ่ายบุคคลคืน null
+ */
+async function hrCaller(): Promise<string | null> {
   const sb = await serverSupabase();
-  if (!sb) return false;
+  if (!sb) return null;
   const { data } = await sb.rpc("has_role", { r: "hr" });
-  return data === true;
+  if (data !== true) return null;
+  return (await sb.auth.getUser()).data.user?.id ?? null;
+}
+
+/*
+ * บันทึกงานจัดการบัญชี — เขียนด้วยกุญแจระบบ จึงต้องบอกเองว่าใครสั่ง (actor)
+ * target เป็นช่อง uuid ของพนักงาน ใส่รหัสแบบ E05 ลงไปแล้ว insert ล้มทั้งแถว
+ */
+async function audit(
+  admin: NonNullable<ReturnType<typeof adminAuth>>,
+  actor: string,
+  action: string,
+  target: string,
+  detail: Record<string, unknown> = {},
+) {
+  const { error } = await admin.from("audit_log").insert({ actor, action, target, detail });
+  /* งานทำไปแล้ว ย้อนไม่ได้ แต่ห้ามเงียบ */
+  if (error) console.error(`ลง audit_log (${action}) ไม่สำเร็จ:`, error.message);
 }
 
 /**
@@ -91,7 +111,8 @@ export async function createAccount(input: {
 }): Promise<AccountResult> {
   const admin = adminAuth();
   if (!admin) return { ok: false, reason: "no_backend" };
-  if (!(await callerIsHr())) return { ok: false, reason: "not_hr" };
+  const actor = await hrCaller();
+  if (!actor) return { ok: false, reason: "not_hr" };
   {
     const denied = await guardAccount(input.employeeId, input.roles);
     if (denied) return { ok: false, reason: denied };
@@ -127,11 +148,7 @@ export async function createAccount(input: {
     return { ok: false, reason: linkErr.message };
   }
 
-  await admin.from("audit_log").insert({
-    action: "create_account",
-    target: input.employeeId,
-    detail: { username, roles: input.roles },
-  });
+  await audit(admin, actor, "create_account", found.emp.id, { username, roles: input.roles });
   return { ok: true, data: { username } };
 }
 
@@ -142,7 +159,8 @@ export async function resetPassword(input: {
 }): Promise<AccountResult> {
   const admin = adminAuth();
   if (!admin) return { ok: false, reason: "no_backend" };
-  if (!(await callerIsHr())) return { ok: false, reason: "not_hr" };
+  const actor = await hrCaller();
+  if (!actor) return { ok: false, reason: "not_hr" };
   {
     const denied = await guardAccount(input.employeeId);
     if (denied) return { ok: false, reason: denied };
@@ -163,7 +181,7 @@ export async function resetPassword(input: {
     .update({ must_change_password: true, failed_attempts: 0, status: "active" })
     .eq("user_id", found.acc.user_id);
 
-  await admin.from("audit_log").insert({ action: "reset_password", target: input.employeeId, detail: {} });
+  await audit(admin, actor, "reset_password", found.emp.id);
   return { ok: true };
 }
 
@@ -230,7 +248,8 @@ export async function setOwnPassword(
 export async function removeAccount(input: { employeeId: string }): Promise<AccountResult> {
   const admin = adminAuth();
   if (!admin) return { ok: false, reason: "no_backend" };
-  if (!(await callerIsHr())) return { ok: false, reason: "not_hr" };
+  const actor = await hrCaller();
+  if (!actor) return { ok: false, reason: "not_hr" };
   {
     const denied = await guardAccount(input.employeeId);
     if (denied) return { ok: false, reason: denied };
@@ -242,11 +261,7 @@ export async function removeAccount(input: { employeeId: string }): Promise<Acco
   const { error } = await admin.auth.admin.deleteUser(found.acc.user_id);
   if (error) return { ok: false, reason: error.message };
 
-  await admin.from("audit_log").insert({
-    action: "delete_account",
-    target: found.emp.id,
-    detail: {},
-  });
+  await audit(admin, actor, "delete_account", found.emp.id);
   return { ok: true };
 }
 
@@ -257,7 +272,8 @@ export async function setAccountRoles(input: {
 }): Promise<AccountResult> {
   const admin = adminAuth();
   if (!admin) return { ok: false, reason: "no_backend" };
-  if (!(await callerIsHr())) return { ok: false, reason: "not_hr" };
+  const actor = await hrCaller();
+  if (!actor) return { ok: false, reason: "not_hr" };
   {
     const denied = await guardAccount(input.employeeId, input.roles);
     if (denied) return { ok: false, reason: denied };
@@ -273,11 +289,7 @@ export async function setAccountRoles(input: {
     .eq("user_id", found.acc.user_id);
   if (error) return { ok: false, reason: error.message };
 
-  await admin.from("audit_log").insert({
-    action: "set_account_roles",
-    target: found.emp.id,
-    detail: { roles: input.roles },
-  });
+  await audit(admin, actor, "set_account_roles", found.emp.id, { roles: input.roles });
   return { ok: true };
 }
 
@@ -288,7 +300,8 @@ export async function setAccountStatus(input: {
 }): Promise<AccountResult> {
   const admin = adminAuth();
   if (!admin) return { ok: false, reason: "no_backend" };
-  if (!(await callerIsHr())) return { ok: false, reason: "not_hr" };
+  const actor = await hrCaller();
+  if (!actor) return { ok: false, reason: "not_hr" };
   {
     const denied = await guardAccount(input.employeeId);
     if (denied) return { ok: false, reason: denied };
@@ -307,10 +320,6 @@ export async function setAccountStatus(input: {
     .eq("user_id", found.acc.user_id);
   if (error) return { ok: false, reason: error.message };
 
-  await admin.from("audit_log").insert({
-    action: "set_account_status",
-    target: found.emp.id,
-    detail: { status: input.status },
-  });
+  await audit(admin, actor, "set_account_status", found.emp.id, { status: input.status });
   return { ok: true };
 }
