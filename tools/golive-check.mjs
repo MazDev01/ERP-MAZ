@@ -8,7 +8,11 @@
  * รายการนี้เคยเป็นหัวข้อจดไว้ใน README ซึ่งไม่มีใครรู้ว่ายังจริงอยู่ไหม
  * ย้ายมาเป็นคำสั่งเดียวที่ตอบได้ว่า "ตอนนี้" ผ่านหรือยัง
  *
- * คืนรหัส 0 เมื่อเขียวครบ · 1 เมื่อมีข้อแดง · 2 เมื่อตรวจไม่ได้ (เช่นไม่มี gh หรือต่อฐานข้อมูลไม่ได้)
+ * คืนรหัส 0 เมื่อเขียวครบ · 1 เมื่อมีข้อที่ยังไม่ผ่าน
+ *
+ * "ตรวจไม่ได้" นับเป็นแดงเสมอ (เจ้าของสั่ง 10 ธ.ค. 2569) — ด่านที่ตอบว่าไม่รู้
+ * แล้วปล่อยผ่าน มีค่าเท่ากับไม่มีด่าน ข้อที่ตรวจไม่ได้ต้องแก้ให้ตรวจได้ก่อน
+ * หรือยอมรับความเสี่ยงเป็นลายลักษณ์อักษร ไม่ใช่ข้ามไปเงียบ ๆ
  *
  * ไม่พิมพ์รหัสผ่าน ชื่อผู้ใช้เต็ม ชื่อคน หรือค่าลับใด ๆ ออกมา — รายงานแต่จำนวนและชื่อไฟล์
  */
@@ -34,8 +38,8 @@ try {
     if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, "");
   }
 } catch {
-  console.error("อ่าน .env.local ไม่ได้ — ด่านนี้ต้องต่อฐานข้อมูลเพื่อตรวจบัญชี");
-  process.exit(2);
+  /* อ่านไฟล์ตั้งค่าไม่ได้ก็ยังเดินต่อ — สี่ข้อที่ต้องใช้ฐานข้อมูลจะกลายเป็นแดงเอง */
+  console.error("อ่าน .env.local ไม่ได้ — สี่ข้อที่ต้องต่อฐานข้อมูลจะเป็นแดง");
 }
 
 /* ไฟล์ที่ขึ้น git ทั้งหมด ใช้เป็นขอบเขตการค้น */
@@ -75,7 +79,7 @@ const noLeakList = leakedPw.length === 0;
 /* ── ข้อ 1 · repo ยังเป็น public ไหม ── */
 {
   const r = ghSafe(["repo", "view", REPO, "--json", "visibility", "-q", ".visibility"]);
-  if (!r.ok) add(1, "repo ไม่เป็น public", null, "ถาม GitHub ไม่ได้ — ติดตั้ง gh และล็อกอินก่อน");
+  if (!r.ok) add(1, "repo ไม่เป็น public", false, "ตรวจไม่ได้ — ถาม GitHub ไม่ได้ ติดตั้ง gh และล็อกอินก่อน (ตรวจไม่ได้ = แดง)");
   else {
     const vis = r.out.split("\n").pop().trim();
     add(1, "repo ไม่เป็น public", vis === "PRIVATE" || vis === "INTERNAL",
@@ -88,7 +92,9 @@ const noLeakList = leakedPw.length === 0;
   const rules = ghSafe(["api", `repos/${REPO}/rules/branches/main`, "-q", "length"]);
   const prot = ghSafe(["api", `repos/${REPO}/branches/main/protection`, "-q", ".required_pull_request_reviews != null"]);
   if (!rules.ok && !prot.ok && !/Branch not protected/.test(rules.out + prot.out)) {
-    add(6, "main มีกฎกันเมอร์จตรง", null, "ถาม GitHub ไม่ได้");
+    add(6, "main มีกฎกันเมอร์จตรง", false,
+      "ตรวจไม่ได้ — repo ส่วนตัวบนแพ็กเกจฟรีบังคับกฎ branch ไม่ได้ " +
+      "ต้องอัปเกรด GitHub Pro หรือยอมรับความเสี่ยงเป็นลายลักษณ์อักษร");
   } else {
     const n = rules.ok ? Number(rules.out.split("\n").pop().trim()) : 0;
     const classic = prot.ok;
@@ -104,7 +110,7 @@ const noLeakList = leakedPw.length === 0;
   const r = ghSafe(["run", "list", "--repo", REPO, "--workflow", "backup.yml",
     "--limit", "20", "--json", "conclusion,createdAt",
     "-q", '[.[] | select(.conclusion=="success") | .createdAt] | .[0] // ""']);
-  if (!r.ok) add(8, "งานสำรองสำเร็จใน 48 ชม.", null, "ถาม GitHub ไม่ได้");
+  if (!r.ok) add(8, "งานสำรองสำเร็จใน 48 ชม.", false, "ตรวจไม่ได้ — ถาม GitHub ไม่ได้ (ตรวจไม่ได้ = แดง)");
   else {
     const at = r.out.split("\n").pop().trim();
     if (!at) add(8, "งานสำรองสำเร็จใน 48 ชม.", false, "ไม่เคยมีรอบที่สำเร็จเลย");
@@ -157,8 +163,7 @@ const noLeakList = leakedPw.length === 0;
 
 /* ── ต่อฐานข้อมูลสำหรับข้อ 2, 4, 5 ── */
 if (!env.DATABASE_URL) {
-  console.error("ไม่เจอ DATABASE_URL ใน .env.local");
-  process.exit(2);
+  console.error("ไม่เจอ DATABASE_URL ใน .env.local — สี่ข้อที่ต้องใช้ฐานข้อมูลจะเป็นแดง");
 }
 const sql = postgres(env.DATABASE_URL, { max: 1, prepare: false, onnotice: () => {} });
 
@@ -181,8 +186,9 @@ try {
   if (noLeakList) {
     add(2, "ไม่มีบัญชีที่เข้าได้ด้วยรหัสที่หลุด", false, "ไม่มีรายการรหัสที่หลุดให้ตรวจ · " + leakFileWhy);
   } else if (!pgcrypto) {
-    add(2, "ไม่มีบัญชีที่เข้าได้ด้วยรหัสที่หลุด", null,
-      "ไม่มี pgcrypto — ให้ดึง encrypted_password มาเทียบด้วย bcrypt ฝั่ง node (อ่านอย่างเดียว) ห้ามลองล็อกอินจริง");
+    add(2, "ไม่มีบัญชีที่เข้าได้ด้วยรหัสที่หลุด", false,
+      "ตรวจไม่ได้ — ไม่มี pgcrypto ให้ดึง encrypted_password มาเทียบด้วย bcrypt ฝั่ง node " +
+      "(อ่านอย่างเดียว) ห้ามลองล็อกอินจริง (ตรวจไม่ได้ = แดง)");
   } else {
     for (const v of leakedPw) {
       const rows = await sql`
@@ -248,8 +254,16 @@ try {
         : `พบใน ${hit.join(", ")}`);
   }
 } catch (e) {
-  console.error("ตรวจฝั่งฐานข้อมูลไม่สำเร็จ · " + String(e.message).slice(0, 160));
-  process.exit(2);
+  /* ต่อฐานข้อมูลไม่ได้ = ตรวจสี่ข้อนี้ไม่ได้ = แดงทั้งสี่ข้อ ไม่ใช่ออกจากโปรแกรมเงียบ ๆ */
+  const why = "ตรวจไม่ได้ — ต่อฐานข้อมูลไม่สำเร็จ · " + String(e.message).slice(0, 110);
+  for (const [no, name] of [
+    [2, "ไม่มีบัญชีที่เข้าได้ด้วยรหัสที่หลุด"],
+    [3, "ไม่มีรหัสเขียนตรง ๆ ใน src/ และ bundle"],
+    [4, "ไม่มีบัญชีที่ไม่เคยเปลี่ยนรหัสและไม่ถูกบังคับให้เปลี่ยน"],
+    [5, "ไม่มีชื่อคนจริงในไฟล์ข้อมูลตัวอย่าง"],
+  ]) {
+    if (!results.some((r) => r.no === no)) add(no, name, false, why);
+  }
 } finally {
   await sql.end();
 }
@@ -277,15 +291,16 @@ try {
 
 /* ── รายงาน ── */
 results.sort((a, b) => a.no - b.no);
-const mark = (ok) => (ok === true ? "เขียว" : ok === false ? "แดง " : "ตรวจไม่ได้");
+/* ไม่มีสถานะ "ตรวจไม่ได้" อีกแล้ว — ตรวจไม่ได้ถือเป็นแดง เหตุผลอยู่ในข้อความของข้อนั้น */
+const mark = (ok) => (ok === true ? "เขียว" : "แดง ");
 console.log("\nด่านก่อนเปิดใช้งานจริง\n");
 for (const r of results) console.log(`  ${mark(r.ok)}  ${r.no}. ${r.name}\n          ${r.why}`);
 
-const red = results.filter((r) => r.ok === false).length;
-const unknown = results.filter((r) => r.ok === null).length;
-console.log(`\nเขียว ${results.filter((r) => r.ok === true).length} · แดง ${red} · ตรวจไม่ได้ ${unknown} (จาก ${results.length} ข้อ)`);
-if (red || unknown) {
-  console.log("ยังเปิดใช้งานจริงไม่ได้ — ข้อที่แดงหรือตรวจไม่ได้ต้องจัดการก่อน");
-  process.exit(red ? 1 : 2);
+/* ไม่ใช่เขียว = แดง · ข้อที่ตรวจไม่ได้จึงนับรวมอยู่ในนี้ด้วย */
+const red = results.filter((r) => r.ok !== true).length;
+console.log(`\nเขียว ${results.length - red} · แดง ${red} (จาก ${results.length} ข้อ)`);
+if (red) {
+  console.log("ยังเปิดใช้งานจริงไม่ได้ — ข้อที่แดงต้องจัดการก่อน (ตรวจไม่ได้ก็นับเป็นแดง)");
+  process.exit(1);
 }
 console.log("ผ่านครบทุกข้อ");
