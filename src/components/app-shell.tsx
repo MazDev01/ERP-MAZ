@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { bottomNav, canVisitAny, findItem, homeOf, isKnownPage, mobileHomeOf, navGroupsOf, navItemsOf, pageTitle, useMenuAccess, type IconName, type NavItem } from "@/lib/nav";
+import { bottomNav, breadcrumb, canVisitAny, findItem, homeOf, isKnownPage, mobileHomeOf, navGroupsOf, navItemsOf, pageTitle, useMenuAccess, type IconName, type NavItem } from "@/lib/nav";
 import { loadRequestRights, useRequestRights } from "@/lib/request-rights";
 import { BillingNavDot } from "./acc-ui";
 import { useMyRoles } from "@/lib/hr-link";
@@ -125,6 +125,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   /* หน้านี้มีเมนูของตัวเองในแถบข้างไหม — ใช้ตัดสินว่าจะไฮไลต์เมนูไหน */
   const ownMenu = items.some((i) => i.href === pathname);
   const title = pageTitle(pathname, role);
+  /* เส้นทางของหน้าบนจอคอม — ชั้นสุดท้ายคือหน้าปัจจุบัน ไม่ต้องกด */
+  const crumbs = breadcrumb(pathname, role);
   /* บทบาทอ่านจาก localStorage ฝั่งเซิร์ฟเวอร์ยังไม่รู้ จึงเช็คสิทธิ์หลัง hydrate เท่านั้น
      ไม่งั้น PM จะเห็นหน้ากันแวบหนึ่งทุกครั้งที่รีเฟรช เพราะค่าเริ่มต้นฝั่งเซิร์ฟเวอร์เป็นฝ่ายขาย */
   const hydrated = useHydrated();
@@ -417,6 +419,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
 
           <div className="hidden min-w-0 md:block">
+            {/* เส้นทางของหน้า — บอกว่าอยู่ชั้นไหน ชื่อหน้าซ้ำกันข้ามเมนูได้ (รอบที่ 297) */}
+            {crumbs.length > 1 && (
+              <nav aria-label="เส้นทางของหน้า" className="mb-0.5 flex items-center gap-1 text-[11.5px] text-muted-foreground">
+                {crumbs.map((c, i) => (
+                  <Fragment key={`${c.label}-${i}`}>
+                    {i > 0 && <span aria-hidden="true">›</span>}
+                    {c.href ? (
+                      <Link href={c.href} className="truncate hover:text-primary hover:underline">
+                        {c.label}
+                      </Link>
+                    ) : (
+                      <span className="truncate">{c.label}</span>
+                    )}
+                  </Fragment>
+                ))}
+              </nav>
+            )}
             <h1 className="truncate text-[19px] leading-tight font-bold">{title}</h1>
             {/*
               วันที่ขึ้นหลัง hydrate เท่านั้น (พบตอนตรวจงานพิมพ์ 12 ต.ค. 2569)

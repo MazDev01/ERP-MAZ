@@ -743,6 +743,31 @@ const PAGE_NAME: Record<string, string> = {
   "/profile": "โปรไฟล์ของฉัน",
 };
 
+/*
+ * เส้นทางของหน้า สำหรับแถบนำทางบนจอคอม (รอบที่ 297)
+ *
+ * ERP_Test มีแถบนี้ main ไม่มี (Issue #1) — ชื่อหน้าอย่างเดียวบอกไม่ได้ว่าอยู่ชั้นไหน
+ * เช่น "ใบเสนอราคา" มีทั้งของฝ่ายขายและของบัญชี หน้าตาเหมือนกันแต่คนละเมนู
+ *
+ * คืนเป็นชั้น ๆ: กลุ่มเมนู → หัวข้อ → หน้าย่อย (ถ้ามี)
+ * ชั้นที่กดได้มี href ชั้นที่เป็นแค่ชื่อกลุ่มไม่มี — กลุ่มไม่ใช่หน้า กดไปไม่มีที่ให้ไป
+ */
+export type Crumb = { label: string; href?: string };
+
+export function breadcrumb(pathname: string, role: Role): Crumb[] {
+  const item = findItem(pathname, role);
+  if (!item) {
+    const named = PAGE_NAME[pathname];
+    return named ? [{ label: named }] : [];
+  }
+  const out: Crumb[] = [{ label: item.group }];
+  const sub = item.sub?.find((x) => x.href === pathname);
+  /* อยู่ที่หัวข้อเอง ชื่อหัวข้อจึงเป็นชั้นสุดท้าย กดไม่ได้ */
+  out.push({ label: item.label, href: sub ? item.href : undefined });
+  if (sub) out.push({ label: sub.title ?? sub.label });
+  return out;
+}
+
 export function pageTitle(pathname: string, role: Role) {
   const named = PAGE_NAME[pathname];
   if (named) return named;

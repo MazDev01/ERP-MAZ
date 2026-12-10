@@ -20,6 +20,21 @@ const nextConfig: NextConfig = {
    */
   poweredByHeader: false,
 
+  /*
+   * ลิงก์เก่าที่ไม่มีหน้าแล้ว — พาไปหน้าที่ใกล้เคียงแทนการขึ้น 404 (รอบที่ 297)
+   *
+   * /acc/credits เป็นหน้าใบลดหนี้/ใบเพิ่มหนี้ที่เจ้าของสั่งพักไว้ 24 ก.ย. 2569
+   * (เอกสารพวกนี้ออกจากโปรแกรมบัญชีของฝ่ายบัญชีเอง ไม่ใช่จากระบบนี้)
+   * โค้ดยังอยู่แต่ไม่มี route ใครเปิดลิงก์เก่าหรือที่คั่นหน้าไว้จึงเจอหน้าไม่พบ
+   * ส่งไปหน้าวางบิลซึ่งเป็นงานที่ใกล้ที่สุดแทน
+   */
+  async redirects() {
+    return [
+      { source: "/acc/credits", destination: "/acc/billing", permanent: false },
+      { source: "/acc/credits/:path*", destination: "/acc/billing", permanent: false },
+    ];
+  },
+
   async headers() {
     return [
       {

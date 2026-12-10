@@ -373,9 +373,12 @@ function PayrollStrip() {
   /* เมนูย่อย "ยอดเงินเดือน" มีแค่ส่วนนี้ — ว่างต้องบอกว่าว่าง ไม่ใช่หน้าโล่ง (ผู้ใช้สั่ง 5 ต.ค. 2569) */
   if (waiting.length === 0)
     return (
-      <section className="glass rounded-[14px] px-5 py-10 text-center text-[13px] text-muted-foreground">
-        ไม่มียอดเงินเดือนรออนุมัติ
-      </section>
+      <>
+        <section className="glass rounded-[14px] px-5 py-10 text-center text-[13px] text-muted-foreground">
+          ไม่มียอดเงินเดือนรออนุมัติ
+        </section>
+        <PayrollHistory />
+      </>
     );
 
   return (
@@ -550,6 +553,68 @@ function PayrollStrip() {
           />
         );
       })()}
+      <PayrollHistory />
+    </section>
+  );
+}
+
+/*
+ * ยอดเงินเดือนที่ตัดสินไปแล้ว (รอบที่ 297)
+ *
+ * ของเดิมหน้านี้เห็นแต่คิวที่รออนุมัติ พอเซ็นแล้วแถวหายไปเลย CEO จึงย้อนดูไม่ได้ว่า
+ * เดือนก่อนเซ็นยอดเท่าไรและเซ็นเมื่อไร (ข้อ 1 ของรายการเทียบ ERP_Test · Issue #1)
+ *
+ * ยอดที่แสดงคือ "ยอด ณ ตอนที่ฝ่ายบุคคลกดส่ง" ซึ่งเป็นยอดที่ CEO เซ็นจริง
+ * ไม่คิดใหม่จากข้อมูลวันนี้ เพราะรอบที่ปิดไปแล้วคิดใหม่ได้เลขคนละตัว
+ * รอบเก่าที่ไม่ได้บันทึกยอดไว้ตอนส่ง ก็บอกไปตรง ๆ ว่าไม่มีบันทึก ไม่เดาให้
+ */
+function PayrollHistory() {
+  const hr = useHr();
+  const [open, setOpen] = useState(false);
+
+  const done = Object.entries(hr.payApprove)
+    .filter(([, a]) => a.status === "approved" || a.status === "rejected")
+    .map(([key, a]) => {
+      const [month, group] = key.split("|") as [string, PayGroup];
+      return { key, month, group, a };
+    })
+    .sort((x, y) => y.month.localeCompare(x.month) || (x.group === "month" ? -1 : 1));
+
+  if (done.length === 0) return null;
+
+  return (
+    <section className="glass mt-3 rounded-[14px]">
+      <button
+        type="button"
+        className="flex w-full items-center justify-between px-5 py-3.5 text-left"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <b className="text-[14px] font-bold">ยอดที่ตัดสินไปแล้ว {done.length} รอบ</b>
+        <span className="text-[12.5px] text-muted-foreground">{open ? "ซ่อน" : "ดูย้อนหลัง"}</span>
+      </button>
+      {open &&
+        done.map(({ key, month, group, a }) => (
+          <div key={key} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-border px-5 py-3">
+            <b className="text-[13.5px] font-semibold">
+              {thaiMonth(month)} · {GROUP_LABEL[group]}
+            </b>
+            <span className={`tag ${a.status === "approved" ? "t-ok" : "t-miss"}`}>
+              <i />
+              {a.status === "approved" ? "อนุมัติแล้ว" : "ตีกลับ"}
+            </span>
+            <span className="num text-[12.5px]">
+              {typeof a.net === "number"
+                ? `${a.people ?? "—"} คน · สุทธิ ${baht(a.net)} บาท`
+                : "ไม่ได้บันทึกยอดไว้ตอนส่ง"}
+            </span>
+            <span className="text-[12px] text-muted-foreground">
+              {a.at ? `${thaiStamp(a.at)} น.` : ""}
+              {a.by ? ` · ${a.by}` : ""}
+              {a.status === "rejected" && a.reason ? ` · เหตุที่ตีกลับ: ${a.reason}` : ""}
+            </span>
+          </div>
+        ))}
     </section>
   );
 }
