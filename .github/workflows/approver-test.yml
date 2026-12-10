@@ -179,6 +179,10 @@ jobs:
       - name: เลขเอกสารมาจากระบบเท่านั้น
         run: node tools/ci/doc-no-test.mjs --url "$DBURL"
 
+      # รอบที่ 303 — ยอดค้างฐานข้อมูลคิดคนเดียว และรับเงินเกินยอด/ซ้อนกันไม่ได้
+      - name: ยอดค้างใบแจ้งหนี้และด่านรับเงิน
+        run: node tools/ci/invoice-balance-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true

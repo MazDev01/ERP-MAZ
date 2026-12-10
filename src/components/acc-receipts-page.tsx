@@ -363,6 +363,7 @@ function IssueDialog({
   const [got, setGot] = useState(commaInput(String(expectGot)));
   const [wht, setWht] = useState(commaInput(String(expectWht)));
   const [agreed, setAgreed] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const num = (v: string) => round2(Number(v.replace(/,/g, "")) || 0);
   const gotNum = num(got);
@@ -410,8 +411,10 @@ function IssueDialog({
             onClick={() => {
               /* งวดแรกที่ชำระครบ → งานเข้าคิว PM ต่อโดยอัตโนมัติ ทำงานเบื้องหลัง (AC-BR-06)
                  ต่อฐานข้อมูลแล้วต้องรอเลขที่ใบเสร็จก่อน ออกไม่สำเร็จจะได้ไม่ปิดกล่องทิ้ง */
+              setFailed(false);
               void issueReceiptFlow(invoice.no, invoice.seq, date, gotNum, whtNum).then((no) => {
                 if (no) onDone();
+                else setFailed(true);
               });
             }}
           >
@@ -532,6 +535,11 @@ function IssueDialog({
         </p>
       )}
 
+      {failed && (
+        <p className="mt-3 text-[12.5px] text-destructive">
+          ออกใบเสร็จไม่สำเร็จ — ยอดนี้อาจถูกรับไปแล้วจากหน้าอื่น หรือใบถูกยกเลิก ปิดกล่องแล้วตรวจยอดค้างอีกครั้ง
+        </p>
+      )}
       <p className="mt-3.5">
         <span className="inline-block rounded-[20px] bg-[var(--success-soft)] px-3.5 py-1.5 text-[13px] font-bold text-[var(--success)]">
           {receiptKind(ISSUER_VAT)}

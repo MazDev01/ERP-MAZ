@@ -333,6 +333,8 @@ export const ACC_REASON: Record<string, string> = {
   invoice_locked: "ใบแจ้งหนี้ที่ออกเลขแล้วแก้ยอดไม่ได้",
   receipt_locked: "ใบเสร็จที่ออกแล้วแก้ไม่ได้",
   payment_locked: "รายการรับชำระที่บันทึกแล้วแก้ไม่ได้",
+  payment_over_invoice: "รับเงินเกินยอดของใบแจ้งหนี้ — อาจมีคนบันทึกรับไปแล้ว",
+  invoice_cancelled: "ใบแจ้งหนี้หรือดีลนี้ถูกยกเลิกแล้ว รับเงินไม่ได้",
   need_cancel_reason: "ยกเลิกต้องบอกเหตุผล",
 };
 
@@ -340,7 +342,7 @@ function why(message: string): string {
   if (/row-level security/i.test(message)) return "denied";
   /* ข้อความจากด่านลำดับงวด (รอบที่ 112) — ส่งข้อความของฐานข้อมูลต่อให้หน้าจอตรง ๆ */
   if (/ออกบิลงวดที่/.test(message)) return message.slice(0, 120);
-  const hit = /invoice_locked|receipt_locked|payment_locked|need_cancel_reason/.exec(message);
+  const hit = /invoice_locked|receipt_locked|payment_locked|payment_over_invoice|invoice_cancelled|need_cancel_reason/.exec(message);
   if (hit) return hit[0];
   return message.split("\n")[0].slice(0, 80);
 }
@@ -398,7 +400,6 @@ export async function sbIssueInvoice(input: {
   vat: number;
   wht: number;
   total: number;
-  outstanding: number;
 }): Promise<AccWrite> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
@@ -416,7 +417,7 @@ export async function sbIssueInvoice(input: {
       vat: input.vat,
       wht: input.wht,
       total: input.total,
-      outstanding: input.outstanding,
+      /* ยอดค้างกับสถานะฐานข้อมูลเป็นคนตั้ง (รอบที่ 303) */
       created_by: myId(),
     })
     .select("no")
@@ -432,7 +433,7 @@ export async function sbIssueInvoice(input: {
  * บันทึกรับชำระโดยไม่ออกใบเสร็จ (รอบที่ 118)
  *
  * งานบุคคลกับบุคคลไม่ออกใบเสร็จ แต่ต้องรู้ว่ารับเงินแล้ว
- * เขียนรายการรับชำระกับยอดค้างของใบแจ้งหนี้ ไม่แตะตารางใบเสร็จ
+ * เขียนเฉพาะรายการรับชำระ ยอดค้างของใบแจ้งหนี้ฐานข้อมูลคิดเอง ไม่แตะตารางใบเสร็จ
  */
 export async function sbRecordPayment(input: {
   invoiceNo: string;
@@ -440,7 +441,6 @@ export async function sbRecordPayment(input: {
   date: string;
   received: number;
   wht: number;
-  outstanding: number;
 }): Promise<AccWrite> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
@@ -456,13 +456,6 @@ export async function sbRecordPayment(input: {
     created_by: myId(),
   });
   if (pay.error) return { ok: false, reason: why(pay.error.message) };
-
-  const left = Math.max(0, input.outstanding);
-  const up = await sb
-    .from("invoices")
-    .update({ outstanding: left, status: left > 0 ? "partial" : "paid" })
-    .eq("id", id);
-  if (up.error) return { ok: false, reason: why(up.error.message) };
   return { ok: true };
 }
 
@@ -483,7 +476,7 @@ export async function sbLogCollection(invoiceNo: string, seq: number, c: Collect
   return { ok: true };
 }
 
-/** ออกใบเสร็จ = บันทึกรับชำระหนึ่งครั้ง แล้วอัปเดตยอดค้างของใบแจ้งหนี้ */
+/** ออกใบเสร็จ = บันทึกรับชำระหนึ่งครั้ง — ยอดค้างของใบแจ้งหนี้ฐานข้อมูลคิดจากรายการนั้นเอง */
 export async function sbIssueReceipt(input: {
   invoiceNo: string;
   seq: number;
@@ -494,7 +487,6 @@ export async function sbIssueReceipt(input: {
   vatAmount: number;
   certReceived: boolean;
   vatDoc: boolean;
-  outstanding: number;
 }): Promise<AccWrite> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
@@ -532,15 +524,6 @@ export async function sbIssueReceipt(input: {
     .select("no")
     .single();
   if (rc.error) return { ok: false, reason: why(rc.error.message) };
-
-  const up = await sb
-    .from("invoices")
-    .update({
-      outstanding: input.outstanding,
-      status: input.outstanding > 0 ? "partial" : "paid",
-    })
-    .eq("id", id);
-  if (up.error) return { ok: false, reason: why(up.error.message) };
   return { ok: true, no: (rc.data as { no: string }).no };
 }
 

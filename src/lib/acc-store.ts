@@ -452,8 +452,6 @@ export async function issueInvoice(dealNo: string, seq: number, due: string): Pr
       vat: money.vat,
       wht: money.wht,
       total: money.total,
-      /* ยอดค้างคิดก่อนหักภาษี ณ ที่จ่าย — ภาษีที่ลูกค้าหักไว้ถือว่าชำระแล้ว */
-      outstanding: round2(money.base + money.vat),
     });
     refreshBilling();
     return res.ok ? { ok: true } : { ok: false, message: accWhy(res.reason) };
@@ -539,7 +537,7 @@ export async function recordPayment(invoiceNo: string, seq: number, date: string
   const left = round2(v.outstanding - round2(got + tax));
 
   if (live) {
-    const res = await sbRecordPayment({ invoiceNo, seq, date, received: got, wht: tax, outstanding: left });
+    const res = await sbRecordPayment({ invoiceNo, seq, date, received: got, wht: tax });
     refreshBilling();
     return res.ok;
   }
@@ -582,7 +580,6 @@ export async function issueReceipt(invoiceNo: string, seq: number, date: string,
       /* หักภาษีไว้ = ยังไม่ได้หนังสือรับรอง จนกว่าลูกค้าจะส่งมา */
       certReceived: tax <= 0,
       vatDoc: ISSUER_VAT,
-      outstanding: round2(v.outstanding - paid),
     });
     refreshBilling();
     return res.ok && res.no ? res.no : "";
