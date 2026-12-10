@@ -71,6 +71,9 @@ import { DateField } from "./thai-date-picker";
 import { CancelDealDialog } from "./cancel-deal-dialog";
 type TabKey = "todo" | "inv" | "due";
 
+/* ฐานข้อมูลไม่รับ (รอบที่ 303: รับเกินยอด หรือใบถูกยกเลิกไปแล้ว) — ต้องบอก ไม่ใช่กดแล้วเงียบ */
+const RECEIVE_FAILED = "บันทึกรับเงินไม่สำเร็จ — ยอดนี้อาจถูกรับไปแล้วจากหน้าอื่น หรือใบถูกยกเลิก โหลดหน้าใหม่แล้วตรวจยอดค้าง";
+
 /*
  * ที่อยู่หน้าเอกสารใบแจ้งหนี้ — อยู่ใต้เมนูวางบิล สิทธิ์เข้าหน้าจึงตามเมนูนี้
  * ทุกงวดใช้เลขเดียวกัน (รอบที่ 117) ต้องบอกงวดมาด้วย ไม่งั้นเปิดได้แต่งวดแรก
@@ -210,7 +213,9 @@ export function AccBillingPage() {
       (wht > 0 ? `\nภาษีหัก ณ ที่จ่าย ${baht(wht)} บาท` : "") +
       `\n\nยืนยันออกใบเสร็จ?`;
     if (!window.confirm(msg)) return;
-    issueReceiptFlow(v.no, v.seq, today, got, wht);
+    void issueReceiptFlow(v.no, v.seq, today, got, wht).then((no) => {
+      if (!no) window.alert(RECEIVE_FAILED);
+    });
   }
 
   /*
@@ -232,7 +237,9 @@ export function AccBillingPage() {
 ไม่ออกใบเสร็จ — ใช้กับงานที่ตกลงกันเป็นบุคคลกับบุคคล
 ยืนยันบันทึกรับชำระ?`;
     if (!window.confirm(msg)) return;
-    void recordPaymentFlow(v.no, v.seq, today, got, wht);
+    void recordPaymentFlow(v.no, v.seq, today, got, wht).then((ok) => {
+      if (!ok) window.alert(RECEIVE_FAILED);
+    });
   }
 
   return (
