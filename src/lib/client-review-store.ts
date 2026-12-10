@@ -25,6 +25,9 @@ import { hasBackend } from "./supabase/env";
 import {
   fetchReviews,
   sbAddComment,
+  sbAddTeamNote,
+  sbDelTeamNote,
+  sbEditTeamNote,
   sbApproveFile,
   sbCreateRound,
   sbDeleteComment,
@@ -71,6 +74,10 @@ export type ReviewComment = {
   attach?: { name: string; data?: string };
   /** PM ติ๊กว่าแก้แล้ว */
   done?: boolean;
+  /** บันทึกของทีมเอง ไม่ได้มาจากลิงก์ลูกค้า — ลูกค้าไม่เห็น (รอบที่ 295) */
+  team?: boolean;
+  /** บันทึกของทีมที่คนที่ล็อกอินอยู่เขียนเอง แก้และลบได้เฉพาะของตัวเอง */
+  mine?: boolean;
 };
 
 export type ReviewStatus = "open" | "submitted" | "approved" | "expired";
@@ -507,6 +514,61 @@ export function toggleCommentDone(token: string, id: string) {
     ...r,
     comments: r.comments.map((c) => (c.id === id ? { ...c, done: !c.done } : c)),
   }));
+}
+
+/*
+ * บันทึกของทีมบนไฟล์ (รอบที่ 295)
+ *
+ * ต่างจากคอมเมนต์ของลูกค้าสองอย่าง: ลูกค้าไม่เห็น และแก้/ลบได้เฉพาะเจ้าของบันทึก
+ * โหมดไม่มีฐานข้อมูลเก็บลงเครื่องเหมือนของอื่น เพื่อให้หน้าจอทดลองได้
+ */
+export function addTeamNote(
+  token: string,
+  input: { fileId: string; author: string; text: string; pin?: { x: number; y: number; n: number }; t?: number; page?: number },
+) {
+  if (!input.text.trim()) return;
+  if (live) {
+    after(sbAddTeamNote({ token, ...input, text: input.text.trim() }));
+    return;
+  }
+  patchRound(token, (r) => ({
+    ...r,
+    comments: [
+      ...r.comments,
+      {
+        id: newId("rc"),
+        fileId: input.fileId,
+        author: input.author,
+        text: input.text.trim(),
+        at: bkkStamp(),
+        pin: input.pin,
+        t: input.t,
+        page: input.page,
+        team: true,
+        mine: true,
+      },
+    ],
+  }));
+}
+
+export function editTeamNote(token: string, id: string, text: string) {
+  if (!text.trim()) return;
+  if (live) {
+    after(sbEditTeamNote(id, text.trim()));
+    return;
+  }
+  patchRound(token, (r) => ({
+    ...r,
+    comments: r.comments.map((c) => (c.id === id ? { ...c, text: text.trim() } : c)),
+  }));
+}
+
+export function delTeamNote(token: string, id: string) {
+  if (live) {
+    after(sbDelTeamNote(id));
+    return;
+  }
+  patchRound(token, (r) => ({ ...r, comments: r.comments.filter((c) => c.id !== id) }));
 }
 
 /** ข้อความตีกลับจากคอมเมนต์ลูกค้า — บรรทัดละจุด ทีมเห็นในกล่อง "สิ่งที่ต้องแก้" เดิม */

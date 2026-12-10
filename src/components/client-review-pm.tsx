@@ -26,6 +26,8 @@ import {
   reviewKindOf,
   roundStatus,
   sizeText,
+  addTeamNote,
+  delTeamNote,
   toggleCommentDone,
   totalSize,
   useClientReviews,
@@ -33,6 +35,8 @@ import {
   type ReviewFileKind,
   type ReviewRound,
 } from "@/lib/client-review-store";
+import { useProfile } from "@/lib/profile-data";
+import { ImageStage } from "./client-review-page";
 import { Sheet } from "./lead-dialogs";
 import { usePmReadOnly } from "./pm-readonly";
 import { CheckIcon, FileIcon, LinkIcon } from "./icons";
@@ -625,6 +629,8 @@ export function ClientFeedbackSheet({ token, onClose }: { token: string; onClose
       </h3>
       <ClientCommentList round={r} onToggle={ro ? undefined : (id) => toggleCommentDone(r.token, id)} />
 
+      <TeamNotes round={r} readOnly={ro} />
+
       {canForward && (
         <p className="mt-3 text-[11.5px] text-muted-foreground">
           “ส่งให้ทีมแก้” ส่งเฉพาะจุดที่ยังไม่ได้ติ๊กแก้แล้ว — ทีมเห็นในกล่อง “สิ่งที่ต้องแก้” ของงานนี้
@@ -639,5 +645,128 @@ export function ClientFeedbackSheet({ token, onClose }: { token: string; onClose
         <p className="mt-3 text-[12px] text-muted-foreground">ปิดงานเมื่อ {thaiStamp(r.closedAt)} น.</p>
       )}
     </Sheet>
+  );
+}
+
+
+// ─── บันทึกของทีมบนไฟล์ (รอบที่ 295) ───────────────────────────────
+
+/*
+ * ของเดิมตีกลับงานได้แค่พิมพ์เหตุผลรวมหนึ่งก้อน ชี้จุดบนไฟล์ไม่ได้
+ * (เทียบ ERP_Test · Issue #1) กล่องนี้ให้ทีมปักหมุดบนรูปแล้วเขียนบันทึกตรงจุดนั้น
+ *
+ * บันทึกของทีมเป็นเรื่องภายใน ลูกค้าไม่เห็น — ฐานข้อมูลคัดออกให้ที่ review_open
+ * ไม่ใช่ซ่อนที่หน้าจอ
+ */
+function TeamNotes({ round, readOnly }: { round: ReviewRound; readOnly: boolean }) {
+  const me = useProfile();
+  const notes = round.comments.filter((c) => c.team);
+  const [fileId, setFileId] = useState(round.files[0]?.id ?? "");
+  const [pending, setPending] = useState<{ x: number; y: number } | null>(null);
+  const [text, setText] = useState("");
+
+  const file = round.files.find((f) => f.id === fileId);
+  const mine = notes.filter((c) => c.fileId === fileId);
+  const nextPin = Math.max(0, ...round.comments.filter((c) => c.fileId === fileId).map((c) => c.pin?.n ?? 0)) + 1;
+
+  function save() {
+    if (!file || !text.trim()) return;
+    addTeamNote(round.token, {
+      fileId: file.id,
+      author: me.name || "ทีมงาน",
+      text,
+      pin: pending ? { ...pending, n: nextPin } : undefined,
+    });
+    setText("");
+    setPending(null);
+  }
+
+  return (
+    <section className="mt-4 rounded-[12px] border border-border bg-card px-3 py-3">
+      <h3 className="text-[13px] font-semibold">
+        บันทึกของทีม {notes.length ? `${notes.length} จุด` : ""}
+        <span className="ml-2 text-[11.5px] font-normal text-muted-foreground">ลูกค้าไม่เห็นกล่องนี้</span>
+      </h3>
+
+      {round.files.length > 1 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {round.files.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              className={`btn btn-mini ${f.id === fileId ? "solid btn-solid" : "glass-thin"}`}
+              onClick={() => {
+                setFileId(f.id);
+                setPending(null);
+              }}
+            >
+              <span className="max-w-[150px] truncate">{f.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {file && file.kind === "image" && (
+        <div className="mt-2.5 flex flex-col items-center">
+          <ImageStage
+            f={file}
+            pins={round.comments.filter((c) => c.fileId === file.id && c.pin)}
+            pending={pending}
+            nextPin={nextPin}
+            active={null}
+            readOnly={readOnly}
+            onPick={(p) => setPending(p)}
+            onPin={() => {}}
+          />
+          {!readOnly && (
+            <p className="mt-1.5 text-[11.5px] text-muted-foreground">
+              {pending ? `ปักหมุดที่ ${nextPin} ไว้แล้ว — เขียนบันทึกข้างล่าง` : "กดบนรูปเพื่อปักหมุดตรงจุดที่ต้องการ"}
+            </p>
+          )}
+        </div>
+      )}
+
+      {!readOnly && file && (
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={2}
+            placeholder={pending ? "บันทึกตรงหมุดนี้ เช่น ขอให้แก้สีปุ่มก่อนส่งลูกค้า" : "บันทึกถึงทีมสำหรับไฟล์นี้"}
+            className="field-control flex-1"
+          />
+          <button type="button" className="btn solid btn-solid flex-none self-start" disabled={!text.trim()} onClick={save}>
+            บันทึก
+          </button>
+        </div>
+      )}
+
+      {mine.length > 0 && (
+        <ul className="mt-2.5 flex flex-col gap-1.5">
+          {mine.map((c) => (
+            <li key={c.id} className="rvc-item">
+              {c.pin ? <span className="rvc-pin">{c.pin.n}</span> : null}
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-baseline gap-x-2 text-[11.5px] text-muted-foreground">
+                  <b className="font-semibold text-foreground">{c.author || "ทีมงาน"}</b>
+                  <span className="num">{thaiStamp(c.at)} น.</span>
+                  <span className="tag t-ok">ภายใน</span>
+                </p>
+                <p className="mt-0.5 text-[13px] leading-relaxed break-words whitespace-pre-line">{c.text}</p>
+              </div>
+              {!readOnly && c.mine && (
+                <button
+                  type="button"
+                  className="btn glass-thin btn-mini flex-none self-start"
+                  onClick={() => delTeamNote(round.token, c.id)}
+                >
+                  ลบ
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

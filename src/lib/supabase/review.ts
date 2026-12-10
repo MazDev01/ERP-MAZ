@@ -1,6 +1,7 @@
 "use client";
 
 import { signedIn, supabase } from "./client";
+import { myId } from "./people";
 import type {
   ClientReviewState,
   NewReviewFile,
@@ -95,6 +96,8 @@ type CommentRow = {
   page: number | null;
   attach: { name: string; data?: string } | null;
   done: boolean;
+  by_client: boolean;
+  by_id: string | null;
 };
 
 /* ─── ฝั่งคนในบริษัท ─────────────────────────────────────────────── */
@@ -117,7 +120,7 @@ export async function fetchReviews(): Promise<ClientReviewState> {
       .order("idx"),
     sb
       .from("review_comments")
-      .select("id, round_id, file_id, author, tx, at, t, frame, pin, page, attach, done")
+      .select("id, round_id, file_id, author, tx, at, t, frame, pin, page, attach, done, by_client, by_id")
       .order("at"),
   ]);
   if (rd.error || fl.error || cm.error) return { rounds: [] };
@@ -148,6 +151,8 @@ export async function fetchReviews(): Promise<ClientReviewState> {
     filesBy.set(f.round_id, [...(filesBy.get(f.round_id) ?? []), item]);
   }
 
+  /* บันทึกของทีมที่เป็นของตัวเองแก้/ลบได้ ของคนอื่นดูได้อย่างเดียว (รอบที่ 295) */
+  const me = myId();
   const cmBy = new Map<string, ReviewComment[]>();
   for (const c of (cm.data ?? []) as unknown as CommentRow[]) {
     const item: ReviewComment = {
@@ -162,6 +167,8 @@ export async function fetchReviews(): Promise<ClientReviewState> {
       page: c.page ?? undefined,
       attach: c.attach ?? undefined,
       done: c.done || undefined,
+      team: c.by_client ? undefined : true,
+      mine: !c.by_client && c.by_id === me ? true : undefined,
     };
     cmBy.set(c.round_id, [...(cmBy.get(c.round_id) ?? []), item]);
   }
@@ -261,6 +268,60 @@ export async function sbCreateRound(input: {
   }
   if (rows.length) await sb.from("review_files").insert(rows);
   return true;
+}
+
+/**
+ * บันทึกของทีมบนไฟล์ (รอบที่ 295)
+ *
+ * ของเดิมคอมเมนต์เข้าได้ทางเดียวคือฟังก์ชันของฝั่งลูกค้า ทีมจึงชี้จุดบนไฟล์ไม่ได้
+ * ฐานข้อมูลบังคับไว้ว่าต้องเป็นชื่อตัวเองและปลอมเป็นของลูกค้าไม่ได้ (นโยบาย RLS)
+ * หน้าจอส่งค่าไปตรง ๆ ไม่ต้องกันเองซ้ำ
+ */
+export async function sbAddTeamNote(input: {
+  token: string;
+  fileId: string;
+  author: string;
+  text: string;
+  pin?: { x: number; y: number; n: number };
+  t?: number;
+  page?: number;
+}): Promise<boolean> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return false;
+  const uid = myId();
+  if (!uid) return false;
+  /* หาเลขรอบจากโทเคน — หน้าจอถือแต่โทเคน ไม่ได้ถือเลขแถว */
+  const rd = await sb.from("review_rounds").select("id").eq("token", input.token).maybeSingle();
+  const roundId = (rd.data as { id: string } | null)?.id;
+  if (!roundId) return false;
+  const got = await sb.from("review_comments").insert({
+    round_id: roundId,
+    file_id: input.fileId,
+    author: input.author,
+    tx: input.text.trim(),
+    pin: input.pin ?? null,
+    t: input.t ?? null,
+    page: input.page ?? null,
+    by_client: false,
+    by_id: uid,
+  });
+  return !got.error;
+}
+
+/** แก้ข้อความบันทึกของตัวเอง — ของลูกค้าแก้ไม่ได้ (ทริกเกอร์กันไว้) */
+export async function sbEditTeamNote(id: string, text: string): Promise<boolean> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return false;
+  const got = await sb.from("review_comments").update({ tx: text.trim() }).eq("id", id);
+  return !got.error;
+}
+
+/** ลบบันทึกของตัวเอง — นโยบายฝั่งฐานข้อมูลกรองแถวของคนอื่นออกให้เอง */
+export async function sbDelTeamNote(id: string): Promise<boolean> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return false;
+  const got = await sb.from("review_comments").delete().eq("id", id);
+  return !got.error;
 }
 
 export async function sbToggleCommentDone(id: string, done: boolean) {
