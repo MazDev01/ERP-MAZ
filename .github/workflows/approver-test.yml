@@ -97,6 +97,10 @@ jobs:
           PSQL_ADMIN_CMD: docker exec -i erp-maz-ci psql -U supabase_admin -d postgres
         run: bash tools/ci/setup-db.sh "$DBURL"
 
+      # รอบที่ 302 (issue #56) — ด่านลาชนตอกบัตรต้องกันการปิดรอบครั้งแรกด้วย
+      - name: ด่านลาชนตอกบัตรกันปิดรอบได้จริง
+        run: node tools/ci/period-clash-gate-test.mjs --url "$DBURL"
+
       - name: ตัวแยกผล "ถูกกัน" กับ "เทสต์พัง" ต้องแยกถูก
         run: node tools/ci/try-insert-proof.mjs --url "$DBURL"
 
