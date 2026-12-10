@@ -590,6 +590,7 @@ type QuotationRow = {
   status: string;
   revision: number;
   sent_at: string | null;
+  sent_at_known_time: boolean | null;
   presales_id: string | null;
   replaces: string | null;
   replaced_by: string | null;
@@ -641,7 +642,7 @@ type JobRow = {
 
 const QUOTATION_COLS =
   "id, no, customer_id, issuer, buyer_type, service, lines, issued, valid_days, valid_until," +
-  " amount, discount, wht, wht_pct, body, terms, status, revision, sent_at, presales_id," +
+  " amount, discount, wht, wht_pct, body, terms, status, revision, sent_at, sent_at_known_time, presales_id," +
   " replaces, replaced_by, rejected_at, reject_reason, created_at, seller, filled_by";
 
 const DEAL_COLS =
@@ -712,7 +713,10 @@ export async function fetchSalesDocs(
     status: r.status as Quotation["status"],
     revision: r.revision,
     createdAt: thaiDay(r.created_at),
-    sentAt: r.sent_at ?? undefined,
+    /* วันที่ส่งใช้คิดวันยืนราคา · เวลาที่ส่งมีเฉพาะใบที่ระบบจับเวลาไว้จริง
+       ใบเก่าที่เก็บมาแต่วันที่ ไม่เดาเวลาให้ (รอบที่ 292) */
+    sentAt: r.sent_at ? thaiDay(r.sent_at) : undefined,
+    sentAtTime: r.sent_at && r.sent_at_known_time ? r.sent_at : undefined,
     ps: r.presales_id ? psNoById[r.presales_id] : undefined,
     replaces: r.replaces ?? undefined,
     replacedBy: r.replaced_by ?? undefined,
@@ -808,7 +812,9 @@ export async function sbAddQuotation(input: {
       body: input.body,
       terms: input.terms,
       presales_id: ps,
-      sent_at: input.issued,
+      /* ส่งค่าอะไรไปก็ถูกเขียนทับด้วยเวลาของเซิร์ฟเวอร์ (ทริกเกอร์ quotations_sent_stamp)
+         ที่ส่งไปเพื่อบอกว่า "ใบนี้ส่งแล้ว" ไม่ใช่เพื่อบอกเวลา */
+      sent_at: new Date().toISOString(),
       replaces: input.replaces ?? null,
       seller: input.seller ?? "",
       seller_id: input.sellerId ?? null,
