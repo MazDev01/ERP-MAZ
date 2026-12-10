@@ -24,6 +24,7 @@ export const REVIEW_REASON: Record<string, string> = {
   no_right: "ต้องเป็นฝ่ายบุคคลจึงบันทึกได้",
   no_person: "ไม่พบพนักงานคนนี้ในทะเบียน",
   need_note: "ต้องระบุเหตุผลก่อนบันทึก",
+  payrun_closed: "รอบนี้จ่ายไปแล้ว ต้องเปิดรอบจ่ายก่อนจึงแก้ได้",
 };
 
 async function db() {

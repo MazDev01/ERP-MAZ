@@ -5,6 +5,7 @@
  *
  * คิดจากเงินที่ลูกค้าชำระจริงในเดือนนั้น แยกตามโปรเจค (ฝ่ายขายและ PM คนละอัตรา)
  * GM อนุมัติทีละรายการ แล้วฝ่ายบุคคลจ่ายในเงินเดือนงวดวันที่ 5 ของเดือนถัดไป
+ * ค่าคอมของ GM เองผู้บริหารเป็นคนอนุมัติ (รอบที่ 301)
  *
  * ยอดทั้งหมดมาจากฐานข้อมูล หน้าจอไม่คิดเอง — กด "คิดยอดใหม่" เมื่อมีใบเสร็จเพิ่ม
  * รายการที่อนุมัติแล้วจะไม่ถูกคิดใหม่ทับ
@@ -17,6 +18,7 @@ import {
   COMMISSION_REASON,
   decideCommission,
   fetchCommissions,
+  fetchSignableCommissions,
   type CommissionRow,
 } from "@/lib/supabase/commission";
 import { useRole } from "@/lib/role";
@@ -50,20 +52,26 @@ export function GmCommissionPage() {
   const months = recentMonths();
   const [month, setMonth] = useState(months[0]);
   const [rows, setRows] = useState<CommissionRow[]>([]);
+  /* ฐานข้อมูลบอกว่าแถวไหนคนนี้เซ็นได้ หน้าจอไม่เดากติกาเอง */
+  const [signable, setSignable] = useState<string[]>([]);
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [why, setWhy] = useState<Record<string, string>>({});
 
   const load = useCallback(async (m: string) => {
-    setRows(await fetchCommissions(m));
+    const [list, mine] = await Promise.all([fetchCommissions(m), fetchSignableCommissions()]);
+    setRows(list);
+    setSignable(mine);
   }, []);
 
   useEffect(() => {
     let alive = true;
-    void fetchCommissions(month)
-      .then((list) => {
-        if (alive) setRows(list);
+    void Promise.all([fetchCommissions(month), fetchSignableCommissions()])
+      .then(([list, mine]) => {
+        if (!alive) return;
+        setRows(list);
+        setSignable(mine);
       })
       .catch(() => {});
     return () => {
@@ -186,7 +194,7 @@ export function GmCommissionPage() {
                     {r.note ? ` · ${r.note}` : ""}
                   </p>
                 )}
-                {r.status === "pending" && isGm && (
+                {r.status === "pending" && signable.includes(r.id) && (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <input
                       value={why[r.id] ?? ""}
@@ -213,8 +221,10 @@ export function GmCommissionPage() {
                     </button>
                   </div>
                 )}
-                {r.status === "pending" && !isGm && (
-                  <p className="mt-1 text-[12px] text-muted-foreground">รอผู้จัดการทั่วไปอนุมัติ</p>
+                {r.status === "pending" && !signable.includes(r.id) && (
+                  <p className="mt-1 text-[12px] text-muted-foreground">
+                    {isGm ? "รอผู้บริหารอนุมัติ" : "รอผู้จัดการทั่วไปอนุมัติ"}
+                  </p>
                 )}
               </li>
             ))}

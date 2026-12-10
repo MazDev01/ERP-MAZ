@@ -13,7 +13,7 @@ import type { CycleSum, PayApproval, PayGroup, Period, Reopen, Slip } from "../h
  * และยอดที่ส่งมาตรงกับที่นับได้จากข้อมูลดิบ) หน้าจอจึงข้ามขั้นไม่ได้แม้จะแก้โค้ดหน้าเว็บ
  */
 
-export type PayrunDone = { ok: true } | { ok: false; reason: string; mismatch?: unknown };
+export type PayrunDone = { ok: true } | { ok: false; reason: string; mismatch?: unknown; names?: string[] };
 
 /** ข้อความอธิบายเหตุที่ฐานข้อมูลไม่รับ */
 export const PAYRUN_REASON: Record<string, string> = {
@@ -29,6 +29,11 @@ export const PAYRUN_REASON: Record<string, string> = {
   payrun_open: "ยังไม่ได้ปิดรอบจ่าย จึงออกสลิปไม่ได้",
   mismatch: "ยอดที่ส่งไม่ตรงกับที่ฐานข้อมูลนับได้จากข้อมูลดิบ",
   slip_published: "สลิปของรอบนี้เผยแพร่ไปแล้ว",
+  approval_stale: "ยอดรายคนเปลี่ยนไปจากที่ส่งให้ผู้บริหาร ต้องส่งยอดให้อนุมัติใหม่",
+  line_mismatch: "ยอดรายคนไม่ตรงกับที่ฐานข้อมูลคำนวณได้",
+  lines_incomplete: "รายชื่อในรอบไม่ครบ โหลดหน้าใหม่แล้วลองอีกครั้ง",
+  bad_absent: "จำนวนวันขาดงานติดลบ",
+  negative_net: "มีสลิปยอดสุทธิติดลบ ปิดรอบไม่ได้",
 };
 
 const day = (v: string | null): string => {
@@ -192,8 +197,10 @@ async function call(fn: string, args: Record<string, unknown>): Promise<PayrunDo
   if (!sb) return { ok: false, reason: "no_backend" };
   const { data, error } = await sb.rpc(fn, args);
   if (error) return { ok: false, reason: error.message };
-  const res = (data ?? {}) as { ok?: boolean; reason?: string; mismatch?: unknown };
-  return res.ok ? { ok: true } : { ok: false, reason: res.reason ?? "unknown", mismatch: res.mismatch };
+  const res = (data ?? {}) as { ok?: boolean; reason?: string; mismatch?: unknown; names?: string[] };
+  return res.ok
+    ? { ok: true }
+    : { ok: false, reason: res.reason ?? "unknown", mismatch: res.mismatch, names: res.names };
 }
 
 /** ฝ่ายบุคคลส่งยอดให้ CEO ดู — ต้องปิดรอบเวลาทำงานก่อน (ฐานข้อมูลกันเอง) */

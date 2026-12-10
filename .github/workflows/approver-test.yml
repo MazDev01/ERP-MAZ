@@ -171,6 +171,26 @@ jobs:
       - name: ใบเบิกไม่หายระหว่างรอบ
         run: node tools/ci/expense-carryover-test.mjs --url "$DBURL"
 
+      # รอบที่ 301 (#28) — เปิดรอบจ่ายของกลุ่มหนึ่งต้องไม่ปลดใบเบิกของอีกกลุ่ม
+      - name: เปิดรอบจ่ายล้างเฉพาะกลุ่มของตัวเอง
+        run: node tools/ci/payrun-reopen-test.mjs --url "$DBURL"
+
+      # รอบที่ 301 (#29) — สิ่งที่ CEO อนุมัติรายคนต้องเท่ากับที่จ่ายจริง และสลิปมาจากฐานข้อมูล
+      - name: ยอดที่อนุมัติรายคนคือยอดที่จ่าย
+        run: node tools/ci/payroll-snapshot-test.mjs --url "$DBURL"
+
+      # รอบที่ 301 (#34) — ส่งยอดซ้ำหลังปิดรอบไม่ได้ และประวัติการอนุมัติไม่ถูกเขียนทับ
+      - name: หลักฐานการอนุมัติเงินเดือนไม่หาย
+        run: node tools/ci/payroll-history-test.mjs --url "$DBURL"
+
+      # รอบที่ 301 (#45) — เปลี่ยนกลุ่มจ่ายได้ต่อเมื่อรอบที่คาบเกี่ยวปิดจ่ายครบ
+      - name: เปลี่ยนประเภทพนักงานกลางรอบไม่ได้
+        run: node tools/ci/pay-group-lock-test.mjs --url "$DBURL"
+
+      # รอบที่ 301 (#44) — ค่าคอมต้องไม่หายระหว่างรอบ ไม่นับซ้ำ และผู้ได้ค่าคอมแก้ฐานเองไม่ได้
+      - name: ค่าคอมมิชชันไม่หายและไม่ซ้ำ
+        run: node tools/ci/commission-test.mjs --url "$DBURL"
+
       # รอบที่ 303 — ฝ่ายขายแก้ดีล/ใบเสนอราคาตรงผ่าน API ไม่ได้
       - name: ดีลและใบเสนอราคาแก้ตรงไม่ได้
         run: node tools/ci/deal-lock-test.mjs --url "$DBURL"

@@ -392,7 +392,8 @@ export const PM_REASON: Record<string, string> = {
 
 function why(message: string): string {
   if (/row-level security/i.test(message)) return "denied";
-  const hit = /need_sendback_reason|need_cancel_reason|project_no_locked/.exec(message);
+  if (/projects_one_live_per_deal/.test(message)) return "deal_has_project";
+  const hit = /need_sendback_reason|need_cancel_reason|project_no_locked|commission_owner_locked/.exec(message);
   return hit ? hit[0] : message.split("\n")[0].slice(0, 80);
 }
 

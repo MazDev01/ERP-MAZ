@@ -324,6 +324,8 @@ const GM: NavItem[] = [
 const CEO: NavItem[] = [
   { group: "ผู้บริหาร", label: "แดชบอร์ด", icon: "chart", href: "/ceo/dashboard" },
   { group: "ผู้บริหาร", label: "คำขออนุมัติ", icon: "approve", href: "/ceo/approvals", sub: CEO_APPROVALS_SUB },
+  /* ค่าคอมของผู้จัดการทั่วไปไม่มีใครเซ็นได้นอกจากผู้บริหาร (รอบที่ 301) */
+  { group: "ผู้บริหาร", label: "ค่าคอมมิชชัน", icon: "commission", href: "/gm/commission" },
   { group: "ภาพรวมระบบ", label: "งานขาย", icon: "deals", href: "/ceo/sales" },
   { group: "ภาพรวมระบบ", label: "บัญชี", icon: "accboard", href: "/ceo/acc" },
   { group: "ภาพรวมระบบ", label: "บุคคล", icon: "team", href: "/ceo/hr" },

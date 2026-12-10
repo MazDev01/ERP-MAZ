@@ -191,6 +191,13 @@ try {
     "leave_quota_base(uuid,text,integer)",
     "leave_carried(uuid,text,integer)",
     "holiday_year_tick()",
+    /* รอบที่ 301 — ของภายในของการปิดรอบจ่าย (payroll_rows คืนเงินเดือนทั้งกลุ่ม) */
+    "absent_ok(jsonb)",
+    "payroll_drift(jsonb,jsonb)",
+    "payroll_rows(text,text,jsonb)",
+    /* รอบที่ 301 — ฐานค่าคอมที่ไม่ตรวจสิทธิ์ ใช้ภายใน commission_base/build/decide */
+    "commission_base_all(text)",
+    "commission_signer(uuid)",
     /* รอบที่ 305 — คำตอบบอกได้ว่าชื่อนี้มีบัญชีจริง /api/login เรียกด้วยกุญแจของระบบ */
     "login_account(text)",
   ];

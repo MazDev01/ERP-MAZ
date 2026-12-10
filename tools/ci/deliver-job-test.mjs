@@ -31,10 +31,15 @@ await rolledBack(sql, async (tx) => {
   /* ── ส่งมอบใบสั่งงาน ── */
   const deliver = (who) => call(who, `deliver_job('${deal.no}')`);
   check("ยังไม่มีโปรเจคที่ปิด ส่งมอบไม่ได้", (await deliver(WHO.pm)).ok, false);
-  const open = async () => (await tx`insert into public.projects (pj, deal_id, service, name, cus, status)
-    values ('', ${deal.id}, 'website', 'งาน 303', 'ลูกค้าทดสอบ 303', 'running') returning id`)[0].id;
-  const first = await open();
-  const second = await open();
+  /* ดีลหนึ่งมีโปรเจคที่ผูกดีลและยังใช้งานได้ใบเดียว (รอบที่ 301)
+     ใบที่สองของฉากจึงเป็นโปรเจคเก่าที่ผูกกับใบแจ้งหนี้อย่างเดียว ซึ่ง deliver_job นับด้วย */
+  const [inv] = await tx`insert into public.invoices (no, deal_id, seq, issue, due, base, vat, wht, total)
+    values ('IV-QA303', ${deal.id}, 1, current_date, current_date + 7, 100000, 7000, 3000, 104000) returning id`;
+  const open = async (dealId, invoiceId) => (await tx`insert into public.projects
+    (pj, deal_id, invoice_id, service, name, cus, status)
+    values ('', ${dealId}, ${invoiceId}, 'website', 'งาน 303', 'ลูกค้าทดสอบ 303', 'running') returning id`)[0].id;
+  const first = await open(deal.id, null);
+  const second = await open(null, inv.id);
   const close = (id) => as(tx, WHO.pm, `update public.projects set status = 'done' where id = '${id}'`);
 
   const closed = await close(first);
