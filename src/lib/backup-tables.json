@@ -19,6 +19,7 @@
     "expense_other_rows",
     "pay_periods",
     "pay_approvals",
+    "pay_approval_lines",
     "pay_adjusts",
     "pay_extras",
     "pay_reopens",

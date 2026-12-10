@@ -100,6 +100,10 @@ jobs:
       - name: ตัวแยกผล "ถูกกัน" กับ "เทสต์พัง" ต้องแยกถูก
         run: node tools/ci/try-insert-proof.mjs --url "$DBURL"
 
+      # รอบที่ 302 (issue #29) — ยอดรายคนที่ CEO เซ็นต้องเป็นยอดที่จ่ายจริง
+      - name: ยอดรายคนที่ CEO เซ็นถูกล็อก
+        run: node tools/ci/payroll-snapshot-test.mjs --url "$DBURL"
+
       - name: ตรวจสายอนุมัติ
         run: node tools/approver-test.mjs --url "$DBURL" --snapshot tools/ci/approver-snapshot.ci.json
 
