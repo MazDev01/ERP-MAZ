@@ -115,6 +115,11 @@ jobs:
       - name: นับแถวทุกตารางให้ตรงกับต้นทาง
         run: node tools/ci/verify-restore.mjs --file backup.json --url "$DBURL"
 
+      # รอบที่ 284 — บัญชีเข้าระบบต้องกลับมาครบและ id ต้องตรงกับของเดิม
+      # ไม่ตรงแล้วพนักงานล็อกอินเข้ามาแล้วระบบไม่รู้ว่าเป็นใคร
+      - name: บัญชีเข้าระบบกลับมาครบและ id ตรงเดิม
+        run: node tools/auth-restore.mjs --file backup.json --db "$DBURL" --check
+
       # เก็บเฉพาะไฟล์ที่เข้ารหัสแล้ว ไฟล์ดิบไม่ขึ้นไปไหนทั้งนั้น
       - name: เก็บไฟล์สำรองไว้ 30 วัน
         uses: actions/upload-artifact@v4
