@@ -1,7 +1,7 @@
 "use client";
 
 import { signedIn, supabase } from "./client";
-import { loadPeople, peopleNow } from "./people";
+import { loadPeople, myId, peopleNow } from "./people";
 
 /*
  * ผลการตรวจเวลาทำงาน และเงินเพิ่ม/เงินหักรายคน
@@ -24,6 +24,8 @@ export const REVIEW_REASON: Record<string, string> = {
   no_right: "ต้องเป็นฝ่ายบุคคลจึงบันทึกได้",
   no_person: "ไม่พบพนักงานคนนี้ในทะเบียน",
   need_note: "ต้องระบุเหตุผลก่อนบันทึก",
+  /* รอบที่ 302 · #30 */
+  own_record: "แก้เวลาของตัวเองไม่ได้ — ให้ผู้บริหารทำแทน",
 };
 
 async function db() {
@@ -202,6 +204,8 @@ export async function saveTimeEdit(
   await loadPeople();
   const uuid = peopleNow().find((p) => p.empNo === emp)?.id;
   if (!uuid) return { ok: false, reason: "no_person" };
+  /* ฐานข้อมูลกันอยู่แล้ว ตรงนี้ไว้บอกเหตุเป็นภาษาคน แทนข้อความ RLS */
+  if (uuid === myId()) return { ok: false, reason: "own_record" };
 
   /* ค่าเดิมมีอยู่แล้วไม่ทับ — was คือ "ก่อนมนุษย์แตะครั้งแรก" ไม่ใช่ก่อนแก้รอบล่าสุด */
   const old = await sb
@@ -236,6 +240,7 @@ export const FILL_REASON: Record<string, string> = {
   already_in: "วันนั้นมีเวลาเข้างานค้างอยู่แล้ว — เติมเวลาออกงานแทน",
   already_out: "วันนั้นตอกออกไปแล้ว — ถ้าจะเข้างานอีกรอบ ให้เติมเวลาเข้างานหลังเวลาออกล่าสุด",
   no_open_punch_in: "วันนั้นยังไม่มีเวลาเข้างาน — เติมเวลาเข้างานก่อน",
+  own_record: "เติมเวลาให้ตัวเองไม่ได้ — ให้ผู้บริหารทำแทน",
 };
 
 /** ลบเวลาที่ฝ่ายบุคคลเติมผิด — ลบได้เฉพาะแถวที่ฝ่ายบุคคลเติมเอง และต้องบอกเหตุผล */
@@ -255,6 +260,7 @@ const REMOVE_REASON: Record<string, string> = {
   need_reason: "ต้องระบุเหตุผล",
   not_found: "ไม่พบรายการนี้แล้ว",
   not_hr_record: "ลบได้เฉพาะเวลาที่ฝ่ายบุคคลเติมเอง ไม่ใช่เวลาที่พนักงานตอกเอง",
+  own_record: "ลบเวลาของตัวเองไม่ได้ — ให้ผู้บริหารทำแทน",
   period_closed: "รอบนี้ปิดแล้ว แก้ย้อนหลังไม่ได้",
 };
 
