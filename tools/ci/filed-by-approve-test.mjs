@@ -11,6 +11,8 @@ import { run, U, E } from "./as-user.mjs";
 
 await run(async ({ tx, as, rpc, check }) => {
   /* พนักงานใหม่ที่ยังไม่มีบัญชี ตำแหน่งฝ่ายขาย — ใบลาและโอทีไปถึง gm */
+  /* gm สองคน — ผู้อนุมัติคนเดียวของใบยื่นแทนใบนั้นไม่ได้แล้ว (รอบที่ 306 ตรวจใน filer-route-test) */
+  await tx`update public.user_accounts set roles = '{sales,gm}' where user_id = ${U.sales}`;
   const [{ id: noacc }] = await tx`insert into public.employees (emp_no, first_name, last_name, position, pos_key, status, started_at)
       values ('QA99', 'ไม่มีบัญชี', 'ทดสอบ', 'sales', 'sales', 'active', current_date - 200) returning id`;
   const day = (await tx`select to_char(x, 'YYYY-MM-DD') d

@@ -121,7 +121,8 @@ export function HrFileForPage() {
           }).then((r) =>
             r.ok
               ? { ok: true as const, no: r.record.id }
-              : { ok: false as const, reason: r.reason },
+              : /* ด่านของฐานข้อมูลตอบเป็นภาษาไทย (เช่น ผู้อนุมัติคนเดียวยื่นแทนไม่ได้) ต้องให้เห็น */
+                { ok: false as const, reason: /[ก-๙]/.test(r.detail ?? "") ? r.detail! : r.reason },
           )
         : fileOt({
             date,

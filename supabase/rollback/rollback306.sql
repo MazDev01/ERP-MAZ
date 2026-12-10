@@ -9,6 +9,12 @@
 --
 begin;
 
+-- ── 20261211600002 · ยื่นแทนโดยผู้อนุมัติคนเดียว ──────────────────
+drop trigger if exists leave_zz_filer_route on public.leave_requests;
+drop trigger if exists ot_zz_filer_route on public.ot_requests;
+drop trigger if exists claim_zz_filer_route on public.expense_claims;
+drop function if exists public.guard_filer_route();
+
 -- ── 20261211600001 · บันทึกแผนงาน ─────────────────────────────────
 drop policy if exists project_tasks_delete on public.project_tasks;
 drop trigger if exists project_tasks_delete_guard on public.project_tasks;

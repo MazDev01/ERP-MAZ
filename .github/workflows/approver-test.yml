@@ -310,6 +310,10 @@ jobs:
       - name: หน้าเว็บบันทึกแผนไม่ผ่านต้องบอก
         run: node tools/ci/plan-save-web-test.mjs
 
+      # รอบที่ 306 (#36) — ผู้อนุมัติคนเดียวยื่นแทนไม่ได้เมื่อมีฝ่ายบุคคลคนอื่น
+      - name: ใบยื่นแทนต้องมีคนตัดสินได้
+        run: node tools/ci/filer-route-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
