@@ -15,7 +15,7 @@ import {
 } from "@/lib/crm-data";
 import { useCrm } from "@/lib/crm-store";
 import { serviceLabel } from "@/lib/pm-data";
-import { baht, daysBetween, thaiDate, todayIso } from "@/lib/format";
+import { baht, daysBetween, thaiDate, thaiStamp, todayIso } from "@/lib/format";
 import { ChevronDownIcon, ClockIcon, EyeIcon, FileIcon, PlusIcon, RotateIcon } from "./icons";
 import { BillQuotationDialog, RejectQuotationDialog } from "./quotation-dialogs";
 import { Pager, SearchBox, Who, usePaged } from "./sales-ui";
@@ -382,6 +382,12 @@ export function QuotationsPage() {
                 <p className="mt-1.5 text-xs text-muted-foreground">
                   {q.service ? serviceLabel(q.service) : "—"} · ออกในนาม {q.issuer}
                   {q.issued && ` · ออก ${thaiDate(q.issued)}`}
+                  {/* ใบที่ระบบจับเวลาส่งไว้จริงแสดงเวลาด้วย ใบเก่าแสดงแค่วันที่ (รอบที่ 292) */}
+                  {q.sentAtTime
+                    ? ` · ส่ง ${thaiStamp(q.sentAtTime)}`
+                    : q.sentAt
+                      ? ` · ส่ง ${thaiDate(q.sentAt)}`
+                      : ""}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">มีผลถึง {validCell(q)}</p>
                 {chainOf(q).length > 1 && (
