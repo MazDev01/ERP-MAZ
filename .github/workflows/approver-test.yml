@@ -74,6 +74,10 @@ jobs:
       - name: ใบเสร็จค้นด้วยเลขและงวด
         run: node tools/ci/receipt-seq-test.mjs
 
+      # รอบที่ 302 — ปุ่มและช่องกรอกบนมือถือต้องไม่เล็กกว่านิ้ว
+      - name: ขนาดปุ่มและช่องกรอกบนมือถือ
+        run: node tools/ci/mobile-tap-test.mjs
+
       - name: เปิดฐานข้อมูลทดสอบ
         run: |
           docker run -d --name erp-maz-ci \
