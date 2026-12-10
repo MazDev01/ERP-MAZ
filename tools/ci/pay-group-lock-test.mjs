@@ -65,6 +65,13 @@ await run("เปลี่ยนกลุ่มจ่ายกลางรอบ
   await tx`update public.employees set started_at = (now() at time zone 'Asia/Bangkok')::date where id = ${x}`;
   check("คนเข้าใหม่แก้ประเภทได้เลย", await change("full"), "ok");
 
+  /* กลุ่มที่ไม่มีใครเลยก็ต้องปิดได้ ไม่งั้นคนที่จะย้ายเข้ากลุ่มนั้นติดล็อกถาวร */
+  await reset();
+  await tx`update public.employees set emp_type = 'intern' where id = ${x} or emp_type = 'probat'`;
+  check("ฝึกงานเป็นทดลองงาน รอบของกลุ่มว่างยังไม่ปิด", await change("probat"), "locked");
+  await closed(last, "day");
+  check("ปิดกลุ่มที่ไม่มีใครแล้วย้ายเข้าได้", await change("probat"), "ok");
+
   /* ช่องอื่นของทะเบียนแก้ได้ตามเดิม */
   await reset();
   const other = await t.asUser(HR, `update public.employees set nick = 'ชุดตรวจ' where id = '${x}' returning id`);
