@@ -527,30 +527,19 @@ export async function sbIssueReceipt(input: {
   return { ok: true, no: (rc.data as { no: string }).no };
 }
 
-/** ยกเลิกใบแจ้งหนี้ของดีลที่ถูกยกเลิก — ต้องบอกเหตุผลเสมอ */
-export async function sbCancelInvoices(
-  dealNo: string,
-  c: { at: string; by: string; why: string; note?: string },
-): Promise<AccWrite> {
+/**
+ * บันทึกเพิ่มเติมของการยกเลิกดีล ลงที่ใบแจ้งหนี้ที่ถูกยกเลิก
+ *
+ * ตัวใบถูกยกเลิกโดยฐานข้อมูลพร้อม cancel_deal แล้ว (รอบที่ 303) หน้าเว็บไม่เขียนใบเอง
+ * ฝ่ายขายไม่มีสิทธิ์เขียนใบแจ้งหนี้ตรง การอัปเดตเดิมจึงโดน 0 แถวแล้วบอกว่าสำเร็จ
+ */
+export async function sbNoteCancelledInvoices(dealNo: string, note: string): Promise<AccWrite> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
-  const id = await dealIdOf(dealNo);
-  if (!id) return { ok: false, reason: "not_found" };
-  const got = await sb
-    .from("invoices")
-    .update({
-      status: "cancelled",
-      /* ยกเลิกแล้วไม่มีหนี้ให้ตามอีก — โหมดไม่มีฐานข้อมูลล้างยอดค้างให้แล้ว ฝั่งนี้ต้องล้างด้วย
-         ไม่งั้นแถวในฐานข้อมูลยังค้างตัวเลขไว้ รายงานใดที่รวม outstanding ตรง ๆ จะเกินจริง */
-      outstanding: 0,
-      cancel_at: new Date().toISOString(),
-      cancel_by: c.by,
-      cancel_why: c.why,
-      cancel_note: c.note ?? "",
-    })
-    .eq("deal_id", id)
-    .in("status", ["pending", "partial"]);
+  const got = await sb.rpc("note_invoice_cancel", { p_deal: dealNo, p_note: note });
   if (got.error) return { ok: false, reason: why(got.error.message) };
+  const out = got.data as { ok?: boolean; reason?: string } | null;
+  if (!out?.ok) return { ok: false, reason: out?.reason ?? "unknown" };
   return { ok: true };
 }
 

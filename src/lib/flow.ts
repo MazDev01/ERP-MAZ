@@ -117,6 +117,8 @@ export async function cancelDealFlow(
   /* ยอดที่จ่ายมาแล้วอ่านก่อน — ฝั่งบัญชียกเลิกใบที่ยังค้างทันทีหลังจากนี้ */
   const localPaid = dealPaidAmount(accSnapshot(), dealNo);
   const res = await cancelDeal(dealNo, c);
+  /* ฐานข้อมูลไม่รับ — ดีลยังเปิดอยู่ ห้ามไปหยุดงานฝั่งบัญชี/PM ต่อ และห้ามบอกว่าสำเร็จ */
+  if (!res.ok) return { ok: false };
   const paid = res.paid || localPaid;
   cancelDealBilling(dealNo, { ...c, note: note.trim() });
   /*

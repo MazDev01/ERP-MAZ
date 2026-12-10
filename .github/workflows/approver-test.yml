@@ -183,6 +183,10 @@ jobs:
       - name: ยอดค้างใบแจ้งหนี้และด่านรับเงิน
         run: node tools/ci/invoice-balance-test.mjs --url "$DBURL"
 
+      # รอบที่ 303 — ยกเลิกดีลแล้วใบแจ้งหนี้ที่ค้างต้องถูกยกเลิกจริง
+      - name: ยกเลิกดีลแล้วใบแจ้งหนี้ถูกยกเลิก
+        run: node tools/ci/cancel-invoice-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true

@@ -38,7 +38,7 @@ import { hasBackend } from "./supabase/env";
 import {
   EMPTY_BILLING,
   fetchAccBilling,
-  sbCancelInvoices,
+  sbNoteCancelledInvoices,
   sbIssueInvoice,
   sbIssueReceipt,
   sbRecordPayment,
@@ -290,8 +290,8 @@ export async function cancelDealBilling(
   c: { at: string; by: string; why: string; note?: string },
 ) {
   if (live) {
-    /* ดีลถูกยกเลิกฝั่งขายแล้ว (cancel_deal) ที่นี่ปิดเฉพาะใบแจ้งหนี้ที่ยังค้าง */
-    await sbCancelInvoices(deal, c);
+    /* cancel_deal ยกเลิกใบแจ้งหนี้ที่ยังค้างให้ในตัวแล้ว (รอบที่ 303) เหลือแค่บันทึกเพิ่มเติม */
+    if (c.note) await sbNoteCancelledInvoices(deal, c.note);
     refreshBilling();
     return;
   }
