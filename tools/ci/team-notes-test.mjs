@@ -146,6 +146,30 @@ try {
       await asUser(tx, pm.user_id, `delete from public.review_comments where id = '${mine.id}'`),
       "ทำได้");
 
+    /* ── บันทึกของทีมไม่ใช่คอมเมนต์ลูกค้า (#43) ──
+       ลูกค้ากดผ่านทีละไฟล์จนครบแล้วส่ง ต้องเป็น "อนุมัติ" ไม่ใช่ "ขอแก้" เพราะหมุดของทีม */
+    const token2 = token.split("").reverse().join("");
+    await tx`insert into public.project_tasks (project_id, idx, name, status, pct)
+      values (${pj.id}, 0, 'งานรอลูกค้า', 'wait', 90)`;
+    const [rd2] = await tx`insert into public.review_rounds
+      (token, project_id, task_name, round, created_by, expires_at, project, status)
+      values (${token2}, ${pj.id}, 'งานรอลูกค้า', 1, 'ชุดทดสอบ',
+              (now() at time zone 'Asia/Bangkok')::date + 7, 'ทดสอบ', 'open') returning id`;
+    const [fl2] = await tx`insert into public.review_files (round_id, name, kind, size_text, idx)
+      values (${rd2.id}, 'ภาพ.png', 'image', '1 KB', 0) returning id`;
+    await asUser(tx, pm.user_id,
+      `insert into public.review_comments (round_id, file_id, author, tx, pin, by_client, by_id)
+       values ('${rd2.id}', '${fl2.id}', 'ฝ่ายโครงการ', 'หมุดภายใน', '{"x":1,"y":1,"n":1}'::jsonb, false, '${pm.user_id}')`);
+
+    await tx`set local role anon`;
+    await tx`select public.review_file_approve(${token2}, ${fl2.id}, true)`;
+    const [sent] = await tx`select public.review_submit(${token2}, false) r`;
+    await tx`reset role`;
+    check("มีแต่หมุดของทีม ลูกค้าอนุมัติครบแล้วส่ง", sent.r.status, "approved");
+    check("จำนวนคอมเมนต์ที่ตอบกลับนับเฉพาะของลูกค้า", sent.r.comments, 0);
+    const [tk2] = await tx`select status from public.project_tasks where project_id = ${pj.id} and name = 'งานรอลูกค้า'`;
+    check("ใบงานปิดเป็นเสร็จ ไม่ถูกตีกลับ", tk2.status, "done");
+
     throw new Error("ROLLBACK");
   });
 } catch (e) {

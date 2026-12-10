@@ -83,7 +83,11 @@ export type ReviewComment = {
 export type ReviewStatus = "open" | "submitted" | "approved" | "expired";
 
 export type ReviewRound = {
+  /** เลขแถวในฐานข้อมูล — โหมดไม่มีฐานข้อมูลและหน้าลูกค้าไม่มี */
+  id?: string;
   token: string;
+  /** ผู้ดูไม่ใช่ฝ่ายโครงการ token จึงเป็นแค่กุญแจอ้างรอบ เปิดเป็นลิงก์ไม่ได้ (#42) */
+  noLink?: boolean;
   /** เลขที่โปรเจค (PJ-) — เดิมเก็บเลขที่ดีล ย้ายตอนอ่านข้อมูลเก่า (ผู้ใช้สั่ง 5 ต.ค. 2569) */
   pj: string;
   taskName: string;
@@ -428,8 +432,8 @@ function keepLive(id: string, url: string) {
 export type NewReviewFile = Omit<ReviewFile, "id"> & { blobUrl?: string; file?: File };
 
 /**
- * สร้างรอบให้ลูกค้าตรวจ — คืน token ของลิงก์
- * งานเปลี่ยนเป็น "รอลูกค้าตรวจ" และลงกิจกรรมของโปรเจค (sendToClientWork)
+ * สร้างรอบให้ลูกค้าตรวจ — คืน token ของลิงก์ หรือเหตุผลที่สร้างไม่ได้
+ * สร้างสำเร็จแล้วงานจึงเปลี่ยนเป็น "รอลูกค้าตรวจ" และลงกิจกรรมของโปรเจค (sendToClientWork)
  */
 export function createRound(input: {
   pj: string;
@@ -442,15 +446,14 @@ export function createRound(input: {
   files: NewReviewFile[];
   /** รหัสผ่านของลิงก์ (รอบที่ 128) — ว่าง = ใช้ตัวลิงก์เป็นกุญแจเหมือนเดิม */
   pass?: string;
-}) {
+}): Promise<{ ok: true; token: string; round: number } | { ok: false; reason: string }> {
   const token = newToken();
   const at = bkkStamp();
   const s = snapshot();
   const round = (latestRound(s, input.pj, input.taskName)?.round ?? 0) + 1;
   if (live) {
     /* ไฟล์ที่เลือกจากเครื่องถูกส่งขึ้นถังในชั้นข้อมูล — ตัวไฟล์มาทาง input.files[].file */
-    after(
-      sbCreateRound({
+    return sbCreateRound({
         token,
         pj: input.pj,
         taskName: input.taskName,
@@ -461,17 +464,15 @@ export function createRound(input: {
         contact: input.contact.trim(),
         expiresAt: addDays(at.slice(0, 10), Math.max(1, input.days)),
         files: input.files,
-      }).then(async (ok) => {
-        if (!ok) return;
-        /* ตั้งรหัสหลังสร้างรอบ — ฟังก์ชันของฐานข้อมูลเก็บเป็นลายนิ้วมือ ไม่เก็บตัวรหัส */
-        if (input.pass?.trim()) {
-          const { sbSetRoundPass } = await import("./supabase/review");
-          await sbSetRoundPass(token, input.pass.trim());
-        }
+        pass: input.pass?.trim() ?? "",
+      })
+      .then((res) => {
+        if (!res.ok) return res;
         sendToClientWork(input.pj, input.taskName, round, at);
-      }),
-    );
-    return token;
+        refresh();
+        return { ok: true as const, token, round };
+      })
+      .catch(() => ({ ok: false as const, reason: "unknown" }));
   }
   const files: ReviewFile[] = input.files.map((f) => {
     const id = newId("f");
@@ -496,7 +497,7 @@ export function createRound(input: {
   };
   store.update((st) => ({ ...st, rounds: [...st.rounds, r] }));
   sendToClientWork(input.pj, input.taskName, round, at);
-  return token;
+  return Promise.resolve({ ok: true, token, round });
 }
 
 function patchRound(token: string, fn: (r: ReviewRound) => ReviewRound) {
@@ -528,7 +529,7 @@ export function addTeamNote(
 ) {
   if (!input.text.trim()) return;
   if (live) {
-    after(sbAddTeamNote({ token, ...input, text: input.text.trim() }));
+    after(sbAddTeamNote({ roundId: findRound(snapshot(), token)?.id ?? "", ...input, text: input.text.trim() }));
     return;
   }
   patchRound(token, (r) => ({
@@ -577,7 +578,8 @@ export function composeReason(r: ReviewRound) {
   const lines = open.map((c) => {
     const f = r.files.find((x) => x.id === c.fileId);
     const extra = c.attach ? ` (แนบ ${c.attach.name})` : "";
-    return `ไฟล์ ${f?.name ?? "—"} ${commentWhere(c)}: ${c.text}${extra}`;
+    const note = c.team ? " (บันทึกของทีม)" : "";
+    return `ไฟล์ ${f?.name ?? "—"} ${commentWhere(c)}${note}: ${c.text}${extra}`;
   });
   return [`ความเห็นจากลูกค้า รอบที่ ${r.round}${r.contact ? ` · ${r.contact}` : ""}`, ...lines].join("\n");
 }
@@ -589,7 +591,7 @@ export function forwardToTeam(token: string) {
   const at = bkkStamp();
   sendBackWork(r.pj, r.taskName, composeReason(r), at);
   if (live) {
-    after(sbStampRound(token, "forwarded_at"));
+    after(sbStampRound(r.id ?? "", "forwarded_at"));
     return;
   }
   patchRound(token, (x) => ({ ...x, forwardedAt: at }));
@@ -602,7 +604,7 @@ export function closeFromClient(token: string) {
   const at = bkkStamp();
   approveWorkFlow(r.pj, r.taskName, at);
   if (live) {
-    after(sbStampRound(token, "closed_at"));
+    after(sbStampRound(r.id ?? "", "closed_at"));
     return;
   }
   patchRound(token, (x) => ({ ...x, closedAt: at }));
@@ -665,7 +667,9 @@ export function submitRound(token: string, all: boolean) {
   if (!r || roundStatus(r) !== "open") return;
   const at = bkkStamp();
   const files = all ? r.files.map((f) => ({ ...f, approved: true })) : r.files;
-  const approved = files.every((f) => f.approved) && (all || r.comments.length === 0);
+  /* บันทึกของทีมไม่ใช่คอมเมนต์ลูกค้า ไม่นับ (#43) */
+  const fromClient = r.comments.filter((c) => !c.team).length;
+  const approved = files.every((f) => f.approved) && (all || fromClient === 0);
   patchRound(token, (x) => ({ ...x, files, status: approved ? "approved" : "submitted", submittedAt: at }));
   addProjectAct(r.pj, {
     kind: "status",
@@ -673,7 +677,7 @@ export function submitRound(token: string, all: boolean) {
     at,
     tx: approved
       ? `ลูกค้าอนุมัติ ${r.taskName} รอบที่ ${r.round}`
-      : `ลูกค้าส่งความเห็น ${r.comments.length} จุด ใน ${r.taskName} รอบที่ ${r.round}`,
+      : `ลูกค้าส่งความเห็น ${fromClient} จุด ใน ${r.taskName} รอบที่ ${r.round}`,
   });
 }
 

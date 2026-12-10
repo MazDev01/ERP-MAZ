@@ -283,6 +283,22 @@ jobs:
       - name: ด่านเปิดใช้จริงตรวจงานตั้งเวลา
         run: node tools/ci/golive-cron-test.mjs --url "$DBURL"
 
+      # รอบที่ 304 (#40) — งานเป็นเสร็จได้ต่อเมื่อผู้ตรวจผ่านครบ และผลตรวจรอบเก่าใช้ไม่ได้
+      - name: ปิดงานต้องผ่านผู้ตรวจครบ
+        run: node tools/ci/task-done-gate-test.mjs --url "$DBURL"
+
+      # รอบที่ 304 (#41) — ปิดโปรเจคต้องงานครบ · งานเข้ากล่องจากการรับเงินจริงเท่านั้น
+      - name: ปิดโปรเจคและกล่องงานเข้า
+        run: node tools/ci/project-gate-test.mjs --url "$DBURL"
+
+      # รอบที่ 304 (#42) — ลิงก์ลูกค้าเป็นของฝ่ายโครงการ และรอบเก่าอนุมัติงานรอบใหม่ไม่ได้
+      - name: กุญแจของลิงก์ตรวจงาน
+        run: node tools/ci/review-link-gate-test.mjs --url "$DBURL"
+
+      # รอบที่ 304 (#52) — ผู้ตรวจเปิดไฟล์ได้ หลักฐานแก้ไม่ได้ กฎของลิงก์อยู่ที่ฐานข้อมูล
+      - name: จุดย่อยของการตรวจงานและลิงก์ลูกค้า
+        run: node tools/ci/review-small-gates-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
