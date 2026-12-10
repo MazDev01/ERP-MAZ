@@ -827,12 +827,15 @@ export async function sbAddQuotation(input: {
   if (got.error) return { ok: false, reason: sayWhy(got.error.message) };
   const made = (got.data as { no: string }).no;
 
-  /* ใบเดิมกลายเป็น "แทนที่แล้ว" และจำว่าถูกแทนด้วยใบไหน */
+  /* ใบเดิมจำว่าถูกแทนด้วยใบไหน และกลายเป็น "แทนที่แล้ว"
+     ใบที่ลูกค้าตอบรับแล้วสถานะต้องนิ่ง (ฐานข้อมูลกันไว้ รอบที่ 303) จึงแยกเป็นสองคำสั่ง */
   if (input.replaces) {
     await sb
       .from("quotations")
       .update({ status: "แทนที่แล้ว", replaced_by: made })
-      .eq("no", input.replaces);
+      .eq("no", input.replaces)
+      .neq("status", "ตอบรับ");
+    await sb.from("quotations").update({ replaced_by: made }).eq("no", input.replaces).eq("status", "ตอบรับ");
   }
   return { ok: true, code: made };
 }

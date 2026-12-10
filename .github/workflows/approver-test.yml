@@ -171,6 +171,10 @@ jobs:
       - name: ใบเบิกไม่หายระหว่างรอบ
         run: node tools/ci/expense-carryover-test.mjs --url "$DBURL"
 
+      # รอบที่ 303 — ฝ่ายขายแก้ดีล/ใบเสนอราคาตรงผ่าน API ไม่ได้
+      - name: ดีลและใบเสนอราคาแก้ตรงไม่ได้
+        run: node tools/ci/deal-lock-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
