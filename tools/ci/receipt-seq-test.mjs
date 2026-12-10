@@ -87,15 +87,16 @@ check("งวด 1 ยังจ่ายครบอยู่หลังรั�
 check("งวด 2 ค้างเฉพาะส่วนของตัวเอง", `${bill(2).outstanding}/${bill(2).status}`, "33500/partial");
 check("รายการรับชำระของงวด 1 ไม่หาย", book.paymentOf(book.accSnapshot(), invNo, 1)?.received ?? "หาย", 52000);
 
-/* ── ข้อ 7: เปิดโปรเจคต้องผูกใบแจ้งหนี้งวดแรก ไม่ใช่ค้นด้วยเลขอย่างเดียว (จะเจอหลายใบแล้วได้ว่าง) ── */
+/* ── ข้อ 7: เปิดโปรเจคต้องผูกใบแจ้งหนี้งวดแรก ──
+   หน้าเว็บไม่ค้นใบเองแล้ว (รอบที่ 304 · #41) ฐานข้อมูลหยิบใบจากงานในกล่องซึ่งเป็นงวด 1 เสมอ
+   ผลจริงตรวจใน project-gate-test.mjs */
 const live = loadApp();
 const pm = await live.load("lib/supabase/pm.ts");
 await pm.sbCreateProject({
-  project: { pj: "", bill: invNo, deal: "DL-T303", phases: [] }, tasks: [], firstAct: {},
+  project: { pj: "PJ-T303", bill: invNo, deal: "DL-T303", phases: [] }, tasks: [], firstAct: {},
 });
-const lookup = live.calls.find((c) => c.table === "invoices");
-check("ค้นใบแจ้งหนี้ของโปรเจคด้วยเลข + งวด 1",
-  lookup.ops.some(([op, col, v]) => op === "eq" && col === "seq" && v === 1), true);
+check("หน้าเว็บไม่ค้นใบแจ้งหนี้ด้วยเลขเอง", live.calls.filter((c) => c.table === "invoices").length, 0);
+check("เปิดโปรเจคผ่านฟังก์ชันของฐานข้อมูล", live.rpcs("pm_project_create").length, 1);
 
 console.log(failed === 0 ? "\nใบเสร็จค้นด้วยเลข + งวดครบทุกจุด" : `\nไม่ผ่าน ${failed} ข้อ`);
 process.exit(failed === 0 ? 0 : 1);

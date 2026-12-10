@@ -110,7 +110,8 @@ try {
     check("ยอดมาจากดีล", Number(job?.net), 10700);
     check("ประเภทบริการและเลขใบเสนอราคามาจากฐานข้อมูล", `${job?.service}/${job?.quo === a.q.no}`, "dm/true");
     check("ออกเลขโปรเจคให้แล้ว", Boolean(job?.pj), true);
-    await pay(a.i.id, 1);
+    /* หน้าเว็บรับเงินเกินยอดไม่ได้แล้ว (รอบที่ 303) จึงใส่รายการซ้ำในนามระบบ */
+    await tx`insert into public.payments (invoice_id, on_date, received) values (${a.i.id}, '2026-12-10', 1)`;
     check("รับเงินซ้ำไม่เกิดงานซ้ำ", (await inboxOf(a.i.id)).length, 1);
 
     /* ── 4. ไม่พึ่งยอดค้างบนใบแจ้งหนี้ (จะถูกคิดก่อนหรือหลังก็ได้) ── */
@@ -147,6 +148,12 @@ try {
       asUser(tx, user.user_id, `select public.pm_project_create('${JSON.stringify(body)}'::jsonb)`);
     check("พนักงานทั่วไปเปิดโปรเจคไม่ได้", (await create(staff, { pj: full.pj })).reason, "denied");
     check("เลขที่ไม่มีในกล่องงาน เปิดไม่ได้", (await create(pm, { pj: "PJ-ไม่มี" })).reason, "not_in_inbox");
+    /* ทุกงวดใช้เลขใบแจ้งหนี้เดียวกัน (รอบที่ 117) โปรเจคต้องผูกกับใบของงวดแรก (#32) */
+    const [second] = await tx`insert into public.invoices (no, deal_id, seq, issue, due, base, vat, total, outstanding)
+      values (${a.i.no}, ${a.d.id}, 2, '2026-12-11', '2026-12-25', 100, 7, 107, 107) returning id`;
+    await pay(second.id, 107);
+    check("รับเงินงวด 2 ไม่เปิดงานใหม่",
+      (await tx`select id from public.project_inbox where deal_id = ${a.d.id}`).length, 1);
     const made = await create(pm, { pj: full.pj, name: "โปรเจคจากกล่อง", cus: "ลูกค้า", tone: "a", phases: [] });
     check("เปิดโปรเจคจากงานในกล่องได้", made.ok, true);
     const [p] = await tx`select deal_id, invoice_id, net, status from public.projects where pj = ${full.pj}`;
@@ -158,11 +165,37 @@ try {
     const [o] = await tx`select deal_id, invoice_id from public.projects where id = ${own.id}`;
     check("โปรเจคที่ตั้งเองไม่ผูกดีล", `${o?.deal_id}/${o?.invoice_id}`, "null/null");
 
-    /* ── 7. ดีลที่ยกเลิกแล้วไม่เข้ากล่อง ── */
+    /* ── 7. ยกเลิกแล้วไม่เข้ากล่อง ──
+       ใบที่ยกเลิกมียอดค้าง 0 (รอบที่ 303) ใบที่จ่ายบางส่วนแล้วถูกยกเลิกจึงต้องไม่ถูกนับว่าจ่ายครบ */
+    const addInbox = (x) => asUser(tx, acc.user_id,
+      `select public.pm_inbox_add('{"bill":"${x.i.no}","deal":"${x.d.no}","seq":1}'::jsonb)`);
+    const cancelDeal = (x) => tx`update public.deals
+      set status = 'ยกเลิก', cancel_at = now(), cancel_why = 'ทดสอบ' where id = ${x.d.id}`;
+
     const gone = await mkDeal();
-    await tx`update public.deals set status = 'ยกเลิก', cancel_at = now(), cancel_why = 'ทดสอบ' where id = ${gone.d.id}`;
-    await pay(gone.i.id, 10700);
-    check("ดีลยกเลิกแล้ว เงินเข้าก็ไม่เปิดงาน", (await inboxOf(gone.i.id)).length, 0);
+    await pay(gone.i.id, 5000);
+    await cancelDeal(gone);
+    const [dead] = await tx`select status, outstanding from public.invoices where id = ${gone.i.id}`;
+    check("(ฉาก) จ่ายบางส่วนแล้วยกเลิก ยอดค้างเป็น 0", `${dead.status}/${Number(dead.outstanding)}`, "cancelled/0");
+    check("pm_inbox_add ไม่รับใบที่ถูกยกเลิก", (await addInbox(gone)).reason, "invoice_cancelled");
+    check("ใบที่ถูกยกเลิกไม่มีงานในกล่อง", (await inboxOf(gone.i.id)).length, 0);
+
+    /* ใบถูกยกเลิกโดยดีลยังอยู่ — ต้องดูที่ตัวใบด้วย ไม่ใช่ดูแต่ดีล */
+    const only = await mkDeal();
+    await pay(only.i.id, 5000);
+    await tx`update public.invoices set status = 'cancelled', outstanding = 0, cancel_why = 'ทดสอบ'
+      where id = ${only.i.id}`;
+    check("ใบยกเลิกแต่ดีลยังอยู่ ก็ไม่รับ", (await addInbox(only)).reason, "invoice_cancelled");
+    await tx`insert into public.payments (invoice_id, on_date, received) values (${only.i.id}, '2026-12-10', 5700)`;
+    check("เงินเข้าใบที่ยกเลิกแล้วก็ไม่เปิดงาน", (await inboxOf(only.i.id)).length, 0);
+
+    /* จ่ายครบก่อนแล้วดีลถูกยกเลิก — ใบยังเป็นใบที่จ่ายแล้ว แต่ไม่มีงานให้ทำ */
+    const late = await mkDeal();
+    await tx`alter table public.payments disable trigger payments_to_pm_inbox`;
+    await pay(late.i.id, 10700);
+    await tx`alter table public.payments enable trigger payments_to_pm_inbox`;
+    await cancelDeal(late);
+    check("ดีลถูกยกเลิกหลังจ่ายครบ ก็ไม่เปิดงาน", (await addInbox(late)).reason, "invoice_cancelled");
 
     throw new Error("ROLLBACK");
   });

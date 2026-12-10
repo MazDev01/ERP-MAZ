@@ -227,8 +227,12 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'not_first_seq');
   end if;
 
-  if v_inv.status = 'cancelled' then
-    return jsonb_build_object('ok', false, 'reason', 'not_paid');
+  /*
+   * ยกเลิกแล้วคือไม่มีงานให้เปิด (#41) — ดูสถานะก่อนยอด เพราะใบที่ยกเลิกมียอดค้าง 0 (รอบที่ 303)
+   * ใบที่จ่ายบางส่วนแล้วถูกยกเลิกจึงดูเหมือน "จ่ายครบ" ถ้าดูแต่ช่องยอดค้าง
+   */
+  if v_inv.status = 'cancelled' or v_dl.status = 'ยกเลิก' then
+    return jsonb_build_object('ok', false, 'reason', 'invoice_cancelled');
   end if;
 
   /* ชำระครบ = ไม่มียอดค้าง และมีหลักฐานว่ารับเงินแล้ว
