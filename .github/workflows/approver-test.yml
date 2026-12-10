@@ -119,6 +119,10 @@ jobs:
       - name: เครื่องมือกู้คืนชี้ไป Supabase ไม่ได้
         run: node tools/ci/restore-guard-test.mjs
 
+      # รอบที่ 294 — ช่องเวลาเก็บเวลา ช่องวันที่เก็บวันที่ เปลี่ยนผิดทางไหนก็แดง
+      - name: ช่องเวลากับช่องวันที่ต้องเป็นชนิดที่ถูก
+        run: node tools/ci/moment-columns-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
