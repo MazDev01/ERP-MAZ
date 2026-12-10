@@ -183,6 +183,10 @@ jobs:
       - name: หลักฐานการอนุมัติเงินเดือนไม่หาย
         run: node tools/ci/payroll-history-test.mjs --url "$DBURL"
 
+      # รอบที่ 301 (#45) — เปลี่ยนกลุ่มจ่ายได้ต่อเมื่อรอบที่คาบเกี่ยวปิดจ่ายครบ
+      - name: เปลี่ยนประเภทพนักงานกลางรอบไม่ได้
+        run: node tools/ci/pay-group-lock-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
