@@ -183,6 +183,10 @@ jobs:
       - name: กุญแจของลิงก์ตรวจงาน
         run: node tools/ci/review-link-gate-test.mjs --url "$DBURL"
 
+      # รอบที่ 304 (#52) — ผู้ตรวจเปิดไฟล์ได้ หลักฐานแก้ไม่ได้ กฎของลิงก์อยู่ที่ฐานข้อมูล
+      - name: จุดย่อยของการตรวจงานและลิงก์ลูกค้า
+        run: node tools/ci/review-small-gates-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true

@@ -479,6 +479,8 @@ export type MyReviewRow = {
   note: string | null;
   doers: string[];
   reviewers: { who: string; name: string; ok: boolean }[];
+  /** ไฟล์ของรอบที่ส่งล่าสุดที่อัปโหลดขึ้นถังสำเร็จ (#52) */
+  files?: { name: string; path: string }[];
 };
 
 /**

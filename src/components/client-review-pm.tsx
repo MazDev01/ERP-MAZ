@@ -112,6 +112,14 @@ function candidates(t: ProjectTask): Pick[] {
    ก่อนหน้านี้เก็บแต่ blobUrl ไฟล์จึงไม่เคยออกจากแท็บนี้ ลูกค้าเปิดไม่ได้ */
 type Local = { id: string; name: string; kind: ReviewFileKind; bytes: number; blobUrl: string; file: File };
 
+/* เหตุผลที่ฐานข้อมูลไม่ยอมสร้างรอบ */
+const CREATE_FAIL: Record<string, string> = {
+  pass_short: "รหัสของลิงก์ต้องยาวอย่างน้อย 8 ตัว",
+  pass_weak: "รหัสของลิงก์ต้องมีทั้งตัวอักษรและตัวเลข",
+  too_long: "ลิงก์ตรวจงานมีอายุได้ไม่เกิน 30 วัน",
+  denied: "บัญชีนี้สร้างลิงก์ตรวจงานไม่ได้",
+};
+
 const KIND_LABEL: Record<ReviewFileKind, string> = { image: "รูปภาพ", video: "วิดีโอ", pdf: "เอกสาร", link: "ลิงก์" };
 
 export function ClientSendSheet({
@@ -136,7 +144,9 @@ export function ClientSendSheet({
     () => project.source?.contact || customerOfDeal(crm, project.deal ?? "", project.quo, project.cus)?.contact || "",
   );
   const [err, setErr] = useState(false);
-  const [token, setToken] = useState<string | null>(null);
+  const [made, setMade] = useState<{ token: string; round: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [fail, setFail] = useState("");
   const [copied, setCopied] = useState(false);
   const reviews = useClientReviews();
   const nextRound = (latestRound(reviews, project.pj, task.name)?.round ?? 0) + 1;
@@ -169,7 +179,7 @@ export function ClientSendSheet({
     setLocals((l) => [...l, ...add.filter((a) => !l.some((x) => x.id === a.id))]);
   }
 
-  function create() {
+  async function create() {
     const files: NewReviewFile[] = [
       ...list
         .filter((x) => picked.has(x.key))
@@ -184,7 +194,9 @@ export function ClientSendSheet({
       })),
     ];
     if (!files.length) return setErr(true);
-    const tk = createRound({
+    setBusy(true);
+    setFail("");
+    const res = await createRound({
       pj: project.pj,
       taskName: task.name,
       project: projName(project),
@@ -195,7 +207,9 @@ export function ClientSendSheet({
       files,
       pass,
     });
-    setToken(tk);
+    setBusy(false);
+    if (res.ok) setMade(res);
+    else setFail(CREATE_FAIL[res.reason] ?? "สร้างลิงก์ไม่สำเร็จ ลองใหม่อีกครั้ง");
   }
 
   async function copy(url: string) {
@@ -208,11 +222,12 @@ export function ClientSendSheet({
     }
   }
 
-  if (token) {
+  if (made) {
+    const { token } = made;
     const url = reviewUrl(token);
     return (
       <Sheet
-        title={`ส่งให้ลูกค้าตรวจ · รอบที่ ${nextRound - 1}`}
+        title={`ส่งให้ลูกค้าตรวจ · รอบที่ ${made.round}`}
         onClose={onClose}
         footer={
           <>
@@ -258,8 +273,13 @@ export function ClientSendSheet({
           <button type="button" className="btn glass-thin flex-1 justify-center sm:flex-none" onClick={onClose}>
             ยกเลิก
           </button>
-          <button type="button" className="btn solid btn-solid flex-1 justify-center sm:flex-none" onClick={create}>
-            สร้างลิงก์
+          <button
+            type="button"
+            disabled={busy}
+            className="btn solid btn-solid flex-1 justify-center sm:flex-none"
+            onClick={() => void create()}
+          >
+            {busy ? "กำลังสร้าง…" : "สร้างลิงก์"}
           </button>
         </>
       }
@@ -334,6 +354,11 @@ export function ClientSendSheet({
         รูป วิดีโอ หรือ PDF · อัปโหลดขึ้นที่เก็บไฟล์ของระบบตอนกดสร้างลิงก์ ลูกค้าจึงเปิดดูได้จากทุกเครื่อง
       </p>
       {err && <p className="mt-2 text-[12.5px] font-semibold text-destructive">เลือกอย่างน้อยหนึ่งไฟล์</p>}
+      {fail && (
+        <p role="alert" className="mt-2 text-[12.5px] font-semibold text-destructive">
+          {fail}
+        </p>
+      )}
 
       <label htmlFor="cr-contact" className="mt-4 mb-1.5 block text-[12.5px] font-semibold">
         ผู้ตรวจฝั่งลูกค้า
@@ -367,7 +392,7 @@ export function ClientSendSheet({
         onChange={(e) => setDays(Number(e.target.value))}
         className="field-control cursor-pointer"
       >
-        {[7, 14, 30, 60, 90].map((d) => (
+        {[7, 14, 30].map((d) => (
           <option key={d} value={d}>
             {d} วัน
           </option>

@@ -214,30 +214,30 @@ export async function sbCreateRound(input: {
   contact: string;
   expiresAt: string;
   files: (NewReviewFile & { file?: File })[];
-}): Promise<boolean> {
+  /** รหัสผ่านของลิงก์ — ฐานข้อมูลตั้งให้ในคำสั่งเดียวกับที่สร้างรอบ ลิงก์ไม่เปิดโล่งแม้ชั่วครู่ (#52) */
+  pass: string;
+}): Promise<{ ok: true } | { ok: false; reason: string }> {
   const sb = supabase();
-  if (!sb || !(await signedIn())) return false;
-  const proj = await sb.from("projects").select("id").eq("pj", input.pj).maybeSingle();
-  const projectId = (proj.data as { id?: string } | null)?.id;
-  if (!projectId) return false;
+  if (!sb || !(await signedIn())) return { ok: false, reason: "no_backend" };
 
-  const made = await sb
-    .from("review_rounds")
-    .insert({
+  const made = await sb.rpc("review_round_create", {
+    p: {
       token: input.token,
-      project_id: projectId,
-      task_name: input.taskName,
+      pj: input.pj,
+      taskName: input.taskName,
       round: input.round,
-      created_by: input.createdBy,
-      expires_at: input.expiresAt,
+      createdBy: input.createdBy,
+      expiresAt: input.expiresAt,
       message: input.message,
       contact: input.contact,
       project: input.project,
-    })
-    .select("id")
-    .single();
-  if (made.error) return false;
-  const roundId = (made.data as { id: string }).id;
+    },
+    p_pass: input.pass,
+  });
+  if (made.error) return { ok: false, reason: made.error.message };
+  const out = made.data as { ok?: boolean; reason?: string; id?: string } | null;
+  if (!out?.ok || !out.id) return { ok: false, reason: out?.reason ?? "unknown" };
+  const roundId = out.id;
 
   const rows: Record<string, unknown>[] = [];
   for (const [i, f] of input.files.entries()) {
@@ -272,7 +272,7 @@ export async function sbCreateRound(input: {
     });
   }
   if (rows.length) await sb.from("review_files").insert(rows);
-  return true;
+  return { ok: true };
 }
 
 /**
@@ -330,15 +330,6 @@ export async function sbToggleCommentDone(id: string, done: boolean) {
   const sb = supabase();
   if (!sb || !(await signedIn())) return;
   await sb.from("review_comments").update({ done }).eq("id", id);
-}
-
-/** ฝ่ายโครงการตั้งหรือล้างรหัสของลิงก์ (รอบที่ 128) */
-export async function sbSetRoundPass(token: string, pass: string): Promise<boolean> {
-  const sb = supabase();
-  if (!sb || !(await signedIn())) return false;
-  const got = await sb.rpc("review_set_pass", { p_token: token, p_pass: pass });
-  if (got.error) return false;
-  return Boolean((got.data as { ok?: boolean } | null)?.ok);
 }
 
 export async function sbStampRound(roundId: string, field: "forwarded_at" | "closed_at") {

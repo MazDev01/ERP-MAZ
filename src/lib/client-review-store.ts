@@ -432,8 +432,8 @@ function keepLive(id: string, url: string) {
 export type NewReviewFile = Omit<ReviewFile, "id"> & { blobUrl?: string; file?: File };
 
 /**
- * สร้างรอบให้ลูกค้าตรวจ — คืน token ของลิงก์
- * งานเปลี่ยนเป็น "รอลูกค้าตรวจ" และลงกิจกรรมของโปรเจค (sendToClientWork)
+ * สร้างรอบให้ลูกค้าตรวจ — คืน token ของลิงก์ หรือเหตุผลที่สร้างไม่ได้
+ * สร้างสำเร็จแล้วงานจึงเปลี่ยนเป็น "รอลูกค้าตรวจ" และลงกิจกรรมของโปรเจค (sendToClientWork)
  */
 export function createRound(input: {
   pj: string;
@@ -446,15 +446,14 @@ export function createRound(input: {
   files: NewReviewFile[];
   /** รหัสผ่านของลิงก์ (รอบที่ 128) — ว่าง = ใช้ตัวลิงก์เป็นกุญแจเหมือนเดิม */
   pass?: string;
-}) {
+}): Promise<{ ok: true; token: string; round: number } | { ok: false; reason: string }> {
   const token = newToken();
   const at = bkkStamp();
   const s = snapshot();
   const round = (latestRound(s, input.pj, input.taskName)?.round ?? 0) + 1;
   if (live) {
     /* ไฟล์ที่เลือกจากเครื่องถูกส่งขึ้นถังในชั้นข้อมูล — ตัวไฟล์มาทาง input.files[].file */
-    after(
-      sbCreateRound({
+    return sbCreateRound({
         token,
         pj: input.pj,
         taskName: input.taskName,
@@ -465,17 +464,15 @@ export function createRound(input: {
         contact: input.contact.trim(),
         expiresAt: addDays(at.slice(0, 10), Math.max(1, input.days)),
         files: input.files,
-      }).then(async (ok) => {
-        if (!ok) return;
-        /* ตั้งรหัสหลังสร้างรอบ — ฟังก์ชันของฐานข้อมูลเก็บเป็นลายนิ้วมือ ไม่เก็บตัวรหัส */
-        if (input.pass?.trim()) {
-          const { sbSetRoundPass } = await import("./supabase/review");
-          await sbSetRoundPass(token, input.pass.trim());
-        }
+        pass: input.pass?.trim() ?? "",
+      })
+      .then((res) => {
+        if (!res.ok) return res;
         sendToClientWork(input.pj, input.taskName, round, at);
-      }),
-    );
-    return token;
+        refresh();
+        return { ok: true as const, token, round };
+      })
+      .catch(() => ({ ok: false as const, reason: "unknown" }));
   }
   const files: ReviewFile[] = input.files.map((f) => {
     const id = newId("f");
@@ -500,7 +497,7 @@ export function createRound(input: {
   };
   store.update((st) => ({ ...st, rounds: [...st.rounds, r] }));
   sendToClientWork(input.pj, input.taskName, round, at);
-  return token;
+  return Promise.resolve({ ok: true, token, round });
 }
 
 function patchRound(token: string, fn: (r: ReviewRound) => ReviewRound) {
