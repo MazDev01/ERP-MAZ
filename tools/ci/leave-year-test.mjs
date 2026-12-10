@@ -107,7 +107,9 @@ try {
       });
       return v;
     }
-    const bal = async (year) => Number(await asHr(`select public.leave_balance('${EMP}', 'ลาพักร้อน', ${year}) b`));
+    /* leave_balance ปิดจาก authenticated ตั้งแต่รอบที่ 176/277 — ถามในฐานะเจ้าของฐานข้อมูล */
+    const bal = async (year) =>
+      Number((await tx.unsafe(`select public.leave_balance('${EMP}', 'ลาพักร้อน', ${year}) b`))[0].b);
     const quo = async (year) => Number(await asHr(`select public.leave_quota('${EMP}', 'ลาพักร้อน', ${year}) q`));
     check("สิทธิ์พักร้อนปี 2569", await quo(2569), 6);
     check("สิทธิ์พักร้อนปี 2570", await quo(2570), 7);

@@ -278,7 +278,9 @@ grant execute on function public.leave_carry_max() to authenticated;
 grant execute on function public.leave_days_in(date, date, numeric, date, date) to authenticated;
 /* ฟังก์ชันที่เขียนทับของเดิม — ย้ำสิทธิ์ให้ครบ เผื่อ ACL ของเดิมหายไปตอนเขียนทับ */
 grant execute on function public.leave_quota(uuid, text, int) to authenticated;
-grant execute on function public.leave_balance(uuid, text, int) to authenticated;
+/* leave_balance ถามยอดคงเหลือของ "คนอื่น" ได้ จึงปิดจาก authenticated ตั้งแต่รอบที่ 176/277
+   เขียนทับแล้วย้ำการปิดไว้ ไม่ใช่แจกสิทธิ์คืน — หน้าเว็บเรียกผ่าน decide_request / leave_over_in */
+revoke execute on function public.leave_balance(uuid, text, int) from public, anon, authenticated;
 grant execute on function public.leave_over_in(date, date) to authenticated;
 
 comment on function public.leave_carried(uuid, text, int) is
