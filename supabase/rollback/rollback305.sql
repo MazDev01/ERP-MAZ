@@ -49,7 +49,7 @@ begin
 end $function$;
 
 -- ── 20261211500002 · อ่านได้เฉพาะคนของบริษัท (#49) ──────────────────
--- config.toml (enable_signup, minimum_password_length) ถอยด้วย git แยกต่างหาก
+-- config.toml (enable_signup) ถอยด้วย git แยกต่างหาก
 alter policy routes_read on public.approval_routes using (true);
 alter policy routes_pos_read on public.approval_routes_pos using (true);
 alter policy expense_kind_routes_read on public.expense_kind_routes using (true);

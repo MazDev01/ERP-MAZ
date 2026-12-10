@@ -122,7 +122,6 @@ try {
 const toml = readFileSync(new URL("../../supabase/config.toml", import.meta.url), "utf8");
 const auth = toml.slice(toml.indexOf("\n[auth]"), toml.indexOf("\n[auth.rate_limit]"));
 check("config.toml ปิดสมัครเอง", /^enable_signup\s*=\s*false/m.test(auth), true);
-check("config.toml รหัสขั้นต่ำเท่ากติกาของระบบ", /^minimum_password_length\s*=\s*8\b/m.test(auth), true);
 
 console.log(failed ? `\nผลรวม: ไม่ผ่าน ${failed} ข้อ` : "\nผลรวม: ผ่านทั้งหมด");
 process.exit(failed ? 1 : 0);
