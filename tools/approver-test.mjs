@@ -170,13 +170,19 @@ try {
 
     say("");
     say("ทดลองยื่นใบจริงทุกบทบาท (ใส่แล้วถอยคืนทุกใบ)");
+    /*
+     * วันที่ของใบทดสอบต้องเป็น "วันทำการ" ไม่ใช่ current_date + 30 เฉย ๆ
+     * ของเดิมพอวันที่ + 30 ไปตกเสาร์อาทิตย์หรือวันหยุดบริษัท ตัวกันของระบบจะตอบ
+     * no_workday แล้วชุดนี้แดงทั้งที่สิทธิ์ถูกต้อง (แดงเองประมาณ 2 วันใน 7 วัน)
+     */
+    const WORKDAY = "(select min(d) from public.workdays_in((current_date + 30)::date, (current_date + 60)::date) d)";
     const FORMS = [
       ["leave", "leave_requests",
         (emp) => `insert into public.leave_requests (employee_id, leave_type, from_date, to_date, days, reason, status)
-                  values ('${emp}', 'ลากิจ', (current_date + 30)::date, (current_date + 30)::date, 1, 'ตรวจสิทธิ์', 'pending')`],
+                  values ('${emp}', 'ลากิจ', ${WORKDAY}, ${WORKDAY}, 1, 'ตรวจสิทธิ์', 'pending')`],
       ["ot", "ot_requests",
         (emp) => `insert into public.ot_requests (employee_id, work_date, start_min, end_min, hours, reason, status)
-                  values ('${emp}', (current_date + 30)::date, 1080, 1200, 2, 'ตรวจสิทธิ์', 'pending')`],
+                  values ('${emp}', ${WORKDAY}, 1080, 1200, 2, 'ตรวจสิทธิ์', 'pending')`],
       ["expense", "expense_claims",
         (emp) => `insert into public.expense_claims (employee_id, month, status)
                   values ('${emp}', to_char(current_date, 'YYYY-MM'), 'draft')`],
