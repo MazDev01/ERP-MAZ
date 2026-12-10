@@ -8,6 +8,62 @@
 --
 begin;
 
+-- ── 20261211500002 · อ่านได้เฉพาะคนของบริษัท (#49) ──────────────────
+-- config.toml (enable_signup, minimum_password_length) ถอยด้วย git แยกต่างหาก
+alter policy routes_read on public.approval_routes using (true);
+alter policy routes_pos_read on public.approval_routes_pos using (true);
+alter policy expense_kind_routes_read on public.expense_kind_routes using (true);
+alter policy holiday_read on public.holidays using (true);
+alter policy ltypes_read on public.leave_types using (true);
+alter policy period_read on public.pay_periods using (true);
+alter policy slips_read on public.payslips using (true);
+alter policy rights_read on public.request_rights using (true);
+alter policy ss_wage_bands_read on public.ss_wage_bands using (true);
+alter policy settings_read on public.system_settings using (true);
+alter policy areas_read on public.work_areas using (true);
+alter policy hours_read on public.work_hours using (true);
+alter policy announce_read on public.announcements
+  using ((until_at is null or until_at > now()) and (cardinality(roles) = 0 or roles && public.my_roles()));
+alter policy avatars_read on storage.objects using (bucket_id = 'avatars');
+
+create or replace function public.pay_settings()
+returns jsonb language sql stable security definer set search_path to '' as $function$
+  select coalesce((select data from public.system_settings where id), '{}'::jsonb)
+$function$;
+
+create or replace function public.photo_list()
+returns table(emp_no text, path text) language sql stable security definer set search_path to '' as $function$
+  select e.emp_no, e.photo_path from public.employees e where coalesce(e.photo_path, '') <> ''
+$function$;
+
+create or replace function public.setting_notices(p_days integer default 7)
+returns table(id text, at timestamptz, by_name text, area text, detail text)
+language sql stable security definer set search_path = '' as $function$
+  select l.id::text, l.at, coalesce(l.by_name, ''), l.area, l.detail
+    from public.setting_log l
+   where l.at > now() - make_interval(days => greatest(1, least(60, p_days)))
+     and l.area in ('เวลาทำงาน', 'พื้นที่เข้างาน', 'วันหยุดบริษัท', 'การลา',
+                    'อัตราและภาษี', 'บทบาทและสิทธิ์', 'ตำแหน่งและสายอนุมัติ',
+                    'ข้อมูลบริษัท', 'เลขที่เอกสาร')
+   order by l.at desc
+   limit 200
+$function$;
+
+create or replace function public.log_setting(p_area text, p_detail text, p_by_name text default '')
+returns void language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_me   uuid := public.my_employee_id();
+  v_name text := nullif(trim(coalesce(p_by_name, '')), '');
+begin
+  if v_name is null then
+    select trim(coalesce(nick, first_name)) into v_name from public.employees where id = v_me;
+  end if;
+  insert into public.setting_log (by, by_name, area, detail)
+  values (v_me, coalesce(v_name, ''), p_area, p_detail);
+end $$;
+
+drop function if exists public.is_member();
+
 -- ── 20261211500001 · หาบัญชีตอนล็อกอิน (#33) ────────────────────────
 drop function if exists public.login_account(text);
 

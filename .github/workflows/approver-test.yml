@@ -179,6 +179,10 @@ jobs:
       - name: เปิดไฟล์ Drive เป็นสาธารณะต้องมีสิทธิ์
         run: node tools/ci/drive-guard-test.mjs --url "$DBURL"
 
+      # รอบที่ 305 — สมัครเองได้ก็ต้องไม่เห็นอะไร และพนักงานปลอมประกาศการตั้งค่าไม่ได้
+      - name: คนนอกอ่านตั้งค่าบริษัทไม่ได้
+        run: node tools/ci/outsider-read-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
