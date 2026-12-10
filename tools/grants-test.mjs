@@ -191,6 +191,8 @@ try {
     "leave_quota_base(uuid,text,integer)",
     "leave_carried(uuid,text,integer)",
     "holiday_year_tick()",
+    /* รอบที่ 302 — ของภายในของ payroll_lines ไม่มีด่านกันดูของคนอื่น */
+    "leave_over_in(date,date)",
   ];
   const noAuthAll = await sql`
     select p.oid::regprocedure::text sig

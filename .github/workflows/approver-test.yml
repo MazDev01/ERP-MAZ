@@ -183,6 +183,10 @@ jobs:
       - name: คนยื่นแทนอนุมัติใบเองไม่ได้
         run: node tools/ci/filed-by-approve-test.mjs --url "$DBURL"
 
+      # รอบที่ 302 — วันลาเกินสิทธิ์ของคนอื่นต้องไม่รั่ว (#46)
+      - name: วันลาเกินสิทธิ์ของคนอื่นไม่รั่ว
+        run: node tools/ci/leave-over-leak-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
