@@ -175,6 +175,10 @@ jobs:
       - name: ปิดงานต้องผ่านผู้ตรวจครบ
         run: node tools/ci/task-done-gate-test.mjs --url "$DBURL"
 
+      # รอบที่ 304 (#41) — ปิดโปรเจคต้องงานครบ · งานเข้ากล่องจากการรับเงินจริงเท่านั้น
+      - name: ปิดโปรเจคและกล่องงานเข้า
+        run: node tools/ci/project-gate-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true

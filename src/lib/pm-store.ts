@@ -543,10 +543,10 @@ export async function addInboxJob(job: Omit<InboxJob, "pj">): Promise<string> {
   const same = (x: InboxJob | Project) =>
     (Boolean(job.bill) && x.bill === job.bill) || (Boolean(job.deal) && x.deal === job.deal);
   if (live) {
-    /* กันซ้ำด้วยใบแจ้งหนี้งวดแรก (และเลขดีลถ้ามี) เผื่อบัญชีแก้แล้วบันทึกเงินเข้าซ้ำ */
-    const now = mergedState();
-    const had0 = now.inbox.find(same) ?? now.projects.find(same);
-    if (had0) return had0.pj;
+    /*
+     * ฐานข้อมูลเปิดงานในกล่องเองตั้งแต่ตอนรับเงินแล้ว (#41) เรียกซ้ำที่นี่เพื่อเติมเฟสและข้อเสนอ
+     * จึงไม่ดักด้วยรายการที่อ่านมาไว้ — ฐานข้อมูลกันซ้ำให้เอง
+     */
     const got = await sbAddInbox(job);
     refreshPm();
     return got.ok && got.pj ? got.pj : "";

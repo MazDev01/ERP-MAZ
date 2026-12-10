@@ -658,40 +658,34 @@ export async function sbCreateProject(input: {
   if (!sb || !(await signedIn())) return NO_BACKEND;
   const p = input.project;
 
-  const inv = p.bill ? await sb.from("invoices").select("id").eq("no", p.bill).maybeSingle() : { data: null };
-  const deal = p.deal ? await sb.from("deals").select("id, customer_id").eq("no", p.deal).maybeSingle() : { data: null };
-
-  const made = await sb
-    .from("projects")
-    .insert({
+  /*
+   * เปิดโปรเจคผ่านฟังก์ชันของฐานข้อมูล (#41) — ตารางไม่รับ insert ตรงแล้ว
+   * ดีล ใบแจ้งหนี้ และลูกค้ามาจากงานในกล่องที่ฐานข้อมูลถืออยู่ หน้าเว็บไม่ต้องส่ง
+   * pj ว่าง = โปรเจคที่ตั้งเอง เลขที่ออกจากฐานข้อมูล
+   */
+  const made = await sb.rpc("pm_project_create", {
+    p: {
       pj: p.pj,
-      invoice_id: (inv.data as { id?: string } | null)?.id ?? null,
-      deal_id: (deal.data as { id?: string } | null)?.id ?? null,
-      customer_id: (deal.data as { customer_id?: string } | null)?.customer_id ?? null,
       service: p.service,
       name: p.name ?? "",
       cus: p.cus,
       quo: p.quo,
-      net: p.net,
       scope: p.scope,
       pm: p.pm,
-      pm_id: myId(),
-      start_on: p.start || null,
-      due: p.due || null,
-      status: p.status,
+      start: p.start || "",
+      due: p.due || "",
       tone: p.tone,
       phases: p.phases,
       source: p.source ?? null,
-      updated: p.updated || null,
-      created_by: myId(),
-    })
-    .select("id, pj")
-    .single();
+      updated: p.updated || "",
+    },
+  });
   if (made.error) return { ok: false, reason: why(made.error.message) };
-  const id = (made.data as { id: string }).id;
-  /* โปรเจคที่ตั้งเองส่ง pj ว่างมา เลขที่ออกจากฐานข้อมูล — ต้องอ่านเลขจริงกลับไปใช้
-     ไม่งั้นหน้าจอได้เลขว่าง แล้วไม่พาไปหน้าโปรเจคที่เพิ่งเปิด (เจอตอนทดสอบ 25 พ.ย. 2569) */
-  const pj = (made.data as { pj?: string }).pj || p.pj;
+  const out = made.data as { ok?: boolean; reason?: string; id?: string; pj?: string } | null;
+  if (!out?.ok || !out.id) return { ok: false, reason: out?.reason ?? "unknown" };
+  const id = out.id;
+  /* ต้องอ่านเลขจริงกลับไปใช้ ไม่งั้นหน้าจอได้เลขว่าง แล้วไม่พาไปหน้าโปรเจคที่เพิ่งเปิด (เจอตอนทดสอบ 25 พ.ย. 2569) */
+  const pj = out.pj || p.pj;
 
   if (input.tasks.length) {
     const add = await sb.from("project_tasks").insert(
