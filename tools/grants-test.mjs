@@ -187,6 +187,10 @@ try {
     "task_who_key(text)",
     /* รอบที่ 283 — ทะเบียนผู้ใช้สำหรับงานสำรอง เรียกได้เฉพาะบัญชี backup_reader */
     "backup_auth_users()",
+    /* รอบที่ 300 — ของภายในของสิทธิ์วันลา (ไม่มีด่านกันดูของคนอื่น) และงานตั้งเวลาวันหยุดปีหน้า */
+    "leave_quota_base(uuid,text,integer)",
+    "leave_carried(uuid,text,integer)",
+    "holiday_year_tick()",
   ];
   const noAuthAll = await sql`
     select p.oid::regprocedure::text sig

@@ -203,7 +203,7 @@ export function AccBillingPage() {
       return;
     }
     const due = invoiceDue(v);
-    const wht = receiptsOf(acc, v.no).length === 0 ? v.wht : 0;
+    const wht = receiptsOf(acc, v.no, v.seq).length === 0 ? v.wht : 0;
     const got = round2(due - wht);
     const msg =
       `ออกใบเสร็จของใบแจ้งหนี้ ${v.no}\nรับชำระ ${baht(got)} บาท` +
@@ -220,7 +220,7 @@ export function AccBillingPage() {
    */
   function quickCash(v: Invoice) {
     const due = invoiceDue(v);
-    const wht = receiptsOf(acc, v.no).length === 0 ? v.wht : 0;
+    const wht = receiptsOf(acc, v.no, v.seq).length === 0 ? v.wht : 0;
     const got = round2(due - wht);
     const msg =
       `บันทึกรับชำระของใบแจ้งหนี้ ${v.no}
@@ -1068,7 +1068,7 @@ function PhoneSeq({
   const router = useRouter();
   const pending = seqStatus(acc, deal.no, p.seq) === "pending";
   const inv = pending ? null : invoiceOf(acc, deal.no, p.seq);
-  const rc = inv ? receiptOf(acc, inv.no) : null;
+  const rc = inv ? receiptOf(acc, inv.no, inv.seq) : null;
   const owed = inv ? invoiceDue(inv) > 0 && invoiceStatus(acc, inv) !== "cancelled" : false;
   const docBtn =
     "inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] text-[12.5px] font-semibold";

@@ -253,14 +253,41 @@ try {
         ? `ค้น ${FILES.length} ไฟล์ด้วย ${needles.size} ชื่อจากฐานข้อมูล ไม่พบ`
         : `พบใน ${hit.join(", ")}`);
   }
+
+  /*
+   * ข้อ 9 · วันหยุดของปีหน้าลงไว้แล้วหรือยัง (รอบที่ 300)
+   *
+   * สูตรเงินเดือนนับวันทำงานจากตาราง holidays ปีหน้าว่าง = 1 ม.ค. เป็นวันทำการ
+   * ค่าล่วงเวลาวันนั้นคิด ×1.5 แทน ×3 และใบลาคร่อมปีกินสิทธิ์เกินจริง
+   * ดังขึ้นตั้งแต่ 1 ธ.ค. ของทุกปี เส้นตายคือ 31 ธ.ค.
+   */
+  {
+    const [h] = await sql`
+      select (extract(year from (now() at time zone 'Asia/Bangkok'))::int + 1) as next_ce,
+             to_char((now() at time zone 'Asia/Bangkok')::date, 'MM-DD') as md,
+             (select count(*)::int from public.holidays
+               where extract(year from on_date)::int
+                     = extract(year from (now() at time zone 'Asia/Bangkok'))::int + 1) as n,
+             ((make_date((extract(year from (now() at time zone 'Asia/Bangkok'))::int + 1), 1, 1)
+               - (now() at time zone 'Asia/Bangkok')::date))::int as days_left`;
+    const due = String(h.md) >= "12-01";
+    const be = Number(h.next_ce) + 543;
+    add(9, "วันหยุดของปีหน้าลงไว้แล้ว", !due || Number(h.n) > 0,
+      Number(h.n) > 0
+        ? `ปี ${be} ลงไว้ ${h.n} วัน`
+        : due
+          ? `ปี ${be} ยังไม่มีวันหยุดในระบบ เหลือ ${h.days_left} วันก่อนขึ้นปีใหม่ — ลงที่ /admin/settings?s=holidays`
+          : `ปี ${be} ยังว่าง แต่ยังไม่ถึง 1 ธ.ค. จึงยังไม่นับเป็นแดง (เหลือ ${h.days_left} วันก่อนขึ้นปีใหม่)`);
+  }
 } catch (e) {
-  /* ต่อฐานข้อมูลไม่ได้ = ตรวจสี่ข้อนี้ไม่ได้ = แดงทั้งสี่ข้อ ไม่ใช่ออกจากโปรแกรมเงียบ ๆ */
+  /* ต่อฐานข้อมูลไม่ได้ = ตรวจข้อที่ต้องใช้ฐานข้อมูลไม่ได้ = แดงทุกข้อ ไม่ใช่ออกจากโปรแกรมเงียบ ๆ */
   const why = "ตรวจไม่ได้ — ต่อฐานข้อมูลไม่สำเร็จ · " + String(e.message).slice(0, 110);
   for (const [no, name] of [
     [2, "ไม่มีบัญชีที่เข้าได้ด้วยรหัสที่หลุด"],
     [3, "ไม่มีรหัสเขียนตรง ๆ ใน src/ และ bundle"],
     [4, "ไม่มีบัญชีที่ไม่เคยเปลี่ยนรหัสและไม่ถูกบังคับให้เปลี่ยน"],
     [5, "ไม่มีชื่อคนจริงในไฟล์ข้อมูลตัวอย่าง"],
+    [9, "วันหยุดของปีหน้าลงไว้แล้ว"],
   ]) {
     if (!results.some((r) => r.no === no)) add(no, name, false, why);
   }

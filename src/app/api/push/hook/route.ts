@@ -1,6 +1,7 @@
 import { notifyDoc } from "@/lib/supabase/push";
 import { notifyPunchDue } from "@/lib/supabase/push-punch";
 import { notifyTaskDue } from "@/lib/supabase/line-tasks";
+import { notifyHolidayYear } from "@/lib/supabase/push-holiday";
 
 /*
  * ฐานข้อมูลเรียกเข้ามาเองเมื่อสถานะใบเปลี่ยน (ทริกเกอร์ notify_push_hook)
@@ -31,6 +32,11 @@ export async function POST(request: Request) {
   if (kind === "task_due") {
     const due = await notifyTaskDue();
     return Response.json(due, { status: due.ok ? 200 : 400 });
+  }
+  /* วันหยุดปีหน้ายังไม่ได้ลง — ฐานข้อมูลปลุกวันละครั้งตั้งแต่ 1 ธ.ค. (รอบที่ 300) */
+  if (kind === "holiday_year") {
+    const hol = await notifyHolidayYear();
+    return Response.json(hol, { status: hol.ok ? 200 : 400 });
   }
   if (kind !== "leave" && kind !== "ot" && kind !== "expense") {
     return Response.json({ ok: false, reason: "bad_kind" }, { status: 400 });
