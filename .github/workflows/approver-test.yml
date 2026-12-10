@@ -191,6 +191,42 @@ jobs:
       - name: ค่าคอมมิชชันไม่หายและไม่ซ้ำ
         run: node tools/ci/commission-test.mjs --url "$DBURL"
 
+      # รอบที่ 302 — ฝ่ายบุคคลทำรายการให้ตัวเองไม่ได้ ผู้บริหารทำแทน (#30)
+      - name: ฝ่ายบุคคลทำรายการให้ตัวเองไม่ได้
+        run: node tools/ci/hr-self-action-test.mjs --url "$DBURL"
+
+      # รอบที่ 302 — ใบลาที่คาบเกี่ยววันตัดรอบ/ใบเบิกของเดือนที่ปิดแล้ว ตัดสินและย้อนไม่ได้ (#35)
+      - name: ใบที่คาบเกี่ยวรอบที่ปิดแล้วตัดสินไม่ได้
+        run: node tools/ci/leave-straddle-lock-test.mjs --url "$DBURL"
+
+      # รอบที่ 302 — คนที่ยื่นแทน ตัดสินใบนั้นเองไม่ได้ (#36)
+      - name: คนยื่นแทนอนุมัติใบเองไม่ได้
+        run: node tools/ci/filed-by-approve-test.mjs --url "$DBURL"
+
+      # รอบที่ 302 — วันลาเกินสิทธิ์ของคนอื่นต้องไม่รั่ว (#46)
+      - name: วันลาเกินสิทธิ์ของคนอื่นไม่รั่ว
+        run: node tools/ci/leave-over-leak-test.mjs --url "$DBURL"
+
+      # รอบที่ 302 — ชั่วโมงโอทีหักเวลาพักเหมือนหน้าเว็บ (#47)
+      - name: ชั่วโมงโอทีหักเวลาพัก
+        run: node tools/ci/ot-break-hours-test.mjs --url "$DBURL"
+
+      # รอบที่ 302 — file_claim เคารพสิทธิ์ยื่นและสายรายตำแหน่ง (#54)
+      - name: ยื่นใบเบิกเคารพสิทธิ์และสายอนุมัติ
+        run: node tools/ci/intern-claim-test.mjs --url "$DBURL"
+
+      # รอบที่ 302 — ด่านลาชนตอกบัตรทำงานตั้งแต่ปิดรอบครั้งแรก (#56)
+      - name: ลาชนตอกบัตรต้องยืนยันก่อนปิดรอบ
+        run: node tools/ci/leave-clash-close-test.mjs --url "$DBURL"
+
+      # รอบที่ 302 — ตอกบัตรตัดความแม่นปลอม และจดไอพี/อุปกรณ์ (#55)
+      - name: ตอกบัตรตัดค่าความแม่นปลอมและเก็บร่องรอย
+        run: node tools/ci/punch-trace-test.mjs --url "$DBURL"
+
+      # รอบที่ 302 — คนพ้นสภาพไม่มีบทบาท และถอนคำตัดสินใบตัวเองไม่ได้ (#60 ข้อ 4–5)
+      - name: บทบาทของคนพ้นสภาพและการถอนใบตัวเอง
+        run: node tools/ci/roles-undo-own-test.mjs --url "$DBURL"
+
       # รอบที่ 303 — ฝ่ายขายแก้ดีล/ใบเสนอราคาตรงผ่าน API ไม่ได้
       - name: ดีลและใบเสนอราคาแก้ตรงไม่ได้
         run: node tools/ci/deal-lock-test.mjs --url "$DBURL"

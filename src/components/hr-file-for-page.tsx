@@ -19,6 +19,7 @@ import { Field, Select, Textarea } from "./ui";
 import { thaiDate, todayIso } from "@/lib/format";
 import { isWorkday } from "@/lib/holidays";
 import { leaveTypes } from "@/lib/leave-data";
+import { otHours } from "@/lib/ot-data";
 import { roleLabel } from "@/lib/role";
 import { WORK_SCHEDULE, formatMinutesOfDay, minutesOfDay } from "@/lib/work-schedule";
 import { fetchFiledByMe, fetchNoAccount, type FiledDoc } from "@/lib/supabase/file-for";
@@ -88,11 +89,8 @@ export function HrFileForPage() {
     const n = workdaysBetween(from, to);
     return half && from && from === to ? 0.5 : n;
   }, [from, to, half]);
-  const hours = useMemo(() => {
-    const a = minutesOfDay(start);
-    const b = minutesOfDay(end);
-    return b > a ? Math.round(((b - a) / 60) * 100) / 100 : 0;
-  }, [start, end]);
+  /* หักช่วงพักแบบเดียวกับที่ฐานข้อมูลคิด (รอบที่ 302 · #47) */
+  const hours = useMemo(() => otHours(minutesOfDay(start), minutesOfDay(end)), [start, end]);
 
   const missing: string[] = [];
   if (!who) missing.push("ยังไม่ได้เลือกพนักงาน");
@@ -101,7 +99,7 @@ export function HrFileForPage() {
     else if (days <= 0) missing.push("ช่วงที่เลือกไม่มีวันทำงานให้ลา");
   } else {
     if (!date) missing.push("ยังไม่ได้เลือกวันที่ทำโอที");
-    else if (hours <= 0) missing.push("เวลาเลิกต้องหลังเวลาเริ่ม");
+    else if (hours <= 0) missing.push("เวลาเลิกต้องหลังเวลาเริ่ม และไม่อยู่ในเวลาพักทั้งช่วง");
   }
   if (!reason.trim()) missing.push("ยังไม่ได้กรอกเหตุผล");
 
