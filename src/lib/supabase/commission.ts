@@ -89,7 +89,10 @@ export type CommissionResult = { ok: true; rows?: number } | { ok: false; reason
 export const COMMISSION_REASON: Record<string, string> = {
   no_backend: "ยังไม่ได้ต่อฐานข้อมูล",
   not_allowed: "ต้องเป็นผู้จัดการทั่วไป ฝ่ายบุคคล หรือผู้บริหาร",
-  not_gm: "อนุมัติได้เฉพาะผู้จัดการทั่วไป",
+  not_gm: "อนุมัติได้เฉพาะผู้จัดการทั่วไป (ผู้บริหารอนุมัติค่าคอมของผู้จัดการทั่วไป)",
+  own_commission: "อนุมัติค่าคอมของตัวเองไม่ได้ ต้องให้ผู้บริหารอนุมัติ",
+  base_changed: "ฐานค่าคอมเปลี่ยนไปแล้ว (ดีลหรือใบแจ้งหนี้ถูกยกเลิก หรือคนรับเปลี่ยน) กดคิดยอดใหม่ก่อน",
+  not_on_payroll: "คนนี้ไม่อยู่ในรอบเงินเดือนที่จะจ่าย อนุมัติแล้วเงินจะไม่เข้าสลิป",
   bad_month: "เดือนไม่ถูกต้อง",
   need_reason: "ต้องกรอกเหตุผลเมื่อไม่อนุมัติ",
   not_pending: "รายการนี้ถูกตัดสินไปแล้ว",
@@ -105,7 +108,15 @@ export async function buildCommissions(month: string): Promise<CommissionResult>
   return out.ok ? { ok: true, rows: out.rows } : { ok: false, reason: out.reason ?? "unknown" };
 }
 
-/** GM อนุมัติหรือไม่อนุมัติรายการเดียว */
+/** รายการรออนุมัติที่คนที่ล็อกอินอยู่เซ็นได้ — GM เซ็นของคนอื่น ผู้บริหารเซ็นของ GM (รอบที่ 301) */
+export async function fetchSignableCommissions(): Promise<string[]> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return [];
+  const { data, error } = await sb.rpc("commission_signable");
+  return error || !Array.isArray(data) ? [] : (data as string[]);
+}
+
+/** อนุมัติหรือไม่อนุมัติรายการเดียว */
 export async function decideCommission(
   id: string,
   ok: boolean,

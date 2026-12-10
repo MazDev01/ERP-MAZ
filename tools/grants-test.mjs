@@ -195,6 +195,9 @@ try {
     "absent_ok(jsonb)",
     "payroll_drift(jsonb,jsonb)",
     "payroll_rows(text,text,jsonb)",
+    /* รอบที่ 301 — ฐานค่าคอมที่ไม่ตรวจสิทธิ์ ใช้ภายใน commission_base/build/decide */
+    "commission_base_all(text)",
+    "commission_signer(uuid)",
   ];
   const noAuthAll = await sql`
     select p.oid::regprocedure::text sig
