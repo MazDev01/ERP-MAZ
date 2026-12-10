@@ -249,8 +249,8 @@ export function unseenDeals(s: AccState) {
 /** ฝ่ายบัญชีเปิดแท็บรอวางบิลแล้ว — ถือว่าเห็นดีลใหม่ทุกใบ จุดแดงหายไป */
 export async function markDealsSeen() {
   if (live) {
-    await sbMarkDealsSeen();
-    refreshBilling();
+    /* ไม่มีสิทธิ์ล้างจุดแดง (เช่น GM เปิดดูหน้า) ไม่ต้องอ่านใหม่ */
+    if ((await sbMarkDealsSeen()).ok) refreshBilling();
     return;
   }
   store.update((s) =>

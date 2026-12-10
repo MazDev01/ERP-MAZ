@@ -886,7 +886,7 @@ export async function acceptQuotation(id: string) {
       no: q.no,
       scope: firstLine(q.body),
       delivery: addDays(today(), 45),
-      jobOwner: "ศิริกร (AE)",
+      jobOwner: "", /* ฐานข้อมูลตั้งเป็นคนขายของดีล (รอบที่ 303) */
     });
     refreshParties();
     return got.ok && got.deal ? got.deal : "";
@@ -923,7 +923,7 @@ export async function acceptQuotation(id: string) {
       id: newId("J"),
       dealNo,
       no: nextNo(settings().docs.jobOrder, s.jobOrders.map((j) => j.no)),
-      owner: "ศิริกร (AE)",
+      owner: deal.seller ?? "",
       item: scope,
       due: delivery,
       status: "สร้างแล้ว",

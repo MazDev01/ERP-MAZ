@@ -926,10 +926,9 @@ export async function sbAttachContract(
 export async function sbMarkJobsDelivered(dealNo: string): Promise<CrmWrite> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
-  const deal = await sb.from("deals").select("id").eq("no", dealNo).maybeSingle();
-  const id = (deal.data as { id?: string } | null)?.id;
-  if (!id) return { ok: false, reason: "not_found" };
-  const got = await sb.from("job_orders").update({ status: "ส่งมอบ" }).eq("deal_id", id);
+  /* คนปิดงานคือ PM ซึ่งเขียนใบสั่งงานตรงไม่ได้ — ฐานข้อมูลตรวจสิทธิ์และตรวจว่าโปรเจคปิดครบเอง (รอบที่ 303) */
+  const got = await sb.rpc("deliver_job", { p_deal: dealNo });
   if (got.error) return { ok: false, reason: sayWhy(got.error.message) };
-  return { ok: true };
+  const out = got.data as { ok?: boolean; reason?: string } | null;
+  return out?.ok ? { ok: true } : { ok: false, reason: out?.reason ?? "unknown" };
 }

@@ -549,9 +549,11 @@ export async function sbNoteCancelledInvoices(dealNo: string, note: string): Pro
 export async function sbMarkDealsSeen(): Promise<AccWrite> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
-  const got = await sb.from("deals").update({ acc_seen: true }).eq("acc_seen", false);
+  /* บัญชีไม่มีสิทธิ์เขียนดีลตรง อัปเดตจะโดน 0 แถวเงียบ ๆ จึงให้ฐานข้อมูลทำและตอบผล (รอบที่ 303) */
+  const got = await sb.rpc("mark_deals_seen");
   if (got.error) return { ok: false, reason: why(got.error.message) };
-  return { ok: true };
+  const out = got.data as { ok?: boolean; reason?: string } | null;
+  return out?.ok ? { ok: true } : { ok: false, reason: out?.reason ?? "unknown" };
 }
 
 export async function sbSaveWht(row: WhtRow): Promise<AccWrite> {

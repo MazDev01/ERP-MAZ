@@ -191,6 +191,10 @@ jobs:
       - name: ยอดใบแจ้งหนี้ผูกกับแผนงวด
         run: node tools/ci/invoice-plan-test.mjs --url "$DBURL"
 
+      # รอบที่ 303 — จุดแดงบัญชี ส่งมอบใบสั่งงาน และเจ้าของใบสั่งงาน ผ่านฟังก์ชันที่ตอบผลจริง
+      - name: ล้างจุดแดงและส่งมอบใบสั่งงาน
+        run: node tools/ci/deliver-job-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
