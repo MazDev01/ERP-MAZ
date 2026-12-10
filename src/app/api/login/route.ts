@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, hasBackend } from "@/lib/supabase/env";
 import { serverSupabase } from "@/lib/supabase/server";
 import { LIMITS, clientIp, rateHit, tooMany } from "@/lib/rate-limit";
+import { likeEscape } from "@/lib/like-escape";
 
 /*
  * ล็อกอินด้วยชื่อผู้ใช้ — ต้องผ่านฝั่งเซิร์ฟเวอร์ ทำบนเบราว์เซอร์ตรง ๆ ไม่ได้
@@ -85,19 +86,24 @@ export async function POST(request: Request) {
     return tooMany(g.retry_after ?? 60);
   }
 
-  /* หาเจ้าของชื่อผู้ใช้ — เทียบแบบไม่สนตัวพิมพ์เล็กใหญ่เหมือน index ในฐานข้อมูล */
+  /* หาเจ้าของชื่อผู้ใช้ — เทียบแบบไม่สนตัวพิมพ์เล็กใหญ่เหมือน index ในฐานข้อมูล
+     ต้องหนี % และ _ ก่อน ไม่งั้นชื่อที่พิมพ์มากลายเป็น "แบบ" ที่ตรงได้หลายบัญชี (issue #33) */
   const { data: acc } = await sv
     .from("user_accounts")
-    .select("user_id, employee_id, roles, status, must_change_password, failed_attempts")
-    .ilike("username", username)
+    .select("user_id, username, employee_id, roles, status, must_change_password, failed_attempts")
+    .ilike("username", likeEscape(username))
     .maybeSingle();
+
+  /* ตัวนับรหัสผิดต้องผูกกับบัญชีจริง ไม่ใช่ข้อความที่พิมพ์มา
+     ชื่อที่ไม่มีในระบบยังใช้ข้อความที่พิมพ์มาเป็นคีย์ คำตอบจึงเหมือนกันทั้งสองกรณี */
+  const lockKey = acc?.username ?? username;
 
   /*
    * ไม่มีชื่อนี้ — ต้องนับเป็นรหัสผิดของที่มานั้นด้วย
    * ไม่งั้นคนยิงเดาชื่อผู้ใช้ไปเรื่อย ๆ โดยไม่มีตัวนับไหนขึ้นเลย
    */
   if (!acc) {
-    await sv.rpc("register_login_failure", { p_username: username, p_ip: ip });
+    await sv.rpc("register_login_failure", { p_username: lockKey, p_ip: ip });
     await evenOut(began);
     return DENY();
   }
@@ -139,7 +145,7 @@ export async function POST(request: Request) {
   }
 
   if (error) {
-    const { data: fail } = await sv.rpc("register_login_failure", { p_username: username, p_ip: ip });
+    const { data: fail } = await sv.rpc("register_login_failure", { p_username: lockKey, p_ip: ip });
     const wait = (fail as { retry_after?: number } | null)?.retry_after ?? 0;
     /*
      * แจ้งเตือนเมื่อบัญชีถูกล็อกทั้งใบ (R4-04)
@@ -153,7 +159,7 @@ export async function POST(request: Request) {
      * — รายละเอียดครบอยู่ใน audit_log (account.throttled) ให้ฝ่ายบุคคลดูอยู่แล้ว
      */
     if (wait > 0) {
-      const { data: lock } = await sv.rpc("account_lock_state", { p_username: username });
+      const { data: lock } = await sv.rpc("account_lock_state", { p_username: lockKey });
       const st = lock as { account_locked?: boolean; lock_level?: number } | null;
       if (st?.account_locked) {
         console.error(
