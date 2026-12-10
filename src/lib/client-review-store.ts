@@ -577,7 +577,8 @@ export function composeReason(r: ReviewRound) {
   const lines = open.map((c) => {
     const f = r.files.find((x) => x.id === c.fileId);
     const extra = c.attach ? ` (แนบ ${c.attach.name})` : "";
-    return `ไฟล์ ${f?.name ?? "—"} ${commentWhere(c)}: ${c.text}${extra}`;
+    const note = c.team ? " (บันทึกของทีม)" : "";
+    return `ไฟล์ ${f?.name ?? "—"} ${commentWhere(c)}${note}: ${c.text}${extra}`;
   });
   return [`ความเห็นจากลูกค้า รอบที่ ${r.round}${r.contact ? ` · ${r.contact}` : ""}`, ...lines].join("\n");
 }
@@ -665,7 +666,9 @@ export function submitRound(token: string, all: boolean) {
   if (!r || roundStatus(r) !== "open") return;
   const at = bkkStamp();
   const files = all ? r.files.map((f) => ({ ...f, approved: true })) : r.files;
-  const approved = files.every((f) => f.approved) && (all || r.comments.length === 0);
+  /* บันทึกของทีมไม่ใช่คอมเมนต์ลูกค้า ไม่นับ (#43) */
+  const fromClient = r.comments.filter((c) => !c.team).length;
+  const approved = files.every((f) => f.approved) && (all || fromClient === 0);
   patchRound(token, (x) => ({ ...x, files, status: approved ? "approved" : "submitted", submittedAt: at }));
   addProjectAct(r.pj, {
     kind: "status",
@@ -673,7 +676,7 @@ export function submitRound(token: string, all: boolean) {
     at,
     tx: approved
       ? `ลูกค้าอนุมัติ ${r.taskName} รอบที่ ${r.round}`
-      : `ลูกค้าส่งความเห็น ${r.comments.length} จุด ใน ${r.taskName} รอบที่ ${r.round}`,
+      : `ลูกค้าส่งความเห็น ${fromClient} จุด ใน ${r.taskName} รอบที่ ${r.round}`,
   });
 }
 

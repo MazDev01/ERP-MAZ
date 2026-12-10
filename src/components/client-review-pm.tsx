@@ -63,7 +63,8 @@ export function roundChip(r: ReviewRound): { text: string; cls: string } {
   if (r.closedAt) return { text: `ลูกค้าอนุมัติแล้ว · ปิดงาน`, cls: "t-ok" };
   if (r.forwardedAt) return { text: `ส่งความเห็นลูกค้าให้ทีมแก้แล้ว`, cls: "t-miss" };
   if (st === "approved") return { text: "ลูกค้าอนุมัติแล้ว", cls: "t-ok" };
-  if (st === "submitted") return { text: `ลูกค้าคอมเมนต์ ${r.comments.length} จุด`, cls: "t-late" };
+  if (st === "submitted")
+    return { text: `ลูกค้าคอมเมนต์ ${r.comments.filter((c) => !c.team).length} จุด`, cls: "t-late" };
   if (st === "expired") return { text: "ลิงก์ตรวจงานหมดอายุ", cls: "t-miss" };
   return { text: "รอลูกค้าตรวจ", cls: "t-leave" };
 }
