@@ -714,7 +714,7 @@ function LeaveQuotaTab({ emp }: { emp: Employee }) {
  * ระบบจะคิดว่าทุกคนยังมีสิทธิ์เต็ม แล้วอนุมัติเกินสิทธิ์โดยไม่มีใครรู้
  * ใบที่บันทึกทางนี้เป็น "อนุมัติแล้ว" ตั้งแต่ต้น เพราะมันเกิดขึ้นจริงไปแล้ว
  */
-function PastLeave({ emp, types }: { emp: Employee; types: string[] }) {
+export function PastLeave({ emp, types }: { emp: Employee; types: string[] }) {
   const [type, setType] = useState(types[0] ?? "");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");

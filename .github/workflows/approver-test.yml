@@ -314,6 +314,10 @@ jobs:
       - name: ใบยื่นแทนต้องมีคนตัดสินได้
         run: node tools/ci/filer-route-test.mjs --url "$DBURL"
 
+      # รอบที่ 306 (#30) — ผู้บริหารทำรายการแทนได้เฉพาะของคนฝ่ายบุคคล
+      - name: รายชื่อคนที่ผู้บริหารทำแทนได้
+        run: node tools/ci/ceo-hr-staff-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true

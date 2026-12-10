@@ -711,17 +711,20 @@ function Num({ label, v, fixed2 }: { label: string; v: number; fixed2?: boolean 
 
 // ─── รายละเอียดรายวันของคนเดียว ───────────────────────────────────
 
-function DayDetail({
+export function DayDetail({
   emp,
   month,
   locked,
   rec,
+  canJudge = true,
   onClose,
 }: {
   emp: Employee;
   month: string;
   locked: boolean;
   rec: TimeRec;
+  /** สรุปว่ามาทำงานจริงหรือขาดงาน เป็นสิทธิ์ของฝ่ายบุคคลคนเดียว (ผู้บริหารที่ทำแทนไม่มีปุ่มนี้) */
+  canJudge?: boolean;
   onClose: () => void;
 }) {
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -1007,33 +1010,37 @@ function DayDetail({
                 <p className="mt-2 text-[12.5px] text-muted-foreground">รอบนี้ปิดแล้ว</p>
               ) : (
                 <div className="mt-2.5 flex items-center gap-2 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
-                  <input
-                    value={notes[x.d] ?? ""}
-                    onChange={(e) => setNotes((v) => ({ ...v, [x.d]: e.target.value }))}
-                    placeholder="ระบุเหตุผลหรือผลการตรวจสอบ"
-                    aria-label={`เหตุผลของวันที่ ${thaiDate(x.d)}`}
-                    style={{ height: 36 }}
-                    className="field-control min-w-0 flex-1 rounded-[10px] px-3 text-[13px] max-sm:h-[46px]! max-sm:w-full max-sm:rounded-[12px] max-sm:text-[14.5px]"
-                  />
-                  {/* สองทางเท่านั้น — มาทำงานจริง (ไม่หัก) หรือขาดงานจริง (หักเต็มวัน)
-                      ต้องให้ฝ่ายบุคคลสรุป ไม่ใช่ให้ระบบเดาจากการไม่มีบันทึกเวลา (เจ้าของตัดสิน 6 ต.ค. 2569) */}
-                  <button
-                    type="button"
-                    className="btn glass-thin flex-none disabled:opacity-45 max-sm:h-[46px]! max-sm:w-full max-sm:justify-center max-sm:rounded-[12px]!"
-                    disabled={!(notes[x.d] ?? "").trim() || busy === x.d}
-                    onClick={() => void decide(emp.id, x.d, false)}
-                  >
-                    มาทำงานจริง
-                  </button>
-                  <button
-                    type="button"
-                    className="btn solid btn-solid flex-none disabled:opacity-45 max-sm:h-[46px]! max-sm:w-full max-sm:justify-center max-sm:rounded-[12px]!"
-                    disabled={!(notes[x.d] ?? "").trim() || busy === x.d}
-                    title="หักเงินเต็มวันหนึ่งวัน — พนักงานรายเดือนหักเงินเดือน ÷ 30 ส่วนคนจ่ายรายวันไม่ได้ค่าจ้างของวันนั้นอยู่แล้ว"
-                    onClick={() => void decide(emp.id, x.d, true)}
-                  >
-                    ขาดงาน
-                  </button>
+                  {canJudge && (
+                    <>
+                    <input
+                      value={notes[x.d] ?? ""}
+                      onChange={(e) => setNotes((v) => ({ ...v, [x.d]: e.target.value }))}
+                      placeholder="ระบุเหตุผลหรือผลการตรวจสอบ"
+                      aria-label={`เหตุผลของวันที่ ${thaiDate(x.d)}`}
+                      style={{ height: 36 }}
+                      className="field-control min-w-0 flex-1 rounded-[10px] px-3 text-[13px] max-sm:h-[46px]! max-sm:w-full max-sm:rounded-[12px] max-sm:text-[14.5px]"
+                    />
+                    {/* สองทางเท่านั้น — มาทำงานจริง (ไม่หัก) หรือขาดงานจริง (หักเต็มวัน)
+                        ต้องให้ฝ่ายบุคคลสรุป ไม่ใช่ให้ระบบเดาจากการไม่มีบันทึกเวลา (เจ้าของตัดสิน 6 ต.ค. 2569) */}
+                    <button
+                      type="button"
+                      className="btn glass-thin flex-none disabled:opacity-45 max-sm:h-[46px]! max-sm:w-full max-sm:justify-center max-sm:rounded-[12px]!"
+                      disabled={!(notes[x.d] ?? "").trim() || busy === x.d}
+                      onClick={() => void decide(emp.id, x.d, false)}
+                    >
+                      มาทำงานจริง
+                    </button>
+                    <button
+                      type="button"
+                      className="btn solid btn-solid flex-none disabled:opacity-45 max-sm:h-[46px]! max-sm:w-full max-sm:justify-center max-sm:rounded-[12px]!"
+                      disabled={!(notes[x.d] ?? "").trim() || busy === x.d}
+                      title="หักเงินเต็มวันหนึ่งวัน — พนักงานรายเดือนหักเงินเดือน ÷ 30 ส่วนคนจ่ายรายวันไม่ได้ค่าจ้างของวันนั้นอยู่แล้ว"
+                      onClick={() => void decide(emp.id, x.d, true)}
+                    >
+                      ขาดงาน
+                    </button>
+                    </>
+                  )}
                   {/* มาทำงานจริงแต่ลืมกด — เติมเวลาให้ได้ ไม่ใช่ได้แค่เขียนหมายเหตุ */}
                   <button
                     type="button"

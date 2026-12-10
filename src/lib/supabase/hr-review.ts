@@ -1,7 +1,7 @@
 "use client";
 
 import { signedIn, supabase } from "./client";
-import { loadPeople, myId, peopleNow } from "./people";
+import { codeById, loadPeople, myId, peopleNow } from "./people";
 
 /*
  * ผลการตรวจเวลาทำงาน และเงินเพิ่ม/เงินหักรายคน
@@ -311,4 +311,14 @@ export async function fillPunch(
   const res = (data ?? {}) as { ok?: boolean; reason?: string };
   if (!res.ok) return { ok: false, reason: FILL_REASON[res.reason ?? ""] ?? res.reason ?? "unknown" };
   return { ok: true };
+}
+
+/** รหัสพนักงานที่คนนี้ทำรายการแทนได้ — ฐานข้อมูลตอบด้วยกติกาเดียวกับตอนเขียนจริง (#30) */
+export async function fetchEditableStaff(): Promise<string[]> {
+  const sb = await db();
+  if (!sb) return [];
+  await loadPeople();
+  const { data, error } = await sb.rpc("hr_editable_staff");
+  if (error) return [];
+  return ((data ?? []) as string[]).map((id) => codeById(id));
 }

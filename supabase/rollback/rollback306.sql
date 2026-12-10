@@ -9,6 +9,9 @@
 --
 begin;
 
+-- ── 20261211600003 · รายชื่อที่ผู้บริหารทำแทนได้ ───────────────────
+drop function if exists public.hr_editable_staff();
+
 -- ── 20261211600002 · ยื่นแทนโดยผู้อนุมัติคนเดียว ──────────────────
 drop trigger if exists leave_zz_filer_route on public.leave_requests;
 drop trigger if exists ot_zz_filer_route on public.ot_requests;
