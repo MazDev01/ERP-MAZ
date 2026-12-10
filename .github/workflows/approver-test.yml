@@ -207,6 +207,30 @@ jobs:
       - name: บทบาทของคนพ้นสภาพและการถอนใบตัวเอง
         run: node tools/ci/roles-undo-own-test.mjs --url "$DBURL"
 
+      # รอบที่ 303 — ฝ่ายขายแก้ดีล/ใบเสนอราคาตรงผ่าน API ไม่ได้
+      - name: ดีลและใบเสนอราคาแก้ตรงไม่ได้
+        run: node tools/ci/deal-lock-test.mjs --url "$DBURL"
+
+      # รอบที่ 303 — เลขดีล/ใบสั่งงาน/ใบเสนอราคา/ใบเสร็จ จองล่วงหน้าไม่ได้
+      - name: เลขเอกสารมาจากระบบเท่านั้น
+        run: node tools/ci/doc-no-test.mjs --url "$DBURL"
+
+      # รอบที่ 303 — ยอดค้างฐานข้อมูลคิดคนเดียว และรับเงินเกินยอด/ซ้อนกันไม่ได้
+      - name: ยอดค้างใบแจ้งหนี้และด่านรับเงิน
+        run: node tools/ci/invoice-balance-test.mjs --url "$DBURL"
+
+      # รอบที่ 303 — ยกเลิกดีลแล้วใบแจ้งหนี้ที่ค้างต้องถูกยกเลิกจริง
+      - name: ยกเลิกดีลแล้วใบแจ้งหนี้ถูกยกเลิก
+        run: node tools/ci/cancel-invoice-test.mjs --url "$DBURL"
+
+      # รอบที่ 303 — แผนงวดเขียนตรงไม่ได้ และยอดใบแจ้งหนี้ต้องตรงกับงวด
+      - name: ยอดใบแจ้งหนี้ผูกกับแผนงวด
+        run: node tools/ci/invoice-plan-test.mjs --url "$DBURL"
+
+      # รอบที่ 303 — จุดแดงบัญชี ส่งมอบใบสั่งงาน และเจ้าของใบสั่งงาน ผ่านฟังก์ชันที่ตอบผลจริง
+      - name: ล้างจุดแดงและส่งมอบใบสั่งงาน
+        run: node tools/ci/deliver-job-test.mjs --url "$DBURL"
+
       # รอบที่ 305 — % _ * ในชื่อผู้ใช้ต้องไม่เข้าบัญชีใคร และไม่หลบการล็อก
       - name: ชื่อผู้ใช้แบบ wildcard เข้าไม่ได้
         run: node tools/ci/login-wildcard-test.mjs --url "$DBURL"
