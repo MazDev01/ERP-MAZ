@@ -8,6 +8,46 @@
 --
 begin;
 
+-- ── 20261211500004 · ประวัติฝ่ายขายแก้ไม่ได้ (#60 ข้อ 6) ────────────
+-- ต้องถอยโค้ดเว็บ (sbMoveCustomer) ด้วย ไม่งั้นหน้าเว็บเรียกฟังก์ชันที่ไม่มีแล้ว
+drop trigger if exists customers_guard_move on public.customers;
+drop function if exists public.guard_customer_move();
+drop function if exists public.move_customer(uuid, text, text, text);
+grant insert, update, delete on public.customer_changes to authenticated;
+grant update, delete on public.deal_contracts, public.quotation_revisions to authenticated;
+create policy customer_changes_write on public.customer_changes for insert to authenticated
+  with check (public.can_edit_sales());
+create policy customer_changes_change on public.customer_changes for update to authenticated
+  using (public.can_edit_sales()) with check (public.can_edit_sales());
+create policy customer_changes_delete on public.customer_changes for delete to authenticated
+  using (public.can_edit_sales() and not public.lead_has_docs(customer_id));
+create policy deal_contracts_change on public.deal_contracts for update to authenticated
+  using (public.can_edit_sales()) with check (public.can_edit_sales());
+create policy quotation_revisions_change on public.quotation_revisions for update to authenticated
+  using (public.can_write_quotation()) with check (public.can_write_quotation());
+
+-- ── 20261211500003 · รหัสผูก LINE (#60 ข้อ 3) ────────────────────────
+create or replace function public.line_link_code()
+returns jsonb language plpgsql security definer set search_path to '' as $function$
+declare
+  v_me   uuid := public.my_employee_id();
+  v_code text;
+begin
+  if v_me is null then
+    return jsonb_build_object('ok', false, 'reason', 'no_account');
+  end if;
+  if exists (select 1 from public.line_users u where u.employee_id = v_me) then
+    return jsonb_build_object('ok', false, 'reason', 'already_linked');
+  end if;
+
+  delete from public.line_link_codes where employee_id = v_me and used_at is null;
+  v_code := lpad((floor(random() * 1000000))::int::text, 6, '0');
+  insert into public.line_link_codes (code, employee_id, expires_at)
+  values (v_code, v_me, now() + interval '10 minutes');
+
+  return jsonb_build_object('ok', true, 'code', v_code, 'minutes', 10);
+end $function$;
+
 -- ── 20261211500002 · อ่านได้เฉพาะคนของบริษัท (#49) ──────────────────
 -- config.toml (enable_signup, minimum_password_length) ถอยด้วย git แยกต่างหาก
 alter policy routes_read on public.approval_routes using (true);

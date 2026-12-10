@@ -83,6 +83,15 @@ export function fakeSupabase(tx) {
     /* PostgREST แปลง * เป็น % ใน like/ilike — จำลองให้ตรง ไม่งั้นช่องโหว่ wildcard จะมองไม่เห็น */
     ilike(c, v) { return this.filter(c, "ilike", String(v).replaceAll("*", "%")); }
     in(c, v) { return this.filter(c, "in", v); }
+    /* รองรับเฉพาะรูป a.eq.x,b.eq.y ที่โค้ดใช้อยู่ */
+    or(expr) {
+      this.ors = [...(this.ors ?? []), String(expr).split(",").map((part) => {
+        const [col, op, ...rest] = part.split(".");
+        if (op !== "eq") throw new Error(`or() ยังไม่รองรับตัวเทียบ ${op}`);
+        return { col, v: rest.join(".") };
+      })];
+      return this;
+    }
     order(c, o = {}) { this.orders.push(`${ident(c)} ${o.ascending === false ? "desc" : "asc"}`); return this; }
     limit(n) { this.lim = Number(n); return this; }
     range(a, b) { this.off = Number(a); this.lim = Number(b) - Number(a) + 1; return this; }
@@ -98,6 +107,9 @@ export function fakeSupabase(tx) {
         if (op === "ilike") return `${ident(col)} ilike ${this.param(v)}`;
         return `${ident(col)}::text ${op} ${this.param(String(v))}`;
       });
+      for (const group of this.ors ?? []) {
+        parts.push(`(${group.map(({ col, v }) => `${ident(col)}::text = ${this.param(String(v))}`).join(" or ")})`);
+      }
       return parts.length ? ` where ${parts.join(" and ")}` : "";
     }
 

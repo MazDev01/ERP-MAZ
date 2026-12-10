@@ -1,3 +1,5 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+
 import { notifyDoc } from "@/lib/supabase/push";
 import { notifyPunchDue } from "@/lib/supabase/push-punch";
 import { notifyTaskDue } from "@/lib/supabase/line-tasks";
@@ -9,9 +11,18 @@ import { notifyHolidayYear } from "@/lib/supabase/push-holiday";
  * คำขอทางนี้ไม่มี session ของใคร จึงต้องพิสูจน์ตัวด้วยกุญแจลับที่ตั้งไว้สองฝั่ง
  * กุญแจไม่ตรง = ตอบ 401 เฉย ๆ ไม่บอกว่าผิดตรงไหน
  */
+/*
+ * เทียบแบบเวลาคงที่ (รอบที่ 305) — !== หยุดที่ตัวแรกที่ต่าง เวลาตอบจึงบอกได้ว่าเดาถูกกี่ตัว
+ * ย่อเป็นลายนิ้วมือก่อน ความยาวจะได้เท่ากันเสมอและไม่บอกความยาวของกุญแจ
+ */
+function sameSecret(got: string, want: string) {
+  const digest = (v: string) => createHash("sha256").update(v).digest();
+  return timingSafeEqual(digest(got), digest(want));
+}
+
 export async function POST(request: Request) {
   const secret = process.env.PUSH_HOOK_SECRET ?? "";
-  if (!secret || request.headers.get("x-maz-hook") !== secret) {
+  if (!secret || !sameSecret(request.headers.get("x-maz-hook") ?? "", secret)) {
     return Response.json({ ok: false, reason: "no_right" }, { status: 401 });
   }
 

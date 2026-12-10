@@ -191,6 +191,14 @@ jobs:
       - name: บันทึกการจัดการบัญชีและการส่งออกมีคนทำ
         run: node tools/ci/audit-actor-test.mjs --url "$DBURL"
 
+      # รอบที่ 305 — คิวแจ้งเตือนของคนอื่น กุญแจของฐานข้อมูล และการเดารหัสผูก LINE
+      - name: ช่องโหว่ระบบย่อย (แจ้งเตือน และ LINE)
+        run: node tools/ci/subsystem-guard-test.mjs --url "$DBURL"
+
+      # รอบที่ 305 — ประวัติฝ่ายขายแก้ย้อนหลังไม่ได้ และหน้าเว็บยังเปลี่ยนสถานะได้
+      - name: ประวัติของฝ่ายขายแก้ไม่ได้
+        run: node tools/ci/sales-history-lock-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
