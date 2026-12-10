@@ -115,7 +115,8 @@ export async function fetchAdjusts(month: string): Promise<AdjustRow[]> {
 
 /**
  * บันทึกเงินเพิ่มและรายการปรับปรุงของคนหนึ่งในรอบหนึ่ง
- * รายการปรับปรุงส่งมาทั้งชุด — ของเดิมในรอบนั้นของคนนั้นถูกแทนที่ทั้งหมด
+ * รายการปรับปรุงส่งมาทั้งชุด — เขียนเฉพาะส่วนที่ต่างจากของเดิม
+ * ฐานข้อมูลถือว่าการลบหรือเพิ่มคือการแก้ยอด การอนุมัติของ CEO จึงโมฆะ (#29)
  */
 export async function saveExtraRemote(
   month: string,
@@ -145,12 +146,29 @@ export async function saveExtraRemote(
   if (up.error) return { ok: false, reason: up.error.message };
   if (!up.data || up.data.length === 0) return { ok: false, reason: "no_right" };
 
-  const del = await sb.from("pay_adjusts").delete().eq("month", month).eq("employee_id", uuid);
-  if (del.error) return { ok: false, reason: del.error.message };
+  const had = await sb
+    .from("pay_adjusts")
+    .select("id, amount, why")
+    .eq("month", month)
+    .eq("employee_id", uuid);
+  if (had.error) return { ok: false, reason: had.error.message };
 
+  /* จับคู่ของเดิมกับของใหม่ทีละใบ (จำนวนเงิน + เหตุผล) — ที่เหลือฝั่งเดิมคือลบ ฝั่งใหม่คือเพิ่ม */
+  const gone = [...((had.data ?? []) as { id: string; amount: number; why: string }[])];
   const rows = extra.adjust
     .filter((a) => a.amt !== 0 && a.why.trim())
-    .map((a) => ({ month, employee_id: uuid, amount: a.amt, why: a.why.trim() }));
+    .map((a) => ({ month, employee_id: uuid, amount: a.amt, why: a.why.trim() }))
+    .filter((a) => {
+      const i = gone.findIndex((g) => Number(g.amount) === a.amount && g.why === a.why);
+      if (i < 0) return true;
+      gone.splice(i, 1);
+      return false;
+    });
+
+  if (gone.length) {
+    const del = await sb.from("pay_adjusts").delete().in("id", gone.map((g) => g.id));
+    if (del.error) return { ok: false, reason: del.error.message };
+  }
   if (rows.length) {
     const ins = await sb.from("pay_adjusts").insert(rows);
     if (ins.error) return { ok: false, reason: ins.error.message };

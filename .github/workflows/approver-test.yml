@@ -299,6 +299,10 @@ jobs:
       - name: จุดย่อยของการตรวจงานและลิงก์ลูกค้า
         run: node tools/ci/review-small-gates-test.mjs --url "$DBURL"
 
+      # รอบที่ 306 (#29) — บันทึกค่าตอบแทนโดยไม่ได้แก้ ต้องไม่ล้างการอนุมัติ
+      - name: บันทึกรายการปรับปรุงเฉพาะที่แก้จริง
+        run: node tools/ci/pay-adjust-save-test.mjs
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
