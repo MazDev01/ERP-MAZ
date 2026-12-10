@@ -175,6 +175,10 @@ jobs:
       - name: ดีลและใบเสนอราคาแก้ตรงไม่ได้
         run: node tools/ci/deal-lock-test.mjs --url "$DBURL"
 
+      # รอบที่ 303 — เลขดีล/ใบสั่งงาน/ใบเสนอราคา/ใบเสร็จ จองล่วงหน้าไม่ได้
+      - name: เลขเอกสารมาจากระบบเท่านั้น
+        run: node tools/ci/doc-no-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
