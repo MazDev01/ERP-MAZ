@@ -191,6 +191,8 @@ try {
     "leave_quota_base(uuid,text,integer)",
     "leave_carried(uuid,text,integer)",
     "holiday_year_tick()",
+    /* รอบที่ 305 — คำตอบบอกได้ว่าชื่อนี้มีบัญชีจริง /api/login เรียกด้วยกุญแจของระบบ */
+    "login_account(text)",
   ];
   const noAuthAll = await sql`
     select p.oid::regprocedure::text sig

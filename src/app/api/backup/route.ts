@@ -221,6 +221,20 @@ export async function GET(request: Request) {
   }
 
   /*
+   * บันทึกว่าใครเอาข้อมูลทั้งระบบออกไปเมื่อไร (รอบที่ 305) — ไฟล์นี้มีเงินเดือนและเลขบัญชี
+   * บันทึกไม่ได้ก็ไม่ส่งไฟล์ การส่งออกที่ตามรอยไม่ได้ไม่ควรเกิด
+   */
+  const logged = await admin
+    .from("audit_log")
+    .insert({ actor: me?.user?.id ?? null, action: "export_backup", detail: { rows, counts } });
+  if (!me?.user?.id || logged.error) {
+    return Response.json(
+      { ok: false, reason: "no_audit" },
+      { status: 500, headers: { "cache-control": "no-store" } },
+    );
+  }
+
+  /*
    * ลายนิ้วมือของเนื้อไฟล์ (R4-01)
    *
    * ตัวกู้คืนต้องรู้ได้ว่าไฟล์ถูกแก้หลังสำรองหรือถูกตัดกลางทาง
