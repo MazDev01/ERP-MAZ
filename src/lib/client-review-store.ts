@@ -83,7 +83,11 @@ export type ReviewComment = {
 export type ReviewStatus = "open" | "submitted" | "approved" | "expired";
 
 export type ReviewRound = {
+  /** เลขแถวในฐานข้อมูล — โหมดไม่มีฐานข้อมูลและหน้าลูกค้าไม่มี */
+  id?: string;
   token: string;
+  /** ผู้ดูไม่ใช่ฝ่ายโครงการ token จึงเป็นแค่กุญแจอ้างรอบ เปิดเป็นลิงก์ไม่ได้ (#42) */
+  noLink?: boolean;
   /** เลขที่โปรเจค (PJ-) — เดิมเก็บเลขที่ดีล ย้ายตอนอ่านข้อมูลเก่า (ผู้ใช้สั่ง 5 ต.ค. 2569) */
   pj: string;
   taskName: string;
@@ -528,7 +532,7 @@ export function addTeamNote(
 ) {
   if (!input.text.trim()) return;
   if (live) {
-    after(sbAddTeamNote({ token, ...input, text: input.text.trim() }));
+    after(sbAddTeamNote({ roundId: findRound(snapshot(), token)?.id ?? "", ...input, text: input.text.trim() }));
     return;
   }
   patchRound(token, (r) => ({
@@ -590,7 +594,7 @@ export function forwardToTeam(token: string) {
   const at = bkkStamp();
   sendBackWork(r.pj, r.taskName, composeReason(r), at);
   if (live) {
-    after(sbStampRound(token, "forwarded_at"));
+    after(sbStampRound(r.id ?? "", "forwarded_at"));
     return;
   }
   patchRound(token, (x) => ({ ...x, forwardedAt: at }));
@@ -603,7 +607,7 @@ export function closeFromClient(token: string) {
   const at = bkkStamp();
   approveWorkFlow(r.pj, r.taskName, at);
   if (live) {
-    after(sbStampRound(token, "closed_at"));
+    after(sbStampRound(r.id ?? "", "closed_at"));
     return;
   }
   patchRound(token, (x) => ({ ...x, closedAt: at }));

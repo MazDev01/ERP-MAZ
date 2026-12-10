@@ -604,7 +604,13 @@ export function ClientFeedbackSheet({ token, onClose }: { token: string; onClose
         </div>
       </dl>
 
-      {st === "open" && (
+      {st === "open" && r.noLink && (
+        <p className="mt-3 text-[12px] text-muted-foreground">
+          ลูกค้ายังไม่ได้ส่งความเห็น · ลิงก์และไฟล์ตรวจงานเปิดได้เฉพาะฝ่ายโครงการ
+        </p>
+      )}
+
+      {st === "open" && !r.noLink && (
         <div className="mt-3 rounded-[12px] border border-border bg-muted px-3 py-2.5">
           <p className="text-[12px] text-muted-foreground">ลูกค้ายังไม่ได้ส่งความเห็น · ลิงก์ตรวจงาน</p>
           <div className="mt-1.5 flex items-center gap-2">
