@@ -1,0 +1,36 @@
+{
+  "_": "งานตั้งเวลาที่ระบบต้องมีครบ — migration เป็นคนตั้ง ไม่ใช่สร้างด้วยมือบนระบบจริง (รอบที่ 300). เวลาเป็น GMT: +7 = เวลาไทย",
+  "timezone": "GMT",
+  "jobs": [
+    {
+      "jobname": "holiday-year",
+      "schedule": "40 2 * * *",
+      "command": "select public.holiday_year_tick()",
+      "why": "เตือนให้ลงวันหยุดปีหน้า ตั้งแต่ 1 ธ.ค. ของทุกปี — 09:40 ไทย"
+    },
+    {
+      "jobname": "punch-reminders",
+      "schedule": "* * * * *",
+      "command": "select public.punch_tick()",
+      "why": "เตือนคนที่ยังไม่ลงเวลา ตัวฟังก์ชันเช็กเองว่าถึงคิวใคร"
+    },
+    {
+      "jobname": "punch-sent-sweep",
+      "schedule": "17 3 * * *",
+      "command": "select public.punch_sent_sweep()",
+      "why": "ล้างทะเบียนว่าเตือนใครไปแล้ว — 10:17 ไทย"
+    },
+    {
+      "jobname": "push-retry",
+      "schedule": "* * * * *",
+      "command": "select public.push_retry()",
+      "why": "ส่งแจ้งเตือนที่ค้างซ้ำ"
+    },
+    {
+      "jobname": "task-overdue",
+      "schedule": "30 2 * * *",
+      "command": "select public.task_due_tick()",
+      "why": "เตือนงานเลยกำหนด — 09:30 ไทย"
+    }
+  ]
+}

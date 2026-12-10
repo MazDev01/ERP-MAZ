@@ -19,6 +19,7 @@ import { createRoleStore } from "./role-store";
 import { bkkStamp, daysBetween, nextDocNo } from "./format";
 import { HR_INTERN_LEAVE, ROLE_EMPLOYEE, probEnd } from "./hr-data";
 import { hrSnapshot } from "./hr-store";
+import { isWorkday } from "./holidays";
 import { myEmpNo, staffEmployeeId } from "./staff-identity";
 import { empRequestIds } from "./emp-requests";
 import { uploadAttachment } from "./supabase/files";
@@ -260,6 +261,32 @@ export function resetLeaveRecords() {
 }
 
 // ─── ตัวคำนวณที่อ่านจากใบลาชุดปัจจุบัน ─────────────────────────────
+/*
+ * วันลาของใบหนึ่งที่ตกอยู่ในช่วงวันที่กำหนด — สูตรเดียวกับ public.leave_days_in (รอบที่ 300)
+ * ใบที่คร่อมรอบปี (30 ธ.ค. – 2 ม.ค.) ต้องหักสิทธิ์แยกตามปีของแต่ละวันลา
+ * ลาไม่เต็มวันยึดวันเริ่มลาเป็นวันเดียว · ลาเต็มวันนับวันทำการที่ทับกับช่วงนั้น
+ */
+export function leaveDaysIn(
+  r: { date: string; toDate?: string; days: number },
+  from: string,
+  to: string,
+) {
+  if (!(r.days > 0)) return 0;
+  if (r.days < 1) return r.date >= from && r.date <= to ? r.days : 0;
+  const last = r.toDate && r.toDate > r.date ? r.toDate : r.date;
+  if (r.date >= from && last <= to) return r.days;
+  const a = r.date > from ? r.date : from;
+  const b = last < to ? last : to;
+  if (a > b) return 0;
+  let n = 0;
+  for (const d = new Date(`${a}T00:00:00`); ; d.setDate(d.getDate() + 1)) {
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    if (iso > b) break;
+    if (isWorkday(d, iso)) n += 1;
+  }
+  return n;
+}
+
 export function daysByStatus(
   records: LeaveRecord[],
   type: LeaveType,
@@ -268,8 +295,8 @@ export function daysByStatus(
 ) {
   const [from, to] = periodRange(period);
   return records
-    .filter((r) => r.type === type && r.date >= from && r.date <= to && r.status === status)
-    .reduce((sum, r) => sum + r.days, 0);
+    .filter((r) => r.type === type && r.status === status && r.date <= to && (r.toDate ?? r.date) >= from)
+    .reduce((sum, r) => sum + leaveDaysIn(r, from, to), 0);
 }
 
 /*

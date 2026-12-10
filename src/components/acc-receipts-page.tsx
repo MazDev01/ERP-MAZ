@@ -309,7 +309,7 @@ export function AccReceiptsPage() {
           invoice={issuing}
           seqs={seqsOf(acc, issuing.deal)}
           /* ใบนี้เคยรับชำระบางส่วนมาแล้วหรือยัง — ใบแรกเท่านั้นที่ใช้ยอดหักตามใบเสนอราคาเป็นค่าตั้งต้น */
-          first={receiptsOf(acc, issuing.no).length === 0}
+          first={receiptsOf(acc, issuing.no, issuing.seq).length === 0}
           buyer={taxInvoiceBuyer(
             customerOfDeal(
               crm,

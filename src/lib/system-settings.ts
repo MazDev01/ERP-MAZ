@@ -21,6 +21,7 @@ import { createPersistedStore } from "./persisted-store";
 import { hasBackend } from "./supabase/env";
 import { SETTINGS_REASON, fetchSettings, saveSettings } from "./supabase/settings";
 import { syncHolidays, syncLeaveTypes, syncPosRoutes } from "./supabase/catalog";
+import { fetchSsBands, syncSsBands } from "./supabase/ss-bands";
 import { posRouteRowsOf } from "./approver-role";
 import { todayIso } from "./format";
 
@@ -591,9 +592,13 @@ function pull() {
   if (!dbOn || pulling || pulled) return;
   pulling = true;
   void fetchSettings()
-    .then((got) => {
+    .then(async (got) => {
       pulled = true;
-      if (got) store.set(fill({ ...DEFAULT_SETTINGS, ...got }));
+      const merged = got ? fill({ ...DEFAULT_SETTINGS, ...got }) : null;
+      /* เพดานประกันสังคมอ่านจากตารางที่สลิปใช้จริงเสมอ — ก้อนตั้งค่าดริฟต์ไม่ได้ (รอบที่ 300) */
+      const bands = await fetchSsBands(merged?.rates.socialSecurity ?? DEFAULT_SETTINGS.rates.socialSecurity).catch(() => null);
+      if (merged) store.set(bands?.length ? { ...merged, ssCeiling: bands } : merged);
+      else if (bands?.length) store.set(fill({ ...store.get(), ssCeiling: bands }));
     })
     .catch(() => {
       /* อ่านไม่ได้ก็ใช้ค่าที่มีไปก่อน ไม่วนยิงใหม่ไม่จบ */
@@ -835,6 +840,15 @@ async function mirror<K extends keyof SystemSettings>(key: K, value: SystemSetti
   if (key === "holidays") {
     const r = await syncHolidays(value as Record<string, string>);
     return r.ok ? { ok: true } : { ok: false, message: `บันทึกวันหยุดลงฐานข้อมูลไม่สำเร็จ: ${r.reason}` };
+  }
+  /*
+   * เพดานประกันสังคม — ตาราง ss_wage_bands เป็นแหล่งเดียว (รอบที่ 300)
+   * สลิปคิดจากตารางนี้ (payroll_lines → ss_amount_on) ไม่ได้คิดจากก้อนตั้งค่า
+   * เขียนตารางไม่ผ่าน = ถอยค่าทั้งก้อนกลับ ไม่ปล่อยให้จอกับสลิปคนละเลข
+   */
+  if (key === "ssCeiling") {
+    const r = await syncSsBands(value as SsCeiling[]);
+    return r.ok ? { ok: true } : { ok: false, message: `บันทึกเพดานประกันสังคมลงฐานข้อมูลไม่สำเร็จ: ${r.reason}` };
   }
   return { ok: true };
 }

@@ -334,7 +334,7 @@ export function invoiceDue(v: Invoice) {
  */
 export function invoiceStatus(s: AccState, v: Invoice): Invoice["status"] {
   if (v.status === "cancelled") return "cancelled";
-  if (invoiceDue(v) > 0) return receiptsOf(s, v.no).length > 0 ? "partial" : "pending";
+  if (invoiceDue(v) > 0) return receiptsOf(s, v.no, v.seq).length > 0 ? "partial" : "pending";
   return "paid";
 }
 
@@ -350,7 +350,7 @@ export function seqStatus(s: AccState, deal: string, seq: number) {
    * ปิดงวดได้ต้อง "มีใบเสร็จ" ของใบนั้นจริง ไม่ใช่แค่ยอดค้างเป็นศูนย์ (AC-BR-04)
    * ชำระบางส่วนหรือใบที่ถูกยกเลิกยังไม่ถือว่าปิดงวด งวดถัดไปจึงยังวางบิลไม่ได้
    */
-  return invoiceStatus(s, v) === "paid" && receiptsOf(s, v.no).length > 0
+  return invoiceStatus(s, v) === "paid" && receiptsOf(s, v.no, v.seq).length > 0
     ? ("paid" as const)
     : ("invoiced" as const);
 }
@@ -379,17 +379,22 @@ export function awaitingReceipt(s: AccState) {
   return s.invoices.filter((v) => invoiceStatus(s, v) !== "cancelled" && invoiceDue(v) > 0);
 }
 
-export function paymentOf(s: AccState, invoiceNo: string) {
-  return s.payments.find((p) => p.inv === invoiceNo) ?? null;
+/*
+ * ทุกงวดของดีลใช้เลขใบแจ้งหนี้เดียวกัน (รอบที่ 117) จึงต้องค้นด้วยเลข + งวดเสมอ
+ * ค้นด้วยเลขอย่างเดียวจะเจอใบเสร็จของงวดก่อน แล้วงวดนี้กลายเป็น "ไม่ใช่ใบแรก"
+ * ผลคือค่าตั้งต้นของภาษีหัก ณ ที่จ่ายเป็น 0 ถ้ากดยืนยันตามค่าตั้งต้นจะบันทึกเงินเกิน (รอบที่ 300)
+ */
+export function paymentOf(s: AccState, invoiceNo: string, seq: number) {
+  return s.payments.find((p) => p.inv === invoiceNo && p.seq === seq) ?? null;
 }
 
-export function receiptOf(s: AccState, invoiceNo: string) {
-  return s.receipts.find((r) => r.inv === invoiceNo) ?? null;
+export function receiptOf(s: AccState, invoiceNo: string, seq: number) {
+  return s.receipts.find((r) => r.inv === invoiceNo && r.seq === seq) ?? null;
 }
 
-/** ใบเสร็จทุกใบของใบแจ้งหนี้หนึ่ง — งวดที่ลูกค้าทยอยจ่ายมีได้หลายใบ */
-export function receiptsOf(s: AccState, invoiceNo: string) {
-  return s.receipts.filter((r) => r.inv === invoiceNo);
+/** ใบเสร็จทุกใบของใบแจ้งหนี้หนึ่งงวด — งวดที่ลูกค้าทยอยจ่ายมีได้หลายใบ */
+export function receiptsOf(s: AccState, invoiceNo: string, seq: number) {
+  return s.receipts.filter((r) => r.inv === invoiceNo && r.seq === seq);
 }
 
 // ─── การกระทำ ────────────────────────────────────────────────────

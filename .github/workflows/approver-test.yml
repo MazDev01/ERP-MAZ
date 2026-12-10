@@ -70,6 +70,10 @@ jobs:
       - name: ตัวเตือนลาแล้วแต่มีตอกบัตร
         run: node tools/ci/hr-clash-test.mjs
 
+      # รอบที่ 300 — ใบเสร็จต้องค้นด้วยเลขใบแจ้งหนี้ + งวด ไม่ใช่เลขอย่างเดียว
+      - name: ใบเสร็จค้นด้วยเลขและงวด
+        run: node tools/ci/receipt-seq-test.mjs
+
       - name: เปิดฐานข้อมูลทดสอบ
         run: |
           docker run -d --name erp-maz-ci \
@@ -146,6 +150,26 @@ jobs:
       # รอบที่ 294 — ช่องเวลาเก็บเวลา ช่องวันที่เก็บวันที่ เปลี่ยนผิดทางไหนก็แดง
       - name: ช่องเวลากับช่องวันที่ต้องเป็นชนิดที่ถูก
         run: node tools/ci/moment-columns-test.mjs --url "$DBURL"
+
+      # รอบที่ 300 — งานตั้งเวลาต้องมาจาก migration ครบทุกงาน
+      - name: งานตั้งเวลา pg_cron ครบตามรายการ
+        run: node tools/ci/cron-jobs-test.mjs --url "$DBURL"
+
+      # รอบที่ 300 — ปีลา/ยกยอดลาพักร้อน/ใบลาคร่อมปี
+      - name: ปีลาและยกยอดลาพักร้อนอ่านค่าตั้งค่าจริง
+        run: node tools/ci/leave-year-test.mjs --url "$DBURL"
+
+      # รอบที่ 300 — ด่านกันลืมวันหยุดปีหน้า
+      - name: วันหยุดปีหน้าไม่มีต้องแดงและแจ้งเตือน
+        run: node tools/ci/holiday-year-test.mjs --url "$DBURL"
+
+      # รอบที่ 300 — เพดานประกันสังคมมีแหล่งเดียว
+      - name: เพดานประกันสังคมมาจาก ss_wage_bands ที่เดียว
+        run: node tools/ci/ss-single-source-test.mjs --url "$DBURL"
+
+      # รอบที่ 300 — ใบเบิกที่อนุมัติหลังวันตัดรอบต้องไปโผล่รอบถัดไป ไม่หายไปเลย
+      - name: ใบเบิกไม่หายระหว่างรอบ
+        run: node tools/ci/expense-carryover-test.mjs --url "$DBURL"
 
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()

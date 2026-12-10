@@ -451,7 +451,10 @@ export function LoginForm() {
                 />
                 จดจำอุปกรณ์นี้
               </label>
-              <Link href="/set-password" className="text-[13px] text-muted-foreground hover:text-primary">
+              <Link
+                href="/set-password"
+                className="-mr-2 inline-flex min-h-[44px] items-center px-2 text-[13px] text-muted-foreground hover:text-primary"
+              >
                 ลืมรหัสผ่าน?
               </Link>
             </div>
@@ -476,7 +479,7 @@ export function LoginForm() {
           {/* ทางติดตั้งลงหน้าจอโฮม (PWA ของเรา) — ไม่มีในต้นแบบ แต่เป็นทางเข้าเดียวของหน้า /install */}
           <Link
             href="/install"
-            className="mt-4 flex items-center justify-center gap-1.5 py-2 text-[12.5px] font-medium text-muted-foreground hover:text-primary"
+            className="mt-4 flex min-h-[44px] items-center justify-center gap-1.5 py-2 text-[12.5px] font-medium text-muted-foreground hover:text-primary"
           >
             <DownloadIcon className="size-4" />
             ติดตั้งลงหน้าจอโฮม
@@ -538,7 +541,7 @@ function RolePicker({
         aria-expanded={open}
         aria-label={`บทบาท: ${current.en} ${current.label} — กดเพื่อเปลี่ยน`}
         onClick={() => setOpen((o) => !o)}
-        className="flex h-9 items-center gap-1.5 rounded-full border border-border bg-white pr-2.5 pl-3.5 text-[12.5px] transition-colors hover:border-primary"
+        className="flex h-11 items-center gap-1.5 rounded-full border border-border bg-white pr-3.5 pl-4 text-[12.5px] transition-colors hover:border-primary"
       >
         <span className="text-muted-foreground">Sign in as</span>
         <b className="font-semibold text-primary">{current.en}</b>

@@ -186,7 +186,7 @@ function Field({
           onClick={onToggle}
           aria-label={show ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"}
           aria-pressed={show}
-          className="-mr-1.5 shrink-0 rounded-lg p-1.5 text-muted-foreground hover:text-foreground"
+          className="-mr-2.5 flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
         >
           {show ? (
             <EyeOffIcon className="size-4" strokeWidth={1.9} />
