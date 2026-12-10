@@ -179,6 +179,10 @@ jobs:
       - name: ยอดที่อนุมัติรายคนคือยอดที่จ่าย
         run: node tools/ci/payroll-snapshot-test.mjs --url "$DBURL"
 
+      # รอบที่ 301 (#34) — ส่งยอดซ้ำหลังปิดรอบไม่ได้ และประวัติการอนุมัติไม่ถูกเขียนทับ
+      - name: หลักฐานการอนุมัติเงินเดือนไม่หาย
+        run: node tools/ci/payroll-history-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
