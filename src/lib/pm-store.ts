@@ -709,6 +709,24 @@ function stampAssign(t: ProjectTask, what: "assign" | "due" | "owner", at: strin
   };
 }
 
+/** ผลของการยืนยันหรือแก้แผน — ไม่ผ่านต้องบอกเหตุ และร่างต้องยังอยู่ */
+export type PlanSaved = { ok: true } | { ok: false; message: string };
+
+const PLAN_REASON: Record<string, string> = {
+  denied: "ไม่มีสิทธิ์บันทึกแผนงาน",
+  not_found: "ไม่พบโปรเจคนี้แล้ว",
+  not_in_inbox: "งานนี้ไม่อยู่ในกล่องแล้ว อาจมีคนยืนยันแผนไปก่อน",
+  dup: "งานนี้เปิดโปรเจคไปแล้ว",
+  deal_has_project: "ดีลนี้มีโปรเจคที่ยังเดินอยู่แล้ว",
+};
+
+function planFailed(reason: string | undefined): PlanSaved {
+  const r = reason ?? "";
+  /* ด่านของฐานข้อมูลตอบเป็นภาษาไทยอยู่แล้ว (เช่น ใบที่ส่งตรวจแล้วลบไม่ได้) */
+  const message = PLAN_REASON[r] ?? (/[ก-๙]/.test(r) ? r : "บันทึกแผนไม่สำเร็จ ลองใหม่อีกครั้ง");
+  return { ok: false, message };
+}
+
 /**
  * ยืนยันแผนงาน — งานออกจากกล่องเข้าแล้วเปิดเป็นโปรเจคจริง
  *
@@ -720,12 +738,12 @@ export async function confirmPlan(
   pmName: string,
   /** เฟสหลัง PM แก้หรือเพิ่มเองในหน้าวางแผน */
   phases: ProjectPhase[],
-) {
+): Promise<PlanSaved> {
   const at = bkkStamp();
   if (live) {
     const cur = mergedState();
     const job = cur.inbox.find((j) => isRef(j, pj));
-    if (!job) return;
+    if (!job) return planFailed("not_in_inbox");
     /* งานที่ไม่มีข้อเสนอไม่มีวันจบจากใบเสนอราคา ใช้วันจบของเฟสสุดท้ายที่ PM วางไว้แทน */
     const lastEnd = phases.reduce((m, ph) => (ph.end > m ? ph.end : m), "");
     const tones = ["a", "b", "c"] as const;
@@ -747,7 +765,7 @@ export async function confirmPlan(
         pmName,
       ),
     );
-    await sbCreateProject({
+    const got = await sbCreateProject({
       project: {
         pj: job.pj,
         bill: job.bill,
@@ -775,8 +793,10 @@ export async function confirmPlan(
       /* เวลาที่กดจริงเหมือนกิจกรรมอื่นทุกรายการ ไม่ใช่ 09:00 ตายตัว */
       firstAct: { kind: "status", who: "PM", at, tx: "เปิดโปรเจคและมอบหมายงานให้ทีม" },
     });
+    /* ไม่ผ่านคือไม่มีอะไรเปลี่ยน ไม่ต้องอ่านใหม่ ข้อความบอกเหตุจะได้ไม่หายจากจอ */
+    if (!got.ok) return planFailed(got.reason);
     refreshPm();
-    return;
+    return { ok: true };
   }
   store.update((s) => {
     const job = s.inbox.find((j) => isRef(j, pj));
@@ -837,6 +857,7 @@ export async function confirmPlan(
       drafts,
     };
   });
+  return { ok: true };
 }
 
 export async function createOwnProject(input: {
@@ -944,11 +965,11 @@ export async function createOwnProject(input: {
  * งานเดิมเก็บสถานะ ความคืบหน้า ไฟล์ และรอบส่งงานไว้ทั้งหมด เปลี่ยนแค่ชื่อ เฟส คน และวัน
  * งานที่เพิ่มใหม่เริ่มที่ "ยังไม่เริ่ม"
  */
-export async function replanProject(pj: string, tasks: PlannedTask[], phases: ProjectPhase[]) {
+export async function replanProject(pj: string, tasks: PlannedTask[], phases: ProjectPhase[]): Promise<PlanSaved> {
   const at = bkkStamp();
   if (live) {
     const p0 = mergedState().projects.find((x) => isRef(x, pj));
-    if (!p0) return;
+    if (!p0) return planFailed("not_found");
     const lastEnd = phases.reduce((m, ph) => (ph.end > m ? ph.end : m), p0.due);
     const made = tasks.map<ProjectTask>((t) => {
       const old = t.from !== undefined ? p0.tasks[t.from] : undefined;
@@ -970,13 +991,13 @@ export async function replanProject(pj: string, tasks: PlannedTask[], phases: Pr
       if (old.due !== next.due) return stampAssign(next, "due", at, p0.pm);
       return next;
     });
-    await sbConfirmPlan(p0.pj, phases, made, tasks.map((t) => t.from ?? -1));
-    await sbPatchProject(p0.pj, { due: lastEnd, updated: today() });
+    const got = await sbConfirmPlan(p0.pj, phases, made, tasks.map((t) => t.from ?? -1), lastEnd);
+    if (!got.ok) return planFailed(got.reason);
     /* เวลาที่กดจริง ไม่ใช่ 09:00 ตายตัว — นี่คือหลักฐานว่าใครแก้แผนตอนไหน */
     await sbAddAct(p0.pj, { kind: "status", who: "PM", at, tx: "ปรับแผนงานของโปรเจค" });
     await sbClearDraft(p0.pj);
     refreshPm();
-    return;
+    return { ok: true };
   }
   store.update((s) => {
     const drafts = { ...s.drafts };
@@ -1020,6 +1041,7 @@ export async function replanProject(pj: string, tasks: PlannedTask[], phases: Pr
     }),
     };
   });
+  return { ok: true };
 }
 
 /**

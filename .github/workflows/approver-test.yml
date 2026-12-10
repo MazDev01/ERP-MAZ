@@ -303,6 +303,13 @@ jobs:
       - name: บันทึกรายการปรับปรุงเฉพาะที่แก้จริง
         run: node tools/ci/pay-adjust-save-test.mjs
 
+      # รอบที่ 306 (#41 #40) — ลบใบงานได้จริง และบันทึกแผนเป็นก้อนเดียว
+      - name: บันทึกแผนงานและลบใบงาน
+        run: node tools/ci/plan-save-test.mjs --url "$DBURL"
+
+      - name: หน้าเว็บบันทึกแผนไม่ผ่านต้องบอก
+        run: node tools/ci/plan-save-web-test.mjs
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
