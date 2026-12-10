@@ -279,6 +279,33 @@ try {
           ? `ปี ${be} ยังไม่มีวันหยุดในระบบ เหลือ ${h.days_left} วันก่อนขึ้นปีใหม่ — ลงที่ /admin/settings?s=holidays`
           : `ปี ${be} ยังว่าง แต่ยังไม่ถึง 1 ธ.ค. จึงยังไม่นับเป็นแดง (เหลือ ${h.days_left} วันก่อนขึ้นปีใหม่)`);
   }
+
+  /*
+   * ข้อ 10 · งานตั้งเวลาครบตามที่ migration ประกาศไว้ (รอบที่ 305)
+   *
+   * ฐานที่กู้จากไฟล์สำรองหรือสร้างใหม่ไม่ครบขั้น งานจะหายเงียบ ๆ — ไม่มีการเตือนตอกบัตร
+   * ไม่ล้าง punch_sent · งานที่สร้างด้วยมือก็แดง เพราะสร้างระบบใหม่จาก repository แล้วจะหายไป
+   * รายการที่ต้องมีอยู่ที่เดียวกับชุดตรวจ: tools/ci/cron-jobs.json
+   */
+  {
+    const want = JSON.parse(readFileSync(new URL("./ci/cron-jobs.json", import.meta.url), "utf8")).jobs;
+    const jobs = await sql`select jobname, schedule, command, active from cron.job`;
+    const flat = (v) => String(v).replace(/\s+/g, " ").trim();
+    const bad = [];
+    for (const w of want) {
+      const got = jobs.find((j) => j.jobname === w.jobname);
+      if (!got) bad.push(`ไม่มี ${w.jobname}`);
+      else if (!got.active) bad.push(`${w.jobname} ถูกปิดอยู่`);
+      else if (got.schedule !== w.schedule || flat(got.command) !== w.command) {
+        bad.push(`${w.jobname} เวลาหรือคำสั่งไม่ตรง`);
+      }
+    }
+    for (const j of jobs) {
+      if (!want.some((w) => w.jobname === j.jobname)) bad.push(`${j.jobname ?? "(ไม่มีชื่อ)"} ไม่อยู่ในรายการ`);
+    }
+    add(10, "งานตั้งเวลาครบตามที่ประกาศไว้", bad.length === 0,
+      bad.length === 0 ? `ครบ ${want.length} งาน` : bad.join(" · "));
+  }
 } catch (e) {
   /* ต่อฐานข้อมูลไม่ได้ = ตรวจข้อที่ต้องใช้ฐานข้อมูลไม่ได้ = แดงทุกข้อ ไม่ใช่ออกจากโปรแกรมเงียบ ๆ */
   const why = "ตรวจไม่ได้ — ต่อฐานข้อมูลไม่สำเร็จ · " + String(e.message).slice(0, 110);
@@ -288,6 +315,7 @@ try {
     [4, "ไม่มีบัญชีที่ไม่เคยเปลี่ยนรหัสและไม่ถูกบังคับให้เปลี่ยน"],
     [5, "ไม่มีชื่อคนจริงในไฟล์ข้อมูลตัวอย่าง"],
     [9, "วันหยุดของปีหน้าลงไว้แล้ว"],
+    [10, "งานตั้งเวลาครบตามที่ประกาศไว้"],
   ]) {
     if (!results.some((r) => r.no === no)) add(no, name, false, why);
   }
