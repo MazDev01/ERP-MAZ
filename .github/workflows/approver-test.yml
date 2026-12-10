@@ -171,6 +171,10 @@ jobs:
       - name: ใบเบิกไม่หายระหว่างรอบ
         run: node tools/ci/expense-carryover-test.mjs --url "$DBURL"
 
+      # รอบที่ 301 (#28) — เปิดรอบจ่ายของกลุ่มหนึ่งต้องไม่ปลดใบเบิกของอีกกลุ่ม
+      - name: เปิดรอบจ่ายล้างเฉพาะกลุ่มของตัวเอง
+        run: node tools/ci/payrun-reopen-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
