@@ -630,9 +630,10 @@ export async function issueReceipt(invoiceNo: string, seq: number, date: string,
     return {
       ...s,
       receipts: [...s.receipts, receipt],
-      payments: [...s.payments.filter((p) => p.inv !== v.no), payment],
+      /* ทุกงวดใช้เลขเดียวกัน — แตะเฉพาะงวดนี้ ไม่งั้นงวดก่อนถูกทับ (รอบที่ 303) */
+      payments: [...s.payments.filter((p) => p.inv !== v.no || p.seq !== v.seq), payment],
       invoices: s.invoices.map((x) =>
-        x.no === invoiceNo
+        x.no === invoiceNo && x.seq === seq
           ? { ...x, outstanding: left, status: left > 0 ? ("partial" as const) : ("paid" as const) }
           : x,
       ),
