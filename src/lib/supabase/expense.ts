@@ -1,5 +1,6 @@
 "use client";
 
+import { OWN_FILING_REASON } from "./approver";
 import { signedIn, supabase } from "./client";
 import { loadPeople, myId, nameById, roleById } from "./people";
 import { stamp } from "./stamp";
@@ -179,7 +180,7 @@ export const CLAIM_REASON: Record<string, string> = {
   locked: "ใบของเดือนนี้ยื่นไปแล้ว แก้ไม่ได้",
   not_pending: "ใบนี้ไม่ได้อยู่ในสถานะรออนุมัติ",
   own_request: "อนุมัติใบของตัวเองไม่ได้",
-  own_filing: "คุณเป็นคนยื่นใบนี้แทน จึงตัดสินเองไม่ได้ — ต้องให้ผู้อนุมัติคนอื่น",
+  own_filing: OWN_FILING_REASON,
   not_approver: "ไม่ใช่ผู้อนุมัติของใบนี้",
   need_reason: "ต้องกรอกเหตุผลเมื่อไม่อนุมัติ",
   not_decided: "ใบนี้ยังไม่ถูกตัดสิน",

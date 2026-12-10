@@ -346,8 +346,9 @@ function why(message: string): string {
   if (/row-level security/i.test(message)) return "denied";
   /* ข้อความจากด่านลำดับงวด (รอบที่ 112) — ส่งข้อความของฐานข้อมูลต่อให้หน้าจอตรง ๆ */
   if (/ออกบิลงวดที่/.test(message)) return message.slice(0, 120);
-  const hit = /invoice_(locked|cancelled|no_installment|amount_mismatch|sum_mismatch|tax_mismatch)|receipt_locked|payment_locked|payment_over_invoice|need_cancel_reason/.exec(message);
-  if (hit) return hit[0];
+  /* ด่านในฐานข้อมูลโยนรหัสเดียวกับคีย์ของ ACC_REASON */
+  const hit = Object.keys(ACC_REASON).find((key) => message.includes(key));
+  if (hit) return hit;
   return message.split("\n")[0].slice(0, 80);
 }
 
