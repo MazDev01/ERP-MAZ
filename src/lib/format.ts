@@ -115,6 +115,18 @@ export function toIsoDate(d: Date) {
 }
 
 export function parseIsoDate(iso: string) {
+  /*
+   * รับทั้ง "2026-12-10" และเวลาเต็มแบบ ISO ("2026-12-10T07:30:00+07:00")
+   * เพราะบางช่องในฐานข้อมูลเปลี่ยนจากวันที่เป็นเวลาจริงแล้ว (รอบที่ 292-294)
+   * เวลาเต็มให้คิดเป็น "วันตามเวลาไทย" ไม่ใช่วันของ UTC
+   */
+  if (/[T ]/.test(iso)) {
+    const at = new Date(iso);
+    if (!Number.isNaN(at.getTime())) {
+      const bkk = new Date(at.getTime() + 420 * 60_000).toISOString().slice(0, 10);
+      return new Date(`${bkk}T00:00:00`);
+    }
+  }
   return new Date(`${iso}T00:00:00`);
 }
 
