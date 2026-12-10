@@ -47,14 +47,17 @@ try {
     await tx`delete from public.pay_periods where month = ${MONTH}`;
     await tx`delete from public.expense_claims where month in (${MONTH}, ${NEXT})`;
 
-    /* กลุ่มจ่าย: ทดลองงาน (probat) = รายวัน · ที่เหลือ = รายเดือน (ชุดเดียวกับ payroll_lines) */
-    const [mon] = await tx`select id, emp_no from public.employees
-                            where emp_type not in ('intern', 'probat') and left_at is null
-                            order by emp_no limit 1`;
-    const [day] = await tx`select id, emp_no from public.employees
-                            where emp_type = 'probat' and left_at is null
-                            order by emp_no limit 1`;
-    if (!mon || !day) throw new Error("ฐานข้อมูลทดสอบไม่มีพนักงานรายเดือน/รายวันให้ใช้");
+    /*
+     * กลุ่มจ่าย: ทดลองงาน (probat) = รายวัน · ที่เหลือ = รายเดือน (ชุดเดียวกับ payroll_lines)
+     * ฐานข้อมูลใน CI มีแต่คนประจำ จึงตั้งคนหนึ่งเป็นทดลองงานเองในธุรกรรมที่ถอยคืน
+     */
+    const pick = await tx`select id, emp_no from public.employees
+                           where emp_type <> 'intern' and left_at is null
+                           order by emp_no limit 2`;
+    if (pick.length < 2) throw new Error("ฐานข้อมูลทดสอบมีพนักงานไม่ถึงสองคน");
+    const [mon, day] = pick;
+    await tx`update public.employees set emp_type = 'full'   where id = ${mon.id}`;
+    await tx`update public.employees set emp_type = 'probat' where id = ${day.id}`;
     console.log(`คนรายเดือน ${mon.emp_no} · คนรายวัน ${day.emp_no} · รอบ ${MONTH} (ตัดรอบ 25)`);
 
     const mkClaim = async (emp, decided) => {

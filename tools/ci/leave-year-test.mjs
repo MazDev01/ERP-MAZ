@@ -38,12 +38,20 @@ const BY_ROLE = {
 
 try {
   await sql.begin(async (tx) => {
-    /* ── ตั้งฉากให้แน่นอน: รอบปี 1 ม.ค. · ยังไม่ยกยอด · ไม่มีวันหยุดคร่อมปี ── */
-    await tx`update public.system_settings
-                set data = jsonb_set(jsonb_set(data, '{rates,leaveYearStart}', '"01-01"'::jsonb),
-                                     '{rates,vacationCarryMax}', '0'::jsonb)`;
+    /*
+     * ตั้งฉากให้แน่นอน: รอบปี 1 ม.ค. · ยังไม่ยกยอด · 31 ธ.ค. เป็นวันหยุด · ปี 2570 ยังไม่มีวันหยุด
+     * ฐานข้อมูลเปล่าใน CI ไม่มีคีย์ rates เลย jsonb_set จึงต้องสร้างแม่กุญแจให้ก่อน
+     */
+    const setRate = (k, v) => tx.unsafe(
+      `update public.system_settings
+          set data = jsonb_set(case when data ? 'rates' then data else data || '{"rates":{}}'::jsonb end,
+                               '{rates,${k}}', '${v}'::jsonb, true)`);
+    await setRate("leaveYearStart", '"01-01"');
+    await setRate("vacationCarryMax", "0");
     /* วันหยุดปี 2570 ยังไม่มีใครลง — ลบเฉพาะของปีใหม่ ปีเก่าคงไว้ (31 ธ.ค. เป็นวันสิ้นปี) */
     await tx`delete from public.holidays where on_date >= '2027-01-01'`;
+    await tx`insert into public.holidays (on_date, name) values ('2026-12-31', 'วันสิ้นปี')
+             on conflict (on_date) do update set name = excluded.name`;
     await tx`delete from public.leave_requests where employee_id = ${EMP}`;
     await tx`delete from public.leave_entitlements where employee_id = ${EMP}`;
     await tx`update public.employees set started_at = '2026-01-10', emp_type = 'full' where id = ${EMP}`;
@@ -61,13 +69,13 @@ try {
     check("รอบปี 2570 จบ", iso(r[0].t), "2027-12-31");
     check("1 ม.ค. 2570 อยู่ในรอบปี", r[0].y, 2570);
 
-    await tx`update public.system_settings set data = jsonb_set(data, '{rates,leaveYearStart}', '"04-01"'::jsonb)`;
+    await setRate("leaveYearStart", '"04-01"');
     r = await tx`select public.leave_year_from(2570) f, public.leave_year_to(2570) t,
                         public.leave_year_of('2027-01-01'::date) y`;
     check("ตั้งรอบปีเป็น 1 เม.ย. แล้วรอบเริ่ม", iso(r[0].f), "2027-04-01");
     check("ตั้งรอบปีเป็น 1 เม.ย. แล้วรอบจบ", iso(r[0].t), "2028-03-31");
     check("1 ม.ค. 2570 ย้ายไปอยู่รอบปี 2569", r[0].y, 2569);
-    await tx`update public.system_settings set data = jsonb_set(data, '{rates,leaveYearStart}', '"01-01"'::jsonb)`;
+    await setRate("leaveYearStart", '"01-01"');
 
     /* ── ใบลาคร่อมปี 30 ธ.ค. 2569 – 2 ม.ค. 2570 ── */
     const ins = await tx`insert into public.leave_requests
@@ -117,7 +125,7 @@ try {
     check("คงเหลือกองสิทธิ์ปี 2570 (10 − 1 วันที่ตกปีนี้)", await bal(2570), 9);
 
     /* ── ยกยอดลาพักร้อน 5 วัน ── */
-    await tx`update public.system_settings set data = jsonb_set(data, '{rates,vacationCarryMax}', '5'::jsonb)`;
+    await setRate("vacationCarryMax", "5");
     check("เพดานยกยอดที่ฐานข้อมูลอ่านได้", Number((await tx`select public.leave_carry_max() m`)[0].m), 5);
     /* ปี 2569 ใช้ไป 1 วัน เหลือ 5 วัน → ยกมาได้ 5 (ไม่เกินเพดาน) */
     check("วันที่ยกมาปี 2570", Number((await tx`select public.leave_carried(${EMP}, 'ลาพักร้อน', 2570) c`)[0].c), 5);
@@ -126,12 +134,12 @@ try {
     check("สิทธิ์ปี 2569 ไม่ถูกยกยอดย้อนหลัง (ปี 2568 ยังไม่มีสิทธิ์)", await quo(2569), 6);
 
     /* เพดานยกยอดน้อยกว่าวันที่เหลือ → ได้แค่เพดาน */
-    await tx`update public.system_settings set data = jsonb_set(data, '{rates,vacationCarryMax}', '2'::jsonb)`;
+    await setRate("vacationCarryMax", "2");
     check("ตั้งเพดานยกยอด 2 วัน → ยกมา 2 วัน", Number((await tx`select public.leave_carried(${EMP}, 'ลาพักร้อน', 2570) c`)[0].c), 2);
     check("ยกยอดไม่ใช้กับลากิจ", Number((await tx`select public.leave_carried(${EMP}, 'ลากิจ', 2570) c`)[0].c), 0);
 
     /* ── วันลาเกินสิทธิ์ที่กลายเป็นขาดงาน ต้องแยกปีด้วย ── */
-    await tx`update public.system_settings set data = jsonb_set(data, '{rates,vacationCarryMax}', '0'::jsonb)`;
+    await setRate("vacationCarryMax", "0");
     await tx`delete from public.leave_requests where employee_id = ${EMP}`;
     await tx`insert into public.leave_entitlements (employee_id, leave_type, year_be, days)
              values (${EMP}, 'ลาพักร้อน', 2569, 0), (${EMP}, 'ลากิจ', 2569, 0),

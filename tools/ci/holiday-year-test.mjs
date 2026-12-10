@@ -35,7 +35,10 @@ console.log(`วันนี้ตามเวลาไทย ${bkk} · ปี�
 
 try {
   await sql.begin(async (tx) => {
-    /* ── ปีหน้ายังว่าง ── */
+    /* ── ตั้งฉาก: ปีนี้มีวันหยุดอยู่ · ปีหน้ายังว่าง (ฐานข้อมูลเปล่าใน CI ไม่มีวันหยุดเลย) ── */
+    await tx`insert into public.holidays (on_date, name)
+             values ((${bkk}::date - interval '1 day')::date, 'วันหยุดของปีนี้')
+             on conflict (on_date) do update set name = excluded.name`;
     await tx`delete from public.holidays where extract(year from on_date)::int = ${NEXT_CE}`;
     check("ปีหน้ายังไม่มีวันหยุด", (await tx`select public.holidays_year_ok(${NEXT_CE}) ok`)[0].ok, false);
     check("ปีนี้มีวันหยุดอยู่แล้ว", (await tx`select public.holidays_year_ok(${Number(bkk.slice(0, 4))}) ok`)[0].ok, true);
