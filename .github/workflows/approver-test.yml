@@ -183,6 +183,10 @@ jobs:
       - name: คนนอกอ่านตั้งค่าบริษัทไม่ได้
         run: node tools/ci/outsider-read-test.mjs --url "$DBURL"
 
+      # รอบที่ 305 — ธงบังคับเปลี่ยนรหัสต้องบังคับที่ proxy และ API ไม่ใช่แค่หน้าจอ
+      - name: บังคับเปลี่ยนรหัสผ่านที่ฝั่งเซิร์ฟเวอร์
+        run: node tools/ci/must-change-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true

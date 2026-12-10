@@ -186,6 +186,18 @@ export async function setOwnPassword(
   if (!me.user) return { ok: false, reason: "not_signed_in" };
 
   /*
+   * ต้องมีรหัสเดิมเสมอ ยกเว้นตอนถูกบังคับให้ตั้งรหัสใหม่ (รอบที่ 305)
+   * ธงอ่านจากฐานข้อมูล ไม่ใช่จากคำขอ — ของเดิมแค่ไม่ส่งรหัสเดิมมาก็ข้ามการตรวจได้
+   */
+  const { data: flag } = await admin
+    .from("user_accounts")
+    .select("must_change_password")
+    .eq("user_id", me.user.id)
+    .maybeSingle();
+  const forced = (flag as { must_change_password?: boolean } | null)?.must_change_password === true;
+  if (!forced && !currentPassword) return { ok: false, reason: "need_current" };
+
+  /*
    * ส่งรหัสเดิมมาด้วย = ต้องถูกจริงก่อนจึงเปลี่ยนให้
    * ตรวจด้วยตัวต่อชั่วคราว (ไม่เก็บ session) จะได้ไม่เตะ session ที่ผู้ใช้ถืออยู่
    * เครื่องที่เปิดค้างไว้แล้วมีคนมาเปลี่ยนรหัสผ่านต่อหน้าจึงทำไม่ได้
