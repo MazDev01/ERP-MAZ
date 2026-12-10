@@ -62,6 +62,10 @@ jobs:
       - name: ติดตั้งแพ็กเกจ
         run: npm ci
 
+      # รอบที่ 293 — ห้ามเอาวันของ UTC มาใช้เป็นวันของงาน (เวลาไทยเร็วกว่า 7 ชั่วโมง)
+      - name: ห้ามใช้วันของ UTC เป็นวันของงาน
+        run: node tools/ci/no-utc-date-test.mjs
+
       - name: เปิดฐานข้อมูลทดสอบ
         run: |
           docker run -d --name erp-maz-ci \
@@ -134,6 +138,10 @@ jobs:
       # รอบที่ 283 — เครื่องมือกู้คืนต้องชี้ไปฐานข้อมูลจริงไม่ได้เลย
       - name: เครื่องมือกู้คืนชี้ไป Supabase ไม่ได้
         run: node tools/ci/restore-guard-test.mjs
+
+      # รอบที่ 294 — ช่องเวลาเก็บเวลา ช่องวันที่เก็บวันที่ เปลี่ยนผิดทางไหนก็แดง
+      - name: ช่องเวลากับช่องวันที่ต้องเป็นชนิดที่ถูก
+        run: node tools/ci/moment-columns-test.mjs --url "$DBURL"
 
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()

@@ -10,6 +10,8 @@
  * TODO: ของจริงอัปโหลดขึ้นที่เก็บไฟล์ของระบบ แล้วบันทึกที่อยู่ไฟล์ลงตารางของโปรเจค
  */
 
+import { todayIso } from "./format";
+
 const DB = "maz-project-files";
 const STORE = "files";
 
@@ -73,7 +75,8 @@ export async function listFiles(): Promise<{ files: ProjectFile[]; ok: boolean }
 
 /** เก็บไฟล์ที่เลือกหรือถ่ายมา — คืนรายการที่เพิ่ม และบอกว่าเก็บถาวรได้ไหม */
 export async function addFiles(list: FileList | File[]): Promise<{ added: ProjectFile[]; ok: boolean }> {
-  const today = new Date().toISOString().slice(0, 10);
+  /* วันของประเทศไทย ไม่ใช่ของ UTC — ถ่ายรูปตอนตีหนึ่งจะได้ชื่อไฟล์เป็นวันก่อนหน้า (รอบที่ 293) */
+  const today = todayIso();
   const added: ProjectFile[] = Array.from(list).map((f) => ({
     id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     /* ถ่ายจากกล้องบางเครื่องไม่ส่งชื่อไฟล์มา ตั้งชื่อตามวันที่ให้ */
