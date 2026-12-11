@@ -54,3 +54,6 @@ certificates
 
 # รายการรหัสที่เคยหลุด ใช้ให้ด่านก่อนเปิดใช้งานจริงตรวจ — ห้ามขึ้น git
 /tools/golive/*.local.txt
+
+# สิทธิ์เฉพาะเครื่องนี้ของ Claude Code — ไม่ใช่ของโปรเจค
+/.claude/settings.local.json

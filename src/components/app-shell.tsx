@@ -13,7 +13,7 @@ import { useHydrated } from "@/lib/pwa";
 import { lockScroll } from "@/lib/scroll-lock";
 import { clearStorageTrouble, troubleText, useStorageTrouble } from "@/lib/storage-health";
 import { runMobileBack } from "@/lib/mobile-back";
-import { isSignedIn } from "@/lib/local-data";
+import { clearSession, isSignedIn, sessionExpired, touchSession } from "@/lib/local-data";
 
 /* หน้าที่เปิดได้โดยไม่ต้องล็อกอิน — หน้าเข้าสู่ระบบ ตั้งรหัสผ่านใหม่ หน้าแนะนำติดตั้ง หน้าออฟไลน์
    และลิงก์ตรวจงานที่ส่งให้ลูกค้า (/review/<โทเคน>) ซึ่งลูกค้าไม่มีบัญชีในระบบ */
@@ -173,6 +173,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (PUBLIC_PAGES.some((x) => pathname === x || pathname.startsWith(x + "/"))) return;
     router.replace("/login");
   }, [hydrated, signedIn, pathname, router]);
+
+  /*
+   * ทิ้งหน้าจอไว้นานแล้วตัดเซสชัน (ด่านก่อนเปิดใช้จริง ข้อ 7 · ตั๋ว #27)
+   *
+   * จดเวลาที่ขยับล่าสุดจากเหตุการณ์ที่ผู้ใช้ทำเอง แล้วถามเป็นช่วง ๆ ว่าครบเวลาหรือยัง
+   * ไม่ใช้ setTimeout ยาวทีเดียว เพราะเครื่องหลับหรือแท็บถูกพักแล้วตัวจับเวลาจะเพี้ยน
+   * กลับมาเปิดแท็บก็ตรวจทันที ไม่ต้องรอรอบถัดไป
+   */
+  useEffect(() => {
+    if (!hydrated || !signedIn) return;
+    const kick = () => {
+      if (!sessionExpired()) return;
+      clearSession();
+      router.replace("/login?idle=1");
+    };
+    const moves = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+    for (const m of moves) window.addEventListener(m, touchSession, { passive: true });
+    const wake = () => {
+      if (document.visibilityState === "visible") kick();
+    };
+    document.addEventListener("visibilitychange", wake);
+    const timer = window.setInterval(kick, 30_000);
+    kick();
+    return () => {
+      for (const m of moves) window.removeEventListener(m, touchSession);
+      document.removeEventListener("visibilitychange", wake);
+      window.clearInterval(timer);
+    };
+  }, [hydrated, signedIn, router]);
 
   const firstOpen = useRef<boolean | null>(null);
   useEffect(() => {
