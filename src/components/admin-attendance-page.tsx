@@ -459,7 +459,7 @@ export function AdminAttendancePage() {
                   <span className="num text-[13.5px] font-semibold">
                     {thaiDate(h.at)}
                     <small className="block text-[11.5px] font-medium text-muted-foreground sm:hidden">
-                      {h.times.start}–{h.times.end} · พัก {h.times.lunchStart}–{h.times.lunchEnd} · {h.place.radius} ม.
+                      {h.times.start}–{h.times.end} · พัก {h.times.lunchStart}–{h.times.lunchEnd} · {kmText(h.place.radius)}
                     </small>
                   </span>
                   <span className="num text-[13px] max-sm:hidden">
@@ -468,8 +468,8 @@ export function AdminAttendancePage() {
                   <span className="num text-[13px] max-sm:hidden">
                     {h.times.lunchStart} – {h.times.lunchEnd}
                   </span>
-                  {/* ตั้งค่าเป็นเมตร ประวัติก็ต้องเป็นเมตร (ATT-P19 ข้อ 5) */}
-                  <span className="num text-[13px] max-sm:hidden">{h.place.radius} ม.</span>
+                  {/* ประวัติแสดงเป็นกิโลเมตร ส่วนช่องกรอกยังเป็นเมตร (เจ้าของสั่ง 11 ธ.ค. 2569) */}
+                  <span className="num text-[13px] max-sm:hidden">{kmText(h.place.radius)}</span>
                   <span className="text-right">
                     <em className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold not-italic ${st.cls}`}>{st.label}</em>
                   </span>
@@ -539,6 +539,17 @@ const LATE_MODE_LABEL: Record<"wage" | "fixed", string> = {
 const modeOf = (m: LateMode) => (m === "fixed" ? "fixed" : "wage");
 const SAMPLE_SALARY = 30000;
 const SAMPLE_MONTH = "2026-09";
+
+/*
+ * รัศมีในตารางประวัติแสดงเป็นกิโลเมตร (เจ้าของสั่ง 11 ธ.ค. 2569 ทับผลทดสอบ ATT-P19 ข้อ 5
+ * ที่เคยให้แสดงเป็นเมตรตามหน่วยที่กรอก) ช่องกรอกยังเป็นเมตรเหมือนเดิม
+ * ตัดศูนย์ท้ายทิ้งเพื่อให้อ่านง่าย — 300 ม. เป็น 0.3 กม. · 1,000 ม. เป็น 1 กม.
+ */
+function kmText(meters: number) {
+  const km = (Number(meters) || 0) / 1000;
+  const text = km.toFixed(3).replace(/0+$/, "").replace(/\.$/, "");
+  return `${text || "0"} กม.`;
+}
 
 /*
  * กะเฉพาะบทบาทอยู่ในก้อน schedule.shifts ซึ่งเป็นวัตถุซ้อน ไม่ใช่ช่องเดี่ยวเหมือนที่เหลือ
