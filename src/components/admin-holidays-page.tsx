@@ -37,7 +37,8 @@ function describe(a: Record<string, string>, b: Record<string, string>) {
 }
 
 export function AdminHolidaysPage() {
-  const d = useSectionDraft("holidays", "วันหยุดบริษัท", describe);
+  const d = useSectionDraft("holidays", "วันหยุดบริษัท", describe, (x) =>
+    Object.values(x).some((v) => !String(v).trim()) ? "ชื่อวันหยุดต้องไม่ว่าง" : "");
   const hr = useHr();
   const today = todayIso();
   /* ปีที่กำลังดู — ต้นแบบดูทีละปี ไม่ใช่ทีละเดือน */
@@ -354,9 +355,8 @@ export function AdminHolidaysPage() {
         dirty={d.dirty}
         isDefault={d.isDefault}
         invalid={Object.values(d.draft).some((x) => !x.trim()) ? "ชื่อวันหยุดต้องไม่ว่าง" : ""}
+        saving={d.saving}
         error={d.error}
-        onSave={d.save}
-        onCancel={d.cancel}
         onDefault={d.toDefault}
       />
     </div>

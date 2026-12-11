@@ -180,7 +180,8 @@ function describeCat(a: Catalog, b: Catalog) {
  *   ส่ง only    = การ์ดเดียวของหมวดนั้น ไม่มีแท็บและไม่มีตัวเลือกในดรอปดาวน์
  */
 export function AdminOptionsPage({ only }: { only?: CatKey } = {}) {
-  const d = useSectionDraft("options", "ตัวเลือกในรายการ", describe);
+  const d = useSectionDraft("options", "ตัวเลือกในรายการ", describe, (x) =>
+    OPTION_GROUPS.some((g) => x[g.key].length === 0) ? "ทุกรายการต้องมีอย่างน้อยหนึ่งตัวเลือก" : "");
   const cat = useSectionDraft("catalog", "ตัวเลือกในรายการ", describeCat);
   /* อัตราหัก ณ ที่จ่ายเก็บวันเริ่มใช้แยกจากตัวรายการ (Full Proposal · M5) */
   const wht = useSectionDraft("whtHistory", "ตัวเลือกในรายการ", describeWht);
@@ -556,22 +557,8 @@ export function AdminOptionsPage({ only }: { only?: CatKey } = {}) {
         dirty={d.dirty || cat.dirty || wht.dirty || d2.dirty}
         isDefault={d.isDefault && cat.isDefault && wht.isDefault && d2.isDefault}
         invalid={OPTION_GROUPS.some((g) => d.draft[g.key].length === 0) ? "ทุกรายการต้องมีอย่างน้อยหนึ่งตัวเลือก" : ""}
+        saving={d.saving || cat.saving || wht.saving || d2.saving}
         error={d.error || cat.error || wht.error || d2.error}
-        onSave={() => {
-          /* เขียนทีละหมวดและรอให้จบ ไม่งั้นก้อนหลังทับก้อนแรก (ATT-P10) */
-          void (async () => {
-            if (d.dirty) await d.save();
-            if (cat.dirty) await cat.save();
-            if (wht.dirty) await wht.save();
-            if (d2.dirty) await d2.save();
-          })();
-        }}
-        onCancel={() => {
-          d.cancel();
-          cat.cancel();
-          wht.cancel();
-          d2.cancel();
-        }}
         onDefault={() => {
           d.toDefault();
           cat.toDefault();

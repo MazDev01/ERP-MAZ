@@ -56,7 +56,7 @@ function problem(p: DocPrefixes) {
 }
 
 export function AdminDocNumbersPage() {
-  const d = useSectionDraft("docs", "เลขที่เอกสาร", describe);
+  const d = useSectionDraft("docs", "เลขที่เอกสาร", describe, problem);
   const list = rows();
   const prefixInput = (r: (typeof list)[number], cls: string) => (
     <input
@@ -117,7 +117,7 @@ export function AdminDocNumbersPage() {
         </div>
       </Card>
 
-      <SaveBar dirty={d.dirty} isDefault={d.isDefault} invalid={problem(d.draft)} error={d.error} onSave={d.save} onCancel={d.cancel} onDefault={d.toDefault} />
+      <SaveBar dirty={d.dirty} isDefault={d.isDefault} invalid={problem(d.draft)} saving={d.saving} error={d.error} onDefault={d.toDefault} />
     </div>
   );
 }

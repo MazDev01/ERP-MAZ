@@ -7,7 +7,7 @@
  * ไม่บันทึกทุกครั้งที่พิมพ์ เพราะค่าพวกนี้มีผลกับทุกคนทันที พิมพ์ครึ่งทางแล้วหลุดไปใช้จะวุ่น
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDownIcon } from "./icons";
 import { saveSection, useSystemSettings, DEFAULT_SETTINGS, type SystemSettings } from "@/lib/system-settings";
 import { logChange, type LogArea } from "@/lib/admin-log";
@@ -212,10 +212,23 @@ export function useSectionDraft<K extends keyof SystemSettings>(
   key: K,
   area: LogArea,
   describe: (before: SystemSettings[K], after: SystemSettings[K]) => string[],
+  /*
+   * ค่าที่ยังกรอกไม่ถูกของร่างชุดนี้ — คืนข้อความเมื่อไรแปลว่าห้ามบันทึกเอง
+   * รับเป็นฟังก์ชันที่กินร่าง เพราะเงื่อนไขส่วนใหญ่ตัดสินจากตัวร่างเอง
+   * ซึ่งประกาศทีหลังกว่าบรรทัดที่เรียกฮุกนี้ ส่งเป็นค่าตรง ๆ ไม่ได้
+   */
+  invalid: (draft: SystemSettings[K]) => string = () => "",
+  /*
+   * ปิดการบันทึกเองสำหรับหมวดที่มีลำดับการบันทึกของตัวเอง
+   * (เวลาทำงานและจุดลงเวลา — ต้องเขียนพิกัดก่อน แล้วชุดเวลาพร้อมวันที่เริ่มใช้)
+   * บันทึกเองตรงนั้นจะเขียนด้วยวันที่ที่ผู้ใช้ยังเลือกไม่เสร็จ
+   */
+  auto = true,
 ) {
   const saved = useSystemSettings()[key];
   const [draft, setDraft] = useState<SystemSettings[K]>(saved);
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const isDefault = JSON.stringify(saved) === JSON.stringify(DEFAULT_SETTINGS[key]);
 
@@ -246,11 +259,35 @@ export function useSectionDraft<K extends keyof SystemSettings>(
     logChange(area, `คืนค่าตั้งต้น${changes.length ? ` · ${changes.join(" · ")}` : ""}`);
   }
 
+  /*
+   * บันทึกเองเมื่อหยุดแก้ (เจ้าของสั่ง 11 ธ.ค. 2569 — หน้าตั้งค่าทุกหน้าไม่ต้องกดบันทึก)
+   *
+   * หน่วงไว้ก่อนเขียนจริง เพราะคนพิมพ์เลขทีละตัว ถ้าเขียนทุกครั้งที่ตัวอักษรเปลี่ยน
+   * จะได้ทั้งค่ากลางทางที่ยังไม่ครบ และประวัติการตั้งค่าท่วมไปด้วยแถวขยะ
+   * ค่าที่ยังกรอกไม่ถูก (invalid) ไม่เขียนเลย รอจนแก้ให้ถูกก่อน
+   * เขียนไม่ผ่านแล้วไม่วนเขียนซ้ำไม่จบ — รอจนผู้ใช้แก้ร่างอีกครั้งถึงลองใหม่
+   */
+  const tried = useRef("");
+  useEffect(() => {
+    if (!auto || !dirty || invalid(draft)) return;
+    const now = JSON.stringify(draft);
+    if (tried.current === now) return;
+    const t = setTimeout(() => {
+      tried.current = now;
+      setSaving(true);
+      void save().finally(() => setSaving(false));
+    }, 900);
+    return () => clearTimeout(t);
+    /* save อ่านค่าล่าสุดจาก closure ทุกรอบอยู่แล้ว ไม่ต้องใส่เป็นตัวพึ่งพา */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, dirty]);
+
   return {
     saved,
     draft,
     setDraft,
     dirty,
+    saving,
     isDefault,
     error,
     /* คืน promise ให้หน้าที่มีหลายหมวดรอทีละอันได้ — เขียนพร้อมกันแล้วก้อนหลังทับก้อนแรก (ATT-P10) */
@@ -263,25 +300,34 @@ export function useSectionDraft<K extends keyof SystemSettings>(
   };
 }
 
-/** แถบบันทึกท้ายหน้า — ติดขอบล่างตอนมีร่างที่ยังไม่บันทึก */
+/*
+ * แถบท้ายหน้าของหมวดตั้งค่า (เจ้าของสั่ง 11 ธ.ค. 2569 ให้ทุกหน้าบันทึกเอง)
+ *
+ * ไม่มีปุ่มบันทึกและปุ่มยกเลิกอีกแล้ว — ระบบเขียนให้เองเมื่อหยุดแก้
+ * แถบนี้เหลือหน้าที่บอกสถานะว่าบันทึกแล้วหรือยัง และปุ่มคืนค่าตั้งต้น
+ * ค่าที่ยังกรอกไม่ถูกต้องขึ้นเป็นข้อความแดงและระบบจะไม่เขียนจนกว่าจะแก้
+ */
 export function SaveBar({
   dirty,
   isDefault,
   invalid,
+  saving = false,
   onSave,
   onCancel,
   onDefault,
   error = "",
-  note = "มีผลกับทุกบทบาททันทีที่บันทึก",
+  note = "มีผลกับทุกบทบาททันที",
   scope = "",
 }: {
   dirty: boolean;
   isDefault: boolean;
   invalid?: string;
-  /** บันทึกแล้วไม่ผ่าน — ต่างจาก invalid ตรงที่ยังกดบันทึกซ้ำได้ */
+  /** กำลังเขียนขึ้นฐานข้อมูลอยู่ */
+  saving?: boolean;
+  /** บันทึกแล้วไม่ผ่าน — แก้ร่างอีกครั้งระบบจะลองใหม่ให้เอง */
   error?: string;
-  onSave: () => void;
-  onCancel: () => void;
+  onSave?: () => void;
+  onCancel?: () => void;
   onDefault: () => void;
   note?: string;
   /*
@@ -307,9 +353,13 @@ export function SaveBar({
         >
           {invalid ||
             error ||
-            (dirty
-              ? `มีการแก้ไขที่ยังไม่บันทึก${scope ? ` ใน “${scope}”` : ""} · ${note}`
-              : `บันทึกแล้ว${scope ? ` · แถบนี้บันทึกเฉพาะ “${scope}” หมวดอื่นมีปุ่มบันทึกของตัวเอง` : ""}`)}
+            (saving
+              ? `กำลังบันทึก…${scope ? ` (${scope})` : ""}`
+              : dirty
+                ? onSave
+                  ? `มีการแก้ไขที่ยังไม่บันทึก${scope ? ` ใน “${scope}”` : ""} · กดบันทึกเพื่อให้มีผล`
+                  : `กำลังรอให้พิมพ์เสร็จแล้วจะบันทึกให้เอง${scope ? ` ใน “${scope}”` : ""}`
+                : `บันทึกแล้ว${scope ? ` · แถบนี้ดูแลเฉพาะ “${scope}”` : ""} · ${note}`)}
         </span>
         <button
           type="button"
@@ -319,17 +369,22 @@ export function SaveBar({
         >
           คืนค่าตั้งต้น
         </button>
-        <button type="button" className="btn glass-thin" disabled={!dirty} onClick={onCancel}>
-          ยกเลิก
-        </button>
-        <button
-          type="button"
-          className="btn solid btn-solid disabled:opacity-45"
-          disabled={!dirty || Boolean(invalid)}
-          onClick={onSave}
-        >
-          บันทึก
-        </button>
+        {/* หน้าที่ยังบันทึกเองไม่ได้ (มีลำดับของตัวเอง) ส่ง onSave มา จึงยังมีปุ่มให้กด */}
+        {onSave && (
+          <>
+            <button type="button" className="btn glass-thin" disabled={!dirty} onClick={onCancel}>
+              ยกเลิก
+            </button>
+            <button
+              type="button"
+              className="btn solid btn-solid disabled:opacity-45"
+              disabled={!dirty || Boolean(invalid)}
+              onClick={onSave}
+            >
+              บันทึก
+            </button>
+          </>
+        )}
       </div>
       <ConfirmDialog
         open={asking}

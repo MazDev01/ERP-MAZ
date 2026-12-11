@@ -72,8 +72,9 @@ export function AdminAttendancePage() {
    * เวลาทำงาน กะเฉพาะบทบาท รอบเงินเดือน และการหักมาสาย อยู่ในร่างของตั้งค่าระบบ
    * ส่วนพิกัดกับรัศมีอยู่คนละที่ (ตาราง work_areas) จึงเก็บเป็นร่างแยกแล้วบันทึกพร้อมกัน
    */
-  const sched = useSectionDraft("schedule", "เวลาทำงาน", describeSched);
-  const rate = useSectionDraft("rates", "เวลาทำงาน", describeLate);
+  /* ยังกดบันทึกเอง — ต้องเขียนพิกัดก่อน แล้วชุดเวลาพร้อม "วันที่เริ่มใช้ค่าใหม่" ที่ผู้ใช้เลือก */
+  const sched = useSectionDraft("schedule", "เวลาทำงาน", describeSched, () => "", false);
+  const rate = useSectionDraft("rates", "เวลาทำงาน", describeLate, () => "", false);
   /*
    * null = ยังไม่ได้แตะหมุด ให้ตามค่าในฐานข้อมูลไปเรื่อย ๆ
    * ถ้าคัดลอกค่ามาตั้งแต่เรนเดอร์แรก จะได้ค่าตั้งต้นของเครื่องก่อนข้อมูลจริงมาถึง

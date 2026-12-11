@@ -77,7 +77,10 @@ export function AdminRatesPage() {
   const saved = useSystemSettings();
   const today = todayIso();
   /* เพดานประกันสังคมเก็บเป็นช่วงปี บันทึกล่วงหน้าได้ (Full Proposal · M5) */
-  const ss = useSectionDraft("ssCeiling", "อัตราและภาษี", describeSs);
+  const ss = useSectionDraft("ssCeiling", "อัตราและภาษี", describeSs, (x) =>
+    x.some((c) => c.to < c.from || c.ceiling <= 0 || c.max <= 0 || (c.floor ?? 0) <= 0 || c.ceiling < (c.floor ?? 0))
+      ? "ช่วงปีและจำนวนเงินของเพดานประกันสังคมไม่ถูกต้อง"
+      : "");
   /* กล่องแก้ค่าทีละตัว (ต้นแบบ HR-14) · ประวัติที่กางอยู่ */
   const [editing, setEditing] = useState<Field | null>(null);
   const [openHist, setOpenHist] = useState<string[]>([]);
@@ -314,9 +317,8 @@ export function AdminRatesPage() {
         dirty={ss.dirty}
         isDefault={history.length === 0 && ss.isDefault}
         invalid={badSs}
+        saving={ss.saving}
         error={ss.error}
-        onSave={() => ss.save()}
-        onCancel={() => ss.cancel()}
         onDefault={() => {
           saveRatesFrom(today, DEFAULT_SETTINGS.rates, "คืนค่าตั้งต้น");
           logChange("อัตราและภาษี", `คืนค่าตั้งต้น · มีผล ${thaiDate(today)}`);

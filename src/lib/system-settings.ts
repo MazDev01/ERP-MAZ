@@ -624,6 +624,14 @@ export function refreshSettings() {
  * แก้ค่าแล้วส่งขึ้นฐานข้อมูลทั้งก้อน
  * หน้าจอขยับทันทีเพื่อให้กดแล้วเห็นผล ถ้าฐานข้อมูลไม่รับจะคืนค่าเดิมกลับและบอกเหตุ
  */
+/*
+ * คิวการเขียน — ค่าตั้งค่าเก็บเป็นก้อนเดียวทั้งก้อน สองหมวดที่เขียนพร้อมกันจึงทับกันได้
+ * แต่ละก้อนอ่านค่าปัจจุบันตอนเริ่ม ใครถึงทีหลังก็เอาของเก่าไปทับของที่เพิ่งเขียน (ATT-P10)
+ * ตั้งแต่หน้าตั้งค่าบันทึกเองทุกหมวด (เจ้าของสั่ง 11 ธ.ค. 2569) โอกาสชนสูงขึ้นมาก
+ * จึงต่อคิวให้เขียนทีละก้อนเสมอ ก้อนถัดไปอ่านค่าหลังก้อนก่อนหน้าเขียนจบแล้ว
+ */
+let queue: Promise<unknown> = Promise.resolve();
+
 async function apply(
   fn: (s: SystemSettings) => SystemSettings,
   log?: { area: string; detail: string },
@@ -632,6 +640,15 @@ async function apply(
     store.update(fn);
     return { ok: true };
   }
+  const mine = queue.then(() => applyNow(fn, log), () => applyNow(fn, log));
+  queue = mine.catch(() => {});
+  return mine;
+}
+
+async function applyNow(
+  fn: (s: SystemSettings) => SystemSettings,
+  log?: { area: string; detail: string },
+): Promise<SettingsResult> {
 
   /*
    * เขียนขึ้นฐานข้อมูลก่อน แล้วค่อยขยับค่าในเครื่องเมื่อผ่าน
