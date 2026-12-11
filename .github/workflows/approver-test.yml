@@ -330,6 +330,10 @@ jobs:
       - name: รายชื่อคนที่ผู้บริหารทำแทนได้
         run: node tools/ci/ceo-hr-staff-test.mjs --url "$DBURL"
 
+      # รอบที่ 314 — จดจำอุปกรณ์ต้องอยู่รอดข้ามการถูกตัดเซสชัน
+      - name: จดจำอุปกรณ์นี้ยังจำชื่อผู้ใช้
+        run: node tools/ci/remember-user-test.mjs
+
       # รอบที่ 313 (ATT-SET-05) — ประวัติการตั้งค่าแสดงรัศมีเป็นกิโลเมตร
       - name: รัศมีในประวัติเป็นกิโลเมตร
         run: node tools/ci/radius-unit-test.mjs
