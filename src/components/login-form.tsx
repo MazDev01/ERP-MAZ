@@ -339,28 +339,35 @@ export function LoginForm() {
             <AccountLocked reason={locked} onBack={() => setLocked(null)} />
           ) : (
             <>
-          {/* บทบาทเปลี่ยนทั้งเมนูซ้ายและหน้างาน จึงต้องเลือกก่อนเข้า — เป็นดรอปดาวน์มุมขวาบน (ผู้ใช้สั่ง 30 ก.ย. 2569)
-              เดิมเป็นการ์ดเรียงเต็มฟอร์ม บทบาทเยอะจนดันช่องกรอกลงไปไกล
-              ถูกระงับแล้วปิดแค่ปุ่มเข้าสู่ระบบตาม mockup (lockAccount) — บทบาทยังเลือกได้ */}
-          <div className="mb-2 flex justify-end">
-            <RolePicker
-              value={role}
-              who={who}
-              demos={demoTypes}
-              onChange={(r) => {
-                setPick(r);
-                if (r === "staff" && demoTypes.some((d) => d.id === who)) {
-                  /* กลับไปเป็นพนักงานประจำคนแรก ไม่ค้างอยู่ที่คนทดลองงาน/ฝึกงานที่เพิ่งเลือก */
-                  const normal = staffTeam().find((e) => !demoTypes.some((d) => d.id === e.id));
-                  if (normal) setWho(normal.id);
-                }
-              }}
-              onDemo={(id) => {
-                setPick("staff");
-                setWho(id);
-              }}
-            />
-          </div>
+          {/*
+           * ดรอปดาวน์ "Sign in as" ถูกถอดออก (เจ้าของสั่ง 11 ธ.ค. 2569)
+           *
+           * บทบาทมาจากตำแหน่งงานในทะเบียนพนักงาน ไม่ใช่สิ่งที่คนเข้าระบบเลือกเอง
+           * ของเดิมถามก่อนเข้าทั้งที่ตอบไปก็ไม่มีผล — ฐานข้อมูลส่งบทบาทจริงกลับมาอยู่ดี
+           * คนที่มีสองบทบาทไม่เสียอะไร เพราะเมนูรวมของทั้งสองฝ่ายให้แล้ว (navGroupsOf รับทั้งชุด)
+           * ยังเก็บ RolePicker ไว้ใช้ในโหมดไม่มีหลังบ้าน ซึ่งไม่มีบัญชีให้ถามบทบาทจาก
+           */}
+          {!hasBackend && (
+            <div className="mb-2 flex justify-end">
+              <RolePicker
+                value={role}
+                who={who}
+                demos={demoTypes}
+                onChange={(r) => {
+                  setPick(r);
+                  if (r === "staff" && demoTypes.some((d) => d.id === who)) {
+                    /* กลับไปเป็นพนักงานประจำคนแรก ไม่ค้างอยู่ที่คนทดลองงาน/ฝึกงานที่เพิ่งเลือก */
+                    const normal = staffTeam().find((e) => !demoTypes.some((d) => d.id === e.id));
+                    if (normal) setWho(normal.id);
+                  }
+                }}
+                onDemo={(id) => {
+                  setPick("staff");
+                  setWho(id);
+                }}
+              />
+            </div>
+          )}
           {/* โลโก้กับฟอร์มกว้างไม่เกิน 360px และอยู่กลางแผ่นขาวในแนวตั้ง ตามไฟล์ตัวอย่าง (form width:min(360px,42%) · top:50%)
               ผู้ใช้สั่ง 2 ต.ค. 2569: ช่องยาวเกินไป และชิดโลโก้เกินไป */}
           <div className="lg-center">
