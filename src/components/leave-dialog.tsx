@@ -9,7 +9,7 @@ import { todayIso } from "@/lib/format";
 import { lockScroll } from "@/lib/scroll-lock";
 import { isWorkday } from "@/lib/holidays";
 import { leaveTypes, type LeaveRecord, type LeaveType } from "@/lib/leave-data";
-import { addLeaveRequest, excessDays, leaveUsage } from "@/lib/leave-store";
+import { addLeaveRequest, excessDays, leaveUsage, rightsStartOf } from "@/lib/leave-store";
 import { ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files";
 import { useOtRecords } from "@/lib/ot-store";
 import { hasNoApprover, useApprovalRoute, useRole } from "@/lib/role";
@@ -186,6 +186,18 @@ export function LeaveDialog({
       problems.push(`ลาด่วนได้ไม่เกิน ${fmt(fullMin() / 60)} ชั่วโมง (เท่ากับหนึ่งวันทำงาน) — เกินกว่านี้ให้ลาเต็มวัน`);
       blocked = true;
     }
+  }
+  /*
+   * ประเภทที่เริ่มมีสิทธิ์หลังพ้นทดลองงาน (พักร้อน) — ลาล่วงหน้าตอนยังทดลองงานไม่ได้
+   * เจ้าของสั่ง 11 ธ.ค. 2569 (#53 ข้อ 6) · ฐานข้อมูลกันซ้ำอีกชั้นที่ guard_leave_request
+   * เตือนที่นี่ด้วยเพื่อให้รู้ก่อนกดส่ง ไม่ใช่ถูกปฏิเสธจากเซิร์ฟเวอร์แล้วค่อยรู้
+   */
+  const rightsFrom = rightsStartOf(type);
+  if (rightsFrom && from && from < rightsFrom) {
+    problems.push(
+      `ลาประเภทนี้เริ่มใช้สิทธิ์ได้ตั้งแต่ ${thaiDate(rightsFrom)} (วันพ้นทดลองงาน)`,
+    );
+    blocked = true;
   }
   if (entitled <= 0) {
     problems.push("ไม่มีสิทธิ์ลาประเภทนี้ในรอบปีนี้");

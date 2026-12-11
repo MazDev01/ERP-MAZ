@@ -332,6 +332,25 @@ function baseDays(type: LeaveType, period: string, empId = myEmployeeId()) {
   return set.maxDays ? Math.min(days, set.maxDays) : days;
 }
 
+/**
+ * วันแรกที่ใช้สิทธิ์ประเภทนี้ได้ — null คือใช้ได้ตั้งแต่วันเริ่มงาน
+ *
+ * ประเภทที่ตั้ง fromProbat ไว้ (พักร้อน) ใช้ได้หลังพ้นทดลองงานเท่านั้น
+ * เจ้าของยืนยัน 11 ธ.ค. 2569 (#53 ข้อ 6) ว่าเอาตามที่ตกลงใน issue #1
+ * เดิมกันแค่ตอนนับสิทธิ์ของปี จึงลาล่วงหน้าตอนยังทดลองงานได้ทั้งที่ยังไม่มีสิทธิ์
+ * กติกาเดียวกับ guard_leave_request ในฐานข้อมูล (รอบที่ 308) สองฝั่งจึงตอบเหมือนกัน
+ */
+export function rightsStartOf(type: LeaveType, empId = myEmployeeId()) {
+  const set = settings().leave.find((q) => q.type === type);
+  if (!set?.fromProbat) return null;
+  const emp = empId ? hrSnapshot().emp.find((e) => e.id === empId) : undefined;
+  if (!emp?.startedAt) return null;
+  /* probEnd ถอยหนึ่งวัน จึงบวกกลับหนึ่งวันให้เป็น "วันแรกที่มีสิทธิ์" */
+  const d = probEnd(emp.startedAt);
+  d.setDate(d.getDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
 /** ประเภทที่ใช้สิทธิ์ก้อนเดียวกับประเภทนี้ (รวมตัวมันเอง) — ลากิจ + พักร้อน เป็นก้อนเดียว */
 export function leavePoolTypes(type: LeaveType): LeaveType[] {
   const all = settings().leave;
