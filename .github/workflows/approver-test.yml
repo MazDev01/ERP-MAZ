@@ -330,6 +330,10 @@ jobs:
       - name: รายชื่อคนที่ผู้บริหารทำแทนได้
         run: node tools/ci/ceo-hr-staff-test.mjs --url "$DBURL"
 
+      # รอบที่ 313 (ATT-SET-05) — ประวัติการตั้งค่าแสดงรัศมีเป็นกิโลเมตร
+      - name: รัศมีในประวัติเป็นกิโลเมตร
+        run: node tools/ci/radius-unit-test.mjs
+
       # รอบที่ 312 — กลไกรับความเสี่ยงของด่าน ต้องไม่กลายเป็นตรายาง
       - name: ด่านรับความเสี่ยงอย่างมีร่องรอย
         run: node tools/ci/risk-accept-test.mjs
