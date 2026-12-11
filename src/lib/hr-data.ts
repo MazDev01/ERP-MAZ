@@ -1313,9 +1313,15 @@ export function ssBaseOf(wage: number, monthOrDate: string) {
   return Math.min(Math.max(wage, c.floor ?? SS_FLOOR_DEFAULT), c.ceiling);
 }
 
-/** เงินสมทบประกันสังคมของงวดนั้น (ลูกจ้างจ่ายเท่าไร) */
+/**
+ * เงินสมทบประกันสังคมของงวดนั้น (ลูกจ้างจ่ายเท่าไร) — ปัดเป็นบาท
+ *
+ * เจ้าของสั่ง 11 ธ.ค. 2569 (#53 ข้อ 4) ว่าปัดเป็นบาท เดิมปัดสองตำแหน่ง
+ * เงินเดือน 9,999 เคยได้ 499.95 ตอนนี้ได้ 500
+ * ตรงกับ public.ss_amount_on ในฐานข้อมูล (รอบที่ 308) สลิปกับหน้าคำนวณจึงได้ตัวเลขเดียวกัน
+ */
 export function ssAmountOf(wage: number, monthOrDate: string) {
-  return round2(ssBaseOf(wage, monthOrDate) * hrSsRate(monthOrDate));
+  return Math.round(ssBaseOf(wage, monthOrDate) * hrSsRate(monthOrDate));
 }
 
 export function extraOf(all: Record<string, Record<string, Extra>>, id: string, month: string) {

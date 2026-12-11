@@ -30,13 +30,15 @@ const readOr = (p) => { try { return readFileSync(p, "utf8"); } catch { return "
 const U_HR = "00000000-0000-4000-8000-000000000002";
 const U_STAFF = "00000000-0000-4000-8000-000000000009";
 
-/* สูตรฝั่งหน้าเว็บ (hr-data.ts · ssBaseOf/ssAmountOf) เขียนซ้ำไว้เทียบกับฐานข้อมูล */
-const r2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
+/*
+ * สูตรฝั่งหน้าเว็บ (hr-data.ts · ssBaseOf/ssAmountOf) เขียนซ้ำไว้เทียบกับฐานข้อมูล
+ * ปัดเป็นบาท ไม่ใช่สองตำแหน่ง — เจ้าของสั่ง 11 ธ.ค. 2569 (#53 ข้อ 4 · รอบที่ 308)
+ */
 const ssAmountJs = (wage, bands, dateIso, rate) => {
   if (!(wage > 0)) return 0;
   const b = bands.find((x) => dateIso >= x.from_date && dateIso <= x.to_date);
   if (!b) return 0;
-  return r2(Math.min(Math.max(wage, Number(b.wage_floor)), Number(b.wage_ceiling)) * rate);
+  return Math.round(Math.min(Math.max(wage, Number(b.wage_floor)), Number(b.wage_ceiling)) * rate);
 };
 
 try {

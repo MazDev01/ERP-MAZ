@@ -330,6 +330,13 @@ jobs:
       - name: รายชื่อคนที่ผู้บริหารทำแทนได้
         run: node tools/ci/ceo-hr-staff-test.mjs --url "$DBURL"
 
+      # รอบที่ 308 (#53) — สามข้อที่เจ้าของตัดสินเรื่องสูตรคิดเงิน
+      - name: ปัดเศษ สปส. ค่าน้ำมัน และพักร้อนหลังพ้นทดลองงาน
+        run: node tools/ci/pay-decisions-test.mjs --url "$DBURL"
+
+      - name: หน้าเว็บคิดเหมือนฐานข้อมูล (สูตรคิดเงิน)
+        run: node tools/ci/pay-decisions-web-test.mjs
+
       # รอบที่ 307 (#27 ข้อ 3 และ 7) — ไม่มีรหัสเขียนตรง ๆ และตัดเซสชันเมื่อทิ้งไว้นาน
       - name: ด่านก่อนเปิดใช้จริงฝั่งโค้ด
         run: node tools/ci/golive-code-test.mjs
