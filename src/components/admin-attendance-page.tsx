@@ -739,8 +739,15 @@ function RoleShifts({ d }: { d: SectionDraft<"schedule"> }) {
   /* เวลาเลิกก่อนเวลาเข้าเคยถูกเมินเงียบ ๆ ต้องบอกว่าทำไมไม่เปลี่ยน (รายงานปัญหา ATT-P09) */
   const [warn, setWarn] = useState("");
 
-  /* แก้ลงร่างเฉย ๆ แล้วไปบันทึกพร้อมทั้งหน้าที่แถบล่าง (ผู้ใช้สั่ง 1 ธ.ค. 2569) */
-  function set(role: string, start: string, end: string, drop = false) {
+  /*
+   * การ์ดนี้บันทึกเองทันทีที่แก้ ไม่ต้องรอแถบล่าง (เจ้าของสั่ง 11 ธ.ค. 2569 ทับคำสั่ง 1 ธ.ค.)
+   *
+   * บันทึกจาก d.saved ไม่ใช่ d.draft — ถ้าเอาร่างทั้งก้อนไป ค่าที่ยังกรอกค้างอยู่ในการ์ดอื่น
+   * ของหมวดเดียวกัน (วันตัดรอบ · เตือนลืมตอกออก) จะถูกบันทึกตามไปด้วยทั้งที่ยังไม่ได้กดบันทึก
+   * แล้วอัปเดตร่างเฉพาะส่วน shifts เพื่อให้แถบล่างไม่ค้างว่ายังมีของไม่ได้บันทึก
+   */
+  const [busy, setBusy] = useState(false);
+  async function set(role: string, start: string, end: string, drop = false) {
     if (start && end && minutesOfDay(end) <= minutesOfDay(start)) {
       setWarn(`${roleName(role)}: เวลาเลิกงานต้องหลังเวลาเข้างาน`);
       return;
@@ -757,7 +764,17 @@ function RoleShifts({ d }: { d: SectionDraft<"schedule"> }) {
     const next = { ...(d.draft.shifts ?? {}) };
     if (!drop) next[role] = { start, end };
     else delete next[role];
+    const after = { ...d.saved, shifts: next };
+    setBusy(true);
+    const res = await saveSection("schedule", after);
+    setBusy(false);
+    if (!res.ok) {
+      setWarn(`บันทึกกะไม่สำเร็จ: ${res.message}`);
+      return;
+    }
     d.setDraft({ ...d.draft, shifts: next });
+    const changes = describeShifts(d.saved, after);
+    if (changes.length) logChange("เวลาทำงาน", changes.join(" · "));
   }
 
   return (
@@ -777,6 +794,7 @@ function RoleShifts({ d }: { d: SectionDraft<"schedule"> }) {
             <Time24Input
               value={shifts[role].start}
               onChange={(e) => set(role, e.target.value, shifts[role].end)}
+              disabled={busy}
               className={`${inputCls} num`}
             />
           </Input2>
@@ -784,6 +802,7 @@ function RoleShifts({ d }: { d: SectionDraft<"schedule"> }) {
             <Time24Input
               value={shifts[role].end}
               onChange={(e) => set(role, shifts[role].start, e.target.value)}
+              disabled={busy}
               className={`${inputCls} num`}
             />
           </Input2>
