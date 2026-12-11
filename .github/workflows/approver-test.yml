@@ -330,6 +330,10 @@ jobs:
       - name: รายชื่อคนที่ผู้บริหารทำแทนได้
         run: node tools/ci/ceo-hr-staff-test.mjs --url "$DBURL"
 
+      # รอบที่ 307 (#27 ข้อ 3 และ 7) — ไม่มีรหัสเขียนตรง ๆ และตัดเซสชันเมื่อทิ้งไว้นาน
+      - name: ด่านก่อนเปิดใช้จริงฝั่งโค้ด
+        run: node tools/ci/golive-code-test.mjs
+
       # รอบที่ 301 — ตารางใหม่ต้องมีคำตอบว่าสำรองหรือไม่สำรอง จะหลุดเงียบ ๆ ไม่ได้
       - name: ชุดสำรองครอบคลุมทุกตาราง
         run: node tools/ci/backup-coverage-test.mjs --url "$DBURL"

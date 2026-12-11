@@ -24,11 +24,18 @@ const MAX_TRIES = 5;
 
 /** ชื่อผู้ใช้ที่จดจำไว้บนเครื่องนี้ — ไม่เก็บรหัสผ่าน */
 const REMEMBER_KEY = "maz-erp.remember-user.v1";
-/** รหัสผ่านเดโม — ยังไม่มี auth จริง ทุกบัญชีใช้รหัสนี้ (ต้นแบบ login.html)
-    TODO: แทนที่ด้วย supabase.auth.signInWithPassword เมื่อต่อหลังบ้าน */
-const DEMO_PASSWORD = "maz1234";
+/**
+ * รหัสผ่านของโหมดเดโม (ไม่มีหลังบ้าน) — อ่านจาก env ไม่เขียนลงโค้ด
+ *
+ * เดิมเขียนค่าไว้ตรง ๆ ในไฟล์นี้ รหัสจึงติดไปใน bundle ที่ใครเปิดดูจากเบราว์เซอร์ก็อ่านได้
+ * (ด่านก่อนเปิดใช้จริง ข้อ 3 · ตั๋ว #27) ของจริงเข้าทาง /api/login เส้นทางนี้ไม่ถูกเรียก
+ * อยากเล่นโหมดเดโมในเครื่อง ให้ตั้ง NEXT_PUBLIC_DEMO_PASSWORD ใน .env.local เอง
+ * ไม่ตั้ง = เข้าโหมดเดโมไม่ได้เลย (ไม่ใช่เข้าได้ด้วยรหัสว่าง)
+ */
+const DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_PASSWORD ?? "";
 const MSG_USER = "กรอกชื่อผู้ใช้ที่ฝ่ายบุคคลกำหนดให้";
 const MSG_PASS = "กรอกรหัสผ่าน";
+const MSG_IDLE = "ออกจากระบบอัตโนมัติเพราะไม่ได้ใช้งานนาน เข้าสู่ระบบอีกครั้ง";
 
 /* ชื่อผู้ใช้สองตัวนี้เอาไว้ดูหน้าจอบัญชีถูกระงับโดยไม่ต้องรอหลังบ้าน
    TODO: ให้เซิร์ฟเวอร์เป็นคนบอกสถานะบัญชีเมื่อต่อ auth แล้ว */
@@ -65,6 +72,19 @@ export function LoginForm() {
   const [badUser, setBadUser] = useState(false);
   const [badPass, setBadPass] = useState(false);
   const [credError, setCredError] = useState("");
+  /*
+   * ถูกตัดเซสชันเพราะทิ้งหน้าจอไว้นาน (ด่านก่อนเปิดใช้จริง ข้อ 7)
+   * เปลือกหน้าจอพามาที่ /login?idle=1 — ต้องบอกเหตุ ไม่งั้นผู้ใช้คิดว่าระบบเด้งออกเอง
+   * อ่านจาก window.location แทน useSearchParams เพื่อไม่ต้องหุ้ม Suspense ทั้งหน้า
+   */
+  const [idleOut, setIdleOut] = useState(false);
+  useEffect(() => {
+    try {
+      setIdleOut(new URLSearchParams(window.location.search).get("idle") === "1");
+    } catch {
+      setIdleOut(false);
+    }
+  }, []);
   const [fails, setFails] = useState(0);
   /*
    * จดจำอุปกรณ์ (Full Proposal · M11) — เครื่องที่ติ๊กไว้จะเติมชื่อผู้ใช้ให้เองครั้งหน้า
@@ -250,7 +270,7 @@ export function LoginForm() {
     setBusy(true);
     setTimeout(() => {
       setBusy(false);
-      if (password !== DEMO_PASSWORD) {
+      if (!DEMO_PASSWORD || password !== DEMO_PASSWORD) {
         /* ผิดเป็นคู่ ไม่บอกว่าช่องไหนผิด — ข้อความเดียวใต้ช่องรหัสผ่าน */
         const n = fails + 1;
         setFails(n);
@@ -436,7 +456,7 @@ export function LoginForm() {
                 )}
               </div>
               <p id="m-pass" className="lg-err" aria-live="polite">
-                {credError || (badPass ? MSG_PASS : "")}
+                {credError || (badPass ? MSG_PASS : "") || (idleOut ? MSG_IDLE : "")}
               </p>
             </div>
 

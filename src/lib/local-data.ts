@@ -23,6 +23,7 @@ const SIGNED_KEY = "maz-erp.signed-in.v1";
 
 /** เพิ่งเข้าสู่ระบบสำเร็จ — หน้าเข้าสู่ระบบเรียกตัวนี้ */
 export function signIn() {
+  touchSession();
   try {
     window.sessionStorage.setItem(SIGNED_KEY, "1");
   } catch {
@@ -37,6 +38,47 @@ export function isSignedIn() {
   } catch {
     return false;
   }
+}
+
+/*
+ * ตัดเซสชันเมื่อไม่ได้ใช้งาน (ด่านก่อนเปิดใช้จริง ข้อ 7 · ตั๋ว #27)
+ *
+ * เดิมปิดแท็บเท่านั้นที่ออกจากระบบ เครื่องที่ใช้ร่วมกันจึงเปิดค้างทิ้งไว้ได้ทั้งวัน
+ * คนที่มาใช้เครื่องต่อเปิดดูเงินเดือนและทะเบียนพนักงานได้ทันทีโดยไม่ต้องรู้รหัส
+ *
+ * จดเวลาที่ใช้งานครั้งล่าสุดไว้ใน sessionStorage ของแท็บ เปลือกหน้าจอเรียก sessionExpired()
+ * มาถามเป็นช่วง ๆ ครบเวลาแล้วล้างเซสชันแล้วพาไปหน้าเข้าสู่ระบบ
+ * นี่คือด่านฝั่งเบราว์เซอร์ — โทเคนของ Supabase หมดอายุตามกติกาของมันเองอีกชั้น
+ */
+export const SESSION_IDLE_MS = 30 * 60 * 1000;
+const SEEN_KEY = "maz-erp.last-seen.v1";
+
+/** จดว่าเพิ่งใช้งาน — เรียกตอนเข้าสู่ระบบและตอนผู้ใช้ขยับ (คลิก กดแป้น เลื่อนจอ) */
+export function touchSession() {
+  try {
+    window.sessionStorage.setItem(SEEN_KEY, String(Date.now()));
+  } catch {
+    // โหมดส่วนตัว — จดไม่ได้ ก็ไม่ตัดเซสชัน (ปิดแท็บยังออกจากระบบตามเดิม)
+  }
+}
+
+/** ทิ้งไว้เกิน SESSION_IDLE_MS แล้วหรือยัง — ยังไม่ล็อกอินหรือจดเวลาไม่ได้ถือว่ายังไม่หมด */
+export function sessionExpired() {
+  if (!isSignedIn()) return false;
+  let raw: string | null = null;
+  try {
+    raw = window.sessionStorage.getItem(SEEN_KEY);
+  } catch {
+    return false;
+  }
+  /* ยังไม่เคยจด = เซสชันเก่าก่อนมีกติกานี้ ให้จดเดี๋ยวนี้แล้วเริ่มนับใหม่ ไม่เตะคนที่กำลังใช้อยู่ */
+  if (raw === null) {
+    touchSession();
+    return false;
+  }
+  const lastSeenAt = Number(raw);
+  if (!Number.isFinite(lastSeenAt)) return false;
+  return Date.now() - lastSeenAt > SESSION_IDLE_MS;
 }
 
 /** คีย์ที่บอกว่าใครกำลังใช้ระบบอยู่ — ไม่ใช่ข้อมูลงาน */
@@ -54,6 +96,7 @@ export function clearSession() {
   forgetRole();
   try {
     window.sessionStorage.removeItem(SIGNED_KEY);
+    window.sessionStorage.removeItem(SEEN_KEY);
     for (const k of SESSION_KEYS) {
       window.localStorage.removeItem(k);
       window.sessionStorage.removeItem(k);
