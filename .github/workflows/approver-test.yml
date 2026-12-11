@@ -330,6 +330,13 @@ jobs:
       - name: รายชื่อคนที่ผู้บริหารทำแทนได้
         run: node tools/ci/ceo-hr-staff-test.mjs --url "$DBURL"
 
+      # รอบที่ 309 (#53 ข้อ 5) — ค่าน้ำมันแยกตามประเภทรถ
+      - name: ค่าน้ำมันรถยนต์กับมอเตอร์ไซค์คนละอัตรา
+        run: node tools/ci/bike-fuel-test.mjs --url "$DBURL"
+
+      - name: หน้าเว็บคิดค่าน้ำมันเหมือนฐานข้อมูล
+        run: node tools/ci/bike-fuel-web-test.mjs
+
       # รอบที่ 308 (#53) — สามข้อที่เจ้าของตัดสินเรื่องสูตรคิดเงิน
       - name: ปัดเศษ สปส. ค่าน้ำมัน และพักร้อนหลังพ้นทดลองงาน
         run: node tools/ci/pay-decisions-test.mjs --url "$DBURL"

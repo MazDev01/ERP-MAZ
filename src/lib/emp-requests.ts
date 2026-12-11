@@ -53,6 +53,8 @@ export type EmpRequest = {
   /** รอบเดือน yyyy-mm */
   month?: string;
   plate?: string;
+  /** ประเภทรถของใบเบิก — ไม่มี = รถยนต์ (อัตราคนละตัวกับมอเตอร์ไซค์) */
+  vehicle?: "car" | "bike";
   fuel?: { date: string; place: string; km: number; work: string; note: string }[];
   /* โอที */
   date?: string;

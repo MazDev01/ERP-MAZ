@@ -155,6 +155,8 @@ export type RateSettings = {
   workDaysPerMonth: number;
   /** จ่ายคืนค่าน้ำมันกิโลเมตรละกี่บาท (Full Proposal · M5 การคำนวณเงินเดือน) */
   fuelPerKm: number;
+  /** ค่าน้ำมันมอเตอร์ไซค์ บาท/กม. — เจ้าของกำหนด 11 ธ.ค. 2569 ว่า 2.5 (รถยนต์ใช้ fuelPerKm) */
+  fuelPerKmBike: number;
   /*
    * เพดานกันพิมพ์ผิดในใบเบิก (พบตอนทดสอบ 8 ต.ค. 2569)
    * เดิมพิมพ์ 999999 กม. เป็นเงินห้าล้านก็ยื่นผ่าน ไม่มีอะไรทัก
@@ -414,6 +416,7 @@ export const DEFAULT_SETTINGS: SystemSettings = {
     probationMonths: 3,
     workDaysPerMonth: 22,
     fuelPerKm: 5,
+    fuelPerKmBike: 2.5,
     fuelKmMax: 500,
     expenseItemMax: 50000,
     /* ตั้งต้นไม่ยกยอด ตาม ERD (HR-BR-13 ไม่สะสมข้ามปี) — ผู้ดูแลเปิดได้ที่หน้าประเภทการลา */

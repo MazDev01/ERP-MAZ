@@ -198,7 +198,7 @@ function dropDraft(month: string) {
 
 export function setClaimField(
   month: string,
-  field: "plate" | "nickname",
+  field: "plate" | "nickname" | "vehicle",
   value: string,
 ) {
   edit(month, (c) => ({ ...c, [field]: value }));

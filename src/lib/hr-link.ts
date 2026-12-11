@@ -540,6 +540,7 @@ export function useMissingApproved(c: Cycle): MissingReq[] {
         const date = (r.decidedAt || r.at || `${r.month ?? ""}-01`).slice(0, 10);
         const total = fuelTotal(
           (r.fuel ?? []).map((x, i) => ({ ...x, id: `${r.id}-${i}`, km: String(x.km) })),
+          r.vehicle ?? "car",
         );
         if (total > 0 && inCycle(date))
           wantEx.push({ emp: r.emp, date, total, no: r.id, month: r.month ?? date.slice(0, 7) });
@@ -1101,6 +1102,7 @@ export function useComSource(): ComSource {
       /* อัตราต่อกิโลเมตรมาจากที่เดียวกับใบเบิกของบทบาท (fuelTotal) ห้ามคิดเอง */
       const total = fuelTotal(
         (r.fuel ?? []).map((x, i) => ({ ...x, id: `${r.id}-${i}`, km: String(x.km) })),
+        r.vehicle ?? "car",
       );
       const month = r.month ?? date.slice(0, 7);
       if (total <= 0 || seenNo.has(r.id) || seenBill.has(sameBill(r.emp, month, total))) continue;
