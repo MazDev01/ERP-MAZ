@@ -6,9 +6,9 @@
  * ฝ่ายขายแก้ร่างในช่องรายละเอียด (rich-editor) ก่อนบันทึก · บันทึกทุกครั้ง = ฉบับใหม่ ฉบับเก่าเก็บไว้
  * เลขที่สัญญาออกครั้งเดียวต่อดีล (ฉบับแรก) ฉบับถัดไปใช้เลขเดิม
  *
- * TODO: เมื่อมี backend ให้ endpoint ร่างสัญญาด้วย AI แทน draftContractHtml ได้เลย
- *       (รับข้อมูลชุดเดียวกับ ContractInput คืน HTML ที่ผ่าน cleanHtml) — ตอนนี้ต้นแบบออฟไลน์จึงใช้แม่แบบ
- * ⚠️ ยังไม่มีตาราง deal_contract ใน ERD (deal_no, contract_no, version, body_html, created_by, created_at)
+ * ต่อฐานข้อมูลแล้ว — ฉบับสัญญาเก็บที่ deal_contracts และไฟล์แนบที่ deal_contract_docs
+ * ไฟล์นี้เหลือหน้าที่ร่างฉบับแรกจากแม่แบบ (draftContractHtml) ซึ่งทำในเครื่อง
+ * ยังไม่ทำ: ร่างด้วย AI ที่ฝั่งเซิร์ฟเวอร์แทนแม่แบบ (รับข้อมูลชุดเดียวกับ ContractInput คืน HTML ที่ผ่าน cleanHtml)
  */
 
 import { issuerOf, issuers, type Customer, type Deal, type IssuerCode, type Quotation } from "./crm-data";

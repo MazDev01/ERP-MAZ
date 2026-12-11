@@ -1,7 +1,9 @@
 /*
  * ใบเบิกค่าใช้จ่ายรายเดือน — ค่าน้ำมันรถ กับ incentive/commission
  * หนึ่งเดือนมีหนึ่งใบ ยื่นทีเดียวทั้งสองส่วน
- * TODO: ย้ายไปตาราง expense_claim เมื่อต่อ backend
+ * ต่อฐานข้อมูลแล้ว — ของจริงอยู่ที่ expense_claims · expense_fuel_rows ·
+ * expense_other_rows · expense_income_rows ยื่นผ่าน RPC file_claim
+ * ชุดในไฟล์นี้เป็นข้อมูลตัวอย่างของโหมดไม่มีหลังบ้าน และสูตรคิดยอดที่ใช้ร่วมกัน
  */
 
 import { settings } from "./system-settings";

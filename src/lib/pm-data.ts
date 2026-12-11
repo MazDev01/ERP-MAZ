@@ -5,8 +5,8 @@
  * PM ตรวจเอกสารแล้วส่งเข้าขั้นตอนวางแผน จัดลำดับงานย่อยและเลือกผู้รับผิดชอบ
  * พอยืนยันแผนจึงกลายเป็นโปรเจคที่ติดตามความคืบหน้าได้ (PM_PROJECTS)
  *
- * ยังไม่มี backend — เมื่อต่อ API แล้วให้แทนที่ด้วยตาราง
- * project / project_task / employee_role / task_handoff
+ * ต่อฐานข้อมูลแล้ว — ของจริงอยู่ที่ projects · project_tasks · project_transfers
+ * ผ่าน pm-store · ชุดในไฟล์นี้เป็นข้อมูลตัวอย่างของโหมดไม่มีหลังบ้าน
  */
 
 import { merged } from "./catalog";

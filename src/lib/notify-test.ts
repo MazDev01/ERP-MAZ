@@ -2,7 +2,7 @@
 
 /*
  * ตัวช่วยของหน้า /notify-test — ตรวจความพร้อมของเครื่อง จำลอง push และอ่านบันทึกจาก service worker
- * ไม่มีส่วนไหนเรียก backend (ยังไม่มี) ทุกอย่างอยู่ในเครื่องที่ทดสอบ
+ * หน้านี้ไม่เรียกเซิร์ฟเวอร์เลยโดยตั้งใจ — จำลองในเครื่องล้วน จะได้แยกออกว่าปัญหาอยู่ที่เครื่องหรือที่ push จริง
  */
 
 import { isAndroid, isIOS, isSecure, isStandalone, notifyState, type PwaResult } from "./pwa";
@@ -138,7 +138,7 @@ export async function diagnose(): Promise<Check[]> {
     state: hasPush ? "ok" : "no",
     title: hasPush ? "รองรับ Push API" : "ไม่รองรับ Push API",
     detail: hasPush
-      ? "พร้อมรับ push จากเซิร์ฟเวอร์เมื่อมี backend"
+      ? "พร้อมรับ push จากเซิร์ฟเวอร์"
       : ios
         ? "iOS มี Push API เฉพาะตอนเปิดจากไอคอนบนหน้าจอโฮม"
         : "เบราว์เซอร์นี้รับ push ไม่ได้",
