@@ -53,7 +53,6 @@ const kindOf = (k: string) => (KINDS.includes(k as ReviewFileKind) ? k : "image"
 
 type RoundRow = {
   id: string;
-  token: string;
   task_name: string;
   round: number;
   created_by: string;
@@ -76,7 +75,6 @@ type FileRow = {
   kind: string;
   size_text: string;
   url: string | null;
-  path: string | null;
   poster: string | null;
   duration: number | null;
   approved: boolean;
@@ -106,29 +104,32 @@ export async function fetchReviews(): Promise<ClientReviewState> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return { rounds: [] };
 
-  const [rd, fl, cm] = await Promise.all([
+  const [rd, fl, cm, ln] = await Promise.all([
     sb
       .from("review_rounds")
       .select(
-        "id, token, task_name, round, created_by, created_at, expires_at, message, contact," +
+        "id, task_name, round, created_by, created_at, expires_at, message, contact," +
           " project, status, submitted_at, forwarded_at, closed_at, projects(pj)",
       )
       .order("created_at"),
     sb
       .from("review_files")
-      .select("id, round_id, name, kind, size_text, url, path, poster, duration, approved, name_only")
+      .select("id, round_id, name, kind, size_text, url, poster, duration, approved, name_only")
       .order("idx"),
     sb
       .from("review_comments")
       .select("id, round_id, file_id, author, tx, at, t, frame, pin, page, attach, done, by_client, by_id")
       .order("at"),
+    /* โทเคนกับที่อยู่ไฟล์อ่านจากตารางไม่ได้ ได้เฉพาะฝ่ายโครงการ คนอื่นได้ของว่าง (#42) */
+    sb.rpc("review_links"),
   ]);
   if (rd.error || fl.error || cm.error) return { rounds: [] };
 
   /* ถังปิดแล้ว ที่อยู่ไฟล์เปิดตรง ๆ ไม่ได้ — ขอลิงก์ชั่วคราวให้คนในบริษัททีเดียวทั้งชุด */
+  const links = (ln.data ?? {}) as { tokens?: Record<string, string>; paths?: Record<string, string> };
   const rows = (fl.data ?? []) as unknown as FileRow[];
   const signed = new Map<string, string>();
-  const paths = [...new Set(rows.map((f) => f.path).filter((x): x is string => Boolean(x)))];
+  const paths = [...new Set(Object.values(links.paths ?? {}))];
   if (paths.length) {
     const got = await sb.storage.from(BUCKET).createSignedUrls(paths, 3600);
     for (const s of got.data ?? []) if (s.path && s.signedUrl) signed.set(s.path, s.signedUrl);
@@ -136,12 +137,13 @@ export async function fetchReviews(): Promise<ClientReviewState> {
 
   const filesBy = new Map<string, ReviewFile[]>();
   for (const f of rows) {
+    const path = links.paths?.[f.id];
     const item: ReviewFile = {
       id: f.id,
       name: f.name,
       kind: kindOf(f.kind),
       size: f.size_text,
-      url: (f.path ? signed.get(f.path) : undefined) ?? f.url ?? undefined,
+      url: (path ? signed.get(path) : undefined) ?? f.url ?? undefined,
       poster: f.poster ?? undefined,
       duration: f.duration ?? undefined,
       approved: f.approved || undefined,
@@ -174,7 +176,10 @@ export async function fetchReviews(): Promise<ClientReviewState> {
   }
 
   const rounds = ((rd.data ?? []) as unknown as RoundRow[]).map<ReviewRound>((r) => ({
-    token: r.token,
+    id: r.id,
+    /* ไม่มีสิทธิ์เห็นลิงก์ก็ยังต้องมีกุญแจอ้างรอบในหน้าจอ — ใช้เลขแถวแทน ซึ่งเปิดเป็นลิงก์ไม่ได้ */
+    token: links.tokens?.[r.id] ?? r.id,
+    noLink: links.tokens?.[r.id] ? undefined : true,
     pj: r.projects?.pj ?? "",
     taskName: r.task_name,
     round: r.round,
@@ -209,30 +214,30 @@ export async function sbCreateRound(input: {
   contact: string;
   expiresAt: string;
   files: (NewReviewFile & { file?: File })[];
-}): Promise<boolean> {
+  /** รหัสผ่านของลิงก์ — ฐานข้อมูลตั้งให้ในคำสั่งเดียวกับที่สร้างรอบ ลิงก์ไม่เปิดโล่งแม้ชั่วครู่ (#52) */
+  pass: string;
+}): Promise<{ ok: true } | { ok: false; reason: string }> {
   const sb = supabase();
-  if (!sb || !(await signedIn())) return false;
-  const proj = await sb.from("projects").select("id").eq("pj", input.pj).maybeSingle();
-  const projectId = (proj.data as { id?: string } | null)?.id;
-  if (!projectId) return false;
+  if (!sb || !(await signedIn())) return { ok: false, reason: "no_backend" };
 
-  const made = await sb
-    .from("review_rounds")
-    .insert({
+  const made = await sb.rpc("review_round_create", {
+    p: {
       token: input.token,
-      project_id: projectId,
-      task_name: input.taskName,
+      pj: input.pj,
+      taskName: input.taskName,
       round: input.round,
-      created_by: input.createdBy,
-      expires_at: input.expiresAt,
+      createdBy: input.createdBy,
+      expiresAt: input.expiresAt,
       message: input.message,
       contact: input.contact,
       project: input.project,
-    })
-    .select("id")
-    .single();
-  if (made.error) return false;
-  const roundId = (made.data as { id: string }).id;
+    },
+    p_pass: input.pass,
+  });
+  if (made.error) return { ok: false, reason: made.error.message };
+  const out = made.data as { ok?: boolean; reason?: string; id?: string } | null;
+  if (!out?.ok || !out.id) return { ok: false, reason: out?.reason ?? "unknown" };
+  const roundId = out.id;
 
   const rows: Record<string, unknown>[] = [];
   for (const [i, f] of input.files.entries()) {
@@ -267,7 +272,7 @@ export async function sbCreateRound(input: {
     });
   }
   if (rows.length) await sb.from("review_files").insert(rows);
-  return true;
+  return { ok: true };
 }
 
 /**
@@ -278,7 +283,7 @@ export async function sbCreateRound(input: {
  * หน้าจอส่งค่าไปตรง ๆ ไม่ต้องกันเองซ้ำ
  */
 export async function sbAddTeamNote(input: {
-  token: string;
+  roundId: string;
   fileId: string;
   author: string;
   text: string;
@@ -290,12 +295,9 @@ export async function sbAddTeamNote(input: {
   if (!sb || !(await signedIn())) return false;
   const uid = myId();
   if (!uid) return false;
-  /* หาเลขรอบจากโทเคน — หน้าจอถือแต่โทเคน ไม่ได้ถือเลขแถว */
-  const rd = await sb.from("review_rounds").select("id").eq("token", input.token).maybeSingle();
-  const roundId = (rd.data as { id: string } | null)?.id;
-  if (!roundId) return false;
+  if (!input.roundId) return false;
   const got = await sb.from("review_comments").insert({
-    round_id: roundId,
+    round_id: input.roundId,
     file_id: input.fileId,
     author: input.author,
     tx: input.text.trim(),
@@ -330,19 +332,10 @@ export async function sbToggleCommentDone(id: string, done: boolean) {
   await sb.from("review_comments").update({ done }).eq("id", id);
 }
 
-/** ฝ่ายโครงการตั้งหรือล้างรหัสของลิงก์ (รอบที่ 128) */
-export async function sbSetRoundPass(token: string, pass: string): Promise<boolean> {
-  const sb = supabase();
-  if (!sb || !(await signedIn())) return false;
-  const got = await sb.rpc("review_set_pass", { p_token: token, p_pass: pass });
-  if (got.error) return false;
-  return Boolean((got.data as { ok?: boolean } | null)?.ok);
-}
-
-export async function sbStampRound(token: string, field: "forwarded_at" | "closed_at") {
+export async function sbStampRound(roundId: string, field: "forwarded_at" | "closed_at") {
   const sb = supabase();
   if (!sb || !(await signedIn())) return;
-  await sb.from("review_rounds").update({ [field]: new Date().toISOString() }).eq("token", token);
+  await sb.from("review_rounds").update({ [field]: new Date().toISOString() }).eq("id", roundId);
 }
 
 /* ─── ฝั่งลูกค้า (ไม่ต้องล็อกอิน) ─────────────────────────────────

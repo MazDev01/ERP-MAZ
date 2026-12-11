@@ -19,6 +19,9 @@ import { signedIn, supabase } from "./client";
  * แล้วหาชื่อจากทะเบียนพนักงานจริง จึงตรงกันเสมอ
  */
 
+/** คำอธิบาย own_filing — ใบลา โอที และเบิกใช้ข้อความเดียวกัน (#36) */
+export const OWN_FILING_REASON = "คุณเป็นคนยื่นใบนี้แทน จึงตัดสินเองไม่ได้ — ต้องให้ผู้อนุมัติคนอื่น";
+
 export type RealApprover = { role: Role; name: string; title: string };
 
 export async function fetchApprover(

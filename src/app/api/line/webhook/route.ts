@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 
 import { lineReady, lineReply } from "@/lib/line/send";
+import { LIMITS, rateHit } from "@/lib/rate-limit";
 import { adminSupabase } from "@/lib/supabase/server";
 
 /*
@@ -45,6 +46,14 @@ const HOW_TO =
 async function linkByCode(code: string, lineUserId: string) {
   const sb = adminSupabase();
   if (!sb) return "ระบบยังต่อฐานข้อมูลไม่ได้ ลองใหม่อีกครั้งภายหลัง";
+
+  /* นับก่อนค้นรหัส (รอบที่ 305) — ของเดิมส่งรหัสมาเดาได้ไม่จำกัดครั้งภายในอายุของรหัส
+     ชั้นรวมนับเฉพาะคำขอที่ผ่านชั้นรายบัญชี คนเดียวยิงรัวจึงกินโควตารวมได้ไม่เกินห้าครั้ง */
+  const mine = await rateHit("line-link", lineUserId, LIMITS.lineLink.limit, LIMITS.lineLink.window);
+  const all = mine.ok
+    ? await rateHit("line-link-all", "*", LIMITS.lineLinkAll.limit, LIMITS.lineLinkAll.window)
+    : mine;
+  if (!all.ok) return "ลองหลายครั้งเกินไป รอสักสิบนาทีแล้วขอรหัสใหม่จากหน้าโปรไฟล์";
 
   const { data } = await sb
     .from("line_link_codes")

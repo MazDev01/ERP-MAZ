@@ -167,15 +167,28 @@ export async function proxy(request: NextRequest) {
     return go;
   }
 
-  /* บัญชีใหม่และบัญชีที่ฝ่ายบุคคลรีเซ็ตรหัส ต้องตั้งรหัสใหม่ก่อนใช้งาน
-     ค่านี้มาจาก custom_access_token_hook ในฐานข้อมูล ใช้นำทางเท่านั้น */
-  const app = (data.user?.app_metadata ?? {}) as { must_change?: boolean };
-  if (data.user && app.must_change && path !== "/set-password") {
-    const to = request.nextUrl.clone();
-    to.pathname = "/set-password";
-    const go = NextResponse.redirect(to);
-    go.headers.set("Content-Security-Policy", csp);
-    return go;
+  /*
+   * บัญชีใหม่และบัญชีที่ฝ่ายบุคคลรีเซ็ตรหัส ต้องตั้งรหัสใหม่ก่อนใช้งาน
+   *
+   * ถามตาราง user_accounts ตรง ๆ (RLS ให้อ่านแถวของตัวเอง) ของเดิมอ่าน app_metadata
+   * ซึ่งไม่มีใครเขียนลงไป จึงไม่เคย redirect เลย (รอบที่ 305) · ไม่อ่าน claim ใน token
+   * เพราะค่านั้นค้างจนกว่า token จะต่ออายุ ตั้งรหัสเสร็จแล้วจะยังถูกส่งกลับมาวนอยู่
+   */
+  if (data.user && !isPublic(path)) {
+    const { data: acc } = await supabase
+      .from("user_accounts")
+      .select("must_change_password")
+      .eq("user_id", data.user.id)
+      .maybeSingle();
+    if ((acc as { must_change_password?: boolean } | null)?.must_change_password) {
+      const to = request.nextUrl.clone();
+      to.pathname = "/set-password";
+      const go = NextResponse.redirect(to);
+      go.headers.set("Content-Security-Policy", csp);
+      /* token ที่เพิ่งต่ออายุต้องติดไปกับคำตอบด้วย ไม่งั้นผู้ใช้หลุดจากระบบ */
+      for (const c of response.cookies.getAll()) go.cookies.set(c);
+      return go;
+    }
   }
 
   return response;

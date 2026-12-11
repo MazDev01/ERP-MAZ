@@ -38,8 +38,8 @@ try {
     if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, "");
   }
 } catch {
-  /* อ่านไฟล์ตั้งค่าไม่ได้ก็ยังเดินต่อ — สี่ข้อที่ต้องใช้ฐานข้อมูลจะกลายเป็นแดงเอง */
-  console.error("อ่าน .env.local ไม่ได้ — สี่ข้อที่ต้องต่อฐานข้อมูลจะเป็นแดง");
+  /* อ่านไฟล์ตั้งค่าไม่ได้ก็ยังเดินต่อ — ข้อ 2, 4, 5, 9, 10, 11 ที่ต้องใช้ฐานข้อมูลจะกลายเป็นแดงเอง */
+  console.error("อ่าน .env.local ไม่ได้ — ข้อที่ต้องต่อฐานข้อมูล (2, 4, 5, 9, 10, 11) จะเป็นแดง");
 }
 
 /* ไฟล์ที่ขึ้น git ทั้งหมด ใช้เป็นขอบเขตการค้น */
@@ -161,9 +161,9 @@ const noLeakList = leakedPw.length === 0;
   }
 }
 
-/* ── ต่อฐานข้อมูลสำหรับข้อ 2, 4, 5 ── */
+/* ── ต่อฐานข้อมูลสำหรับข้อ 2, 4, 5, 9, 10, 11 ── */
 if (!env.DATABASE_URL) {
-  console.error("ไม่เจอ DATABASE_URL ใน .env.local — สี่ข้อที่ต้องใช้ฐานข้อมูลจะเป็นแดง");
+  console.error("ไม่เจอ DATABASE_URL ใน .env.local — ข้อที่ต้องใช้ฐานข้อมูล (2, 4, 5, 9, 10, 11) จะเป็นแดง");
 }
 const sql = postgres(env.DATABASE_URL, { max: 1, prepare: false, onnotice: () => {} });
 
@@ -316,6 +316,34 @@ try {
           `${hit.slice(0, 4).join(", ")}${hit.length > 4 ? " …" : ""}` +
           `${empHit.length ? ` · พนักงาน ${empHit.slice(0, 4).map((e) => e.emp_no).join(", ")}` : ""}`);
   }
+
+
+  /*
+   * ข้อ 11 · งานตั้งเวลาครบตามที่ migration ประกาศไว้ (รอบที่ 305)
+   *
+   * ฐานที่กู้จากไฟล์สำรองหรือสร้างใหม่ไม่ครบขั้น งานจะหายเงียบ ๆ — ไม่มีการเตือนตอกบัตร
+   * ไม่ล้าง punch_sent · งานที่สร้างด้วยมือก็แดง เพราะสร้างระบบใหม่จาก repository แล้วจะหายไป
+   * รายการที่ต้องมีอยู่ที่เดียวกับชุดตรวจ: tools/ci/cron-jobs.json
+   */
+  {
+    const want = JSON.parse(readFileSync(new URL("./ci/cron-jobs.json", import.meta.url), "utf8")).jobs;
+    const jobs = await sql`select jobname, schedule, command, active from cron.job`;
+    const flat = (v) => String(v).replace(/\s+/g, " ").trim();
+    const bad = [];
+    for (const w of want) {
+      const got = jobs.find((j) => j.jobname === w.jobname);
+      if (!got) bad.push(`ไม่มี ${w.jobname}`);
+      else if (!got.active) bad.push(`${w.jobname} ถูกปิดอยู่`);
+      else if (got.schedule !== w.schedule || flat(got.command) !== w.command) {
+        bad.push(`${w.jobname} เวลาหรือคำสั่งไม่ตรง`);
+      }
+    }
+    for (const j of jobs) {
+      if (!want.some((w) => w.jobname === j.jobname)) bad.push(`${j.jobname ?? "(ไม่มีชื่อ)"} ไม่อยู่ในรายการ`);
+    }
+    add(11, "งานตั้งเวลาครบตามที่ประกาศไว้", bad.length === 0,
+      bad.length === 0 ? `ครบ ${want.length} งาน` : bad.join(" · "));
+  }
 } catch (e) {
   /* ต่อฐานข้อมูลไม่ได้ = ตรวจข้อที่ต้องใช้ฐานข้อมูลไม่ได้ = แดงทุกข้อ ไม่ใช่ออกจากโปรแกรมเงียบ ๆ */
   const why = "ตรวจไม่ได้ — ต่อฐานข้อมูลไม่สำเร็จ · " + String(e.message).slice(0, 110);
@@ -326,6 +354,7 @@ try {
     [5, "ไม่มีชื่อคนจริงในไฟล์ข้อมูลตัวอย่าง"],
     [9, "วันหยุดของปีหน้าลงไว้แล้ว"],
     [10, "ไม่มีบัญชีทดสอบค้างในระบบจริง"],
+    [11, "งานตั้งเวลาครบตามที่ประกาศไว้"],
   ]) {
     if (!results.some((r) => r.no === no)) add(no, name, false, why);
   }

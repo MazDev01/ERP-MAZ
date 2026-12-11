@@ -16,7 +16,7 @@
  */
 
 import { Time24Input } from "./time24-input";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { thaiDate, thaiMonth, todayIso } from "@/lib/format";
 import { roleShift, targetWorkMs } from "@/lib/work-schedule";
 import {
@@ -53,6 +53,13 @@ import {
 import { usePunchesByEmp } from "@/lib/attendance-store";
 import { useByEmpLeave } from "@/lib/leave-store";
 import { leaveClashes } from "@/lib/hr-clash";
+import {
+  PERIOD_REASON,
+  confirmLeaveClash,
+  fetchLeaveClashes,
+  type PeriodClash,
+} from "@/lib/supabase/periods";
+import { hasBackend } from "@/lib/supabase/env";
 import { dayKey } from "@/lib/attendance";
 
 /** เวลาไทยแบบ ชช:นน ของเวลาที่บันทึกไว้ */
@@ -704,17 +711,20 @@ function Num({ label, v, fixed2 }: { label: string; v: number; fixed2?: boolean 
 
 // ─── รายละเอียดรายวันของคนเดียว ───────────────────────────────────
 
-function DayDetail({
+export function DayDetail({
   emp,
   month,
   locked,
   rec,
+  canJudge = true,
   onClose,
 }: {
   emp: Employee;
   month: string;
   locked: boolean;
   rec: TimeRec;
+  /** สรุปว่ามาทำงานจริงหรือขาดงาน เป็นสิทธิ์ของฝ่ายบุคคลคนเดียว (ผู้บริหารที่ทำแทนไม่มีปุ่มนี้) */
+  canJudge?: boolean;
   onClose: () => void;
 }) {
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -1000,33 +1010,37 @@ function DayDetail({
                 <p className="mt-2 text-[12.5px] text-muted-foreground">รอบนี้ปิดแล้ว</p>
               ) : (
                 <div className="mt-2.5 flex items-center gap-2 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
-                  <input
-                    value={notes[x.d] ?? ""}
-                    onChange={(e) => setNotes((v) => ({ ...v, [x.d]: e.target.value }))}
-                    placeholder="ระบุเหตุผลหรือผลการตรวจสอบ"
-                    aria-label={`เหตุผลของวันที่ ${thaiDate(x.d)}`}
-                    style={{ height: 36 }}
-                    className="field-control min-w-0 flex-1 rounded-[10px] px-3 text-[13px] max-sm:h-[46px]! max-sm:w-full max-sm:rounded-[12px] max-sm:text-[14.5px]"
-                  />
-                  {/* สองทางเท่านั้น — มาทำงานจริง (ไม่หัก) หรือขาดงานจริง (หักเต็มวัน)
-                      ต้องให้ฝ่ายบุคคลสรุป ไม่ใช่ให้ระบบเดาจากการไม่มีบันทึกเวลา (เจ้าของตัดสิน 6 ต.ค. 2569) */}
-                  <button
-                    type="button"
-                    className="btn glass-thin flex-none disabled:opacity-45 max-sm:h-[46px]! max-sm:w-full max-sm:justify-center max-sm:rounded-[12px]!"
-                    disabled={!(notes[x.d] ?? "").trim() || busy === x.d}
-                    onClick={() => void decide(emp.id, x.d, false)}
-                  >
-                    มาทำงานจริง
-                  </button>
-                  <button
-                    type="button"
-                    className="btn solid btn-solid flex-none disabled:opacity-45 max-sm:h-[46px]! max-sm:w-full max-sm:justify-center max-sm:rounded-[12px]!"
-                    disabled={!(notes[x.d] ?? "").trim() || busy === x.d}
-                    title="หักเงินเต็มวันหนึ่งวัน — พนักงานรายเดือนหักเงินเดือน ÷ 30 ส่วนคนจ่ายรายวันไม่ได้ค่าจ้างของวันนั้นอยู่แล้ว"
-                    onClick={() => void decide(emp.id, x.d, true)}
-                  >
-                    ขาดงาน
-                  </button>
+                  {canJudge && (
+                    <>
+                    <input
+                      value={notes[x.d] ?? ""}
+                      onChange={(e) => setNotes((v) => ({ ...v, [x.d]: e.target.value }))}
+                      placeholder="ระบุเหตุผลหรือผลการตรวจสอบ"
+                      aria-label={`เหตุผลของวันที่ ${thaiDate(x.d)}`}
+                      style={{ height: 36 }}
+                      className="field-control min-w-0 flex-1 rounded-[10px] px-3 text-[13px] max-sm:h-[46px]! max-sm:w-full max-sm:rounded-[12px] max-sm:text-[14.5px]"
+                    />
+                    {/* สองทางเท่านั้น — มาทำงานจริง (ไม่หัก) หรือขาดงานจริง (หักเต็มวัน)
+                        ต้องให้ฝ่ายบุคคลสรุป ไม่ใช่ให้ระบบเดาจากการไม่มีบันทึกเวลา (เจ้าของตัดสิน 6 ต.ค. 2569) */}
+                    <button
+                      type="button"
+                      className="btn glass-thin flex-none disabled:opacity-45 max-sm:h-[46px]! max-sm:w-full max-sm:justify-center max-sm:rounded-[12px]!"
+                      disabled={!(notes[x.d] ?? "").trim() || busy === x.d}
+                      onClick={() => void decide(emp.id, x.d, false)}
+                    >
+                      มาทำงานจริง
+                    </button>
+                    <button
+                      type="button"
+                      className="btn solid btn-solid flex-none disabled:opacity-45 max-sm:h-[46px]! max-sm:w-full max-sm:justify-center max-sm:rounded-[12px]!"
+                      disabled={!(notes[x.d] ?? "").trim() || busy === x.d}
+                      title="หักเงินเต็มวันหนึ่งวัน — พนักงานรายเดือนหักเงินเดือน ÷ 30 ส่วนคนจ่ายรายวันไม่ได้ค่าจ้างของวันนั้นอยู่แล้ว"
+                      onClick={() => void decide(emp.id, x.d, true)}
+                    >
+                      ขาดงาน
+                    </button>
+                    </>
+                  )}
                   {/* มาทำงานจริงแต่ลืมกด — เติมเวลาให้ได้ ไม่ใช่ได้แค่เขียนหมายเหตุ */}
                   <button
                     type="button"
@@ -1300,9 +1314,87 @@ function CycleTag({
  *
  * วันที่ลาเต็มวันแล้วมีตอกบัตรเข้า หมายถึงมีอย่างน้อยหนึ่งอย่างผิด — มาทำงานจริง
  * แต่เสียวันลาไปฟรี หรือไม่ได้มาแต่มีคนตอกบัตรให้ · ฝ่ายบุคคลต้องเห็นก่อนปิดรอบ
- * เพราะปิดรอบแล้วแก้ไม่ได้ · เป็นคำเตือน ไม่ใช่ด่าน ไม่ได้ห้ามปิดรอบ
+ * เพราะปิดรอบแล้วแก้ไม่ได้
+ *
+ * เมื่อต่อฐานข้อมูล เรื่องนี้เป็นด่าน (รอบที่ 302) — ปิดรอบไม่ได้จนกว่าจะแก้หรือยืนยันครบทุกวัน
+ * โหมดสาธิตยังเป็นคำเตือนอย่างเดียว
  */
 function ClashWarning({ month }: { month: string }) {
+  return hasBackend ? <ClashGate key={month} month={month} /> : <ClashPreview month={month} />;
+}
+
+/** รายการที่ฐานข้อมูลใช้กันการปิดรอบ พร้อมปุ่มยืนยันรายวัน */
+function ClashGate({ month }: { month: string }) {
+  const [rows, setRows] = useState<PeriodClash[]>([]);
+  const [why, setWhy] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState("");
+  const [failed, setFailed] = useState("");
+  const { from, to } = hrCycle(month);
+
+  const reload = useCallback(() => {
+    void fetchLeaveClashes(from, to).then(setRows);
+  }, [from, to]);
+  useEffect(reload, [reload]);
+
+  if (rows.length === 0) return null;
+
+  async function confirm(c: PeriodClash, key: string) {
+    setBusy(key);
+    setFailed("");
+    const res = await confirmLeaveClash(c.empNo, c.date, why[key] ?? "");
+    setBusy("");
+    if (res.ok) reload();
+    else setFailed(PERIOD_REASON[res.reason] ?? "ยืนยันไม่สำเร็จ ลองใหม่อีกครั้ง");
+  }
+
+  return (
+    <div className="rounded-[12px] border border-[var(--warning)] bg-[var(--warning-soft)] px-3.5 py-3">
+      <p className="text-[13px] font-bold text-[var(--warning)]">
+        ลาเต็มวันแต่มีตอกบัตร {rows.length} วัน — ต้องตรวจให้ครบก่อนปิดรอบ
+      </p>
+      <ul className="mt-1.5 flex max-h-64 flex-col gap-2 overflow-auto text-[12.5px]">
+        {rows.map((c) => {
+          const key = `${c.empNo}-${c.date}`;
+          return (
+            <li key={key} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <b className="font-semibold">{c.name}</b>
+              <span className="num">{thaiDate(c.date)}</span>
+              <span className="text-muted-foreground">
+                {c.leaveType} {c.leaveNo}
+              </span>
+              <input
+                className="h-8 min-w-[180px] flex-1 rounded-[10px] border border-border bg-white px-3 text-[12.5px] outline-none"
+                value={why[key] ?? ""}
+                onChange={(e) => setWhy((w) => ({ ...w, [key]: e.target.value }))}
+                placeholder="เหตุผลที่ยืนยันว่าถูกต้อง"
+                aria-label={`เหตุผลของ ${c.name} วันที่ ${thaiDate(c.date)}`}
+              />
+              <button
+                type="button"
+                className="btn glass-thin btn-mini disabled:opacity-45"
+                disabled={!why[key]?.trim() || busy === key}
+                onClick={() => void confirm(c, key)}
+              >
+                ยืนยัน
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {failed && (
+        <p role="alert" className="mt-1.5 text-[12px] text-[var(--warning)]">
+          {failed}
+        </p>
+      )}
+      <p className="mt-1.5 text-[11.5px] text-muted-foreground">
+        ถ้ามาทำงานจริง ให้ยกเลิกใบลาคืนสิทธิ์ให้พนักงาน · ถ้าไม่ได้มา ให้ลบการตอกบัตรวันนั้นพร้อมเหตุผล ·
+        ถ้าถูกต้องทั้งสองอย่าง ให้กรอกเหตุผลแล้วกดยืนยัน
+      </p>
+    </div>
+  );
+}
+
+function ClashPreview({ month }: { month: string }) {
   const hr = useHr();
   const leaveByEmp = useByEmpLeave();
   const punchByEmp = usePunchesByEmp();

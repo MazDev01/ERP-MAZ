@@ -1,7 +1,7 @@
 "use client";
 
 import { signedIn, supabase } from "./client";
-import { loadPeople, peopleNow } from "./people";
+import { codeById, loadPeople, myId, peopleNow } from "./people";
 
 /*
  * ผลการตรวจเวลาทำงาน และเงินเพิ่ม/เงินหักรายคน
@@ -24,6 +24,9 @@ export const REVIEW_REASON: Record<string, string> = {
   no_right: "ต้องเป็นฝ่ายบุคคลจึงบันทึกได้",
   no_person: "ไม่พบพนักงานคนนี้ในทะเบียน",
   need_note: "ต้องระบุเหตุผลก่อนบันทึก",
+  payrun_closed: "รอบนี้จ่ายไปแล้ว ต้องเปิดรอบจ่ายก่อนจึงแก้ได้",
+  /* รอบที่ 302 · #30 */
+  own_record: "แก้เวลาของตัวเองไม่ได้ — ให้ผู้บริหารทำแทน",
 };
 
 async function db() {
@@ -112,7 +115,8 @@ export async function fetchAdjusts(month: string): Promise<AdjustRow[]> {
 
 /**
  * บันทึกเงินเพิ่มและรายการปรับปรุงของคนหนึ่งในรอบหนึ่ง
- * รายการปรับปรุงส่งมาทั้งชุด — ของเดิมในรอบนั้นของคนนั้นถูกแทนที่ทั้งหมด
+ * รายการปรับปรุงส่งมาทั้งชุด — เขียนเฉพาะส่วนที่ต่างจากของเดิม
+ * ฐานข้อมูลถือว่าการลบหรือเพิ่มคือการแก้ยอด การอนุมัติของ CEO จึงโมฆะ (#29)
  */
 export async function saveExtraRemote(
   month: string,
@@ -142,12 +146,29 @@ export async function saveExtraRemote(
   if (up.error) return { ok: false, reason: up.error.message };
   if (!up.data || up.data.length === 0) return { ok: false, reason: "no_right" };
 
-  const del = await sb.from("pay_adjusts").delete().eq("month", month).eq("employee_id", uuid);
-  if (del.error) return { ok: false, reason: del.error.message };
+  const had = await sb
+    .from("pay_adjusts")
+    .select("id, amount, why")
+    .eq("month", month)
+    .eq("employee_id", uuid);
+  if (had.error) return { ok: false, reason: had.error.message };
 
+  /* จับคู่ของเดิมกับของใหม่ทีละใบ (จำนวนเงิน + เหตุผล) — ที่เหลือฝั่งเดิมคือลบ ฝั่งใหม่คือเพิ่ม */
+  const gone = [...((had.data ?? []) as { id: string; amount: number; why: string }[])];
   const rows = extra.adjust
     .filter((a) => a.amt !== 0 && a.why.trim())
-    .map((a) => ({ month, employee_id: uuid, amount: a.amt, why: a.why.trim() }));
+    .map((a) => ({ month, employee_id: uuid, amount: a.amt, why: a.why.trim() }))
+    .filter((a) => {
+      const i = gone.findIndex((g) => Number(g.amount) === a.amount && g.why === a.why);
+      if (i < 0) return true;
+      gone.splice(i, 1);
+      return false;
+    });
+
+  if (gone.length) {
+    const del = await sb.from("pay_adjusts").delete().in("id", gone.map((g) => g.id));
+    if (del.error) return { ok: false, reason: del.error.message };
+  }
   if (rows.length) {
     const ins = await sb.from("pay_adjusts").insert(rows);
     if (ins.error) return { ok: false, reason: ins.error.message };
@@ -202,6 +223,8 @@ export async function saveTimeEdit(
   await loadPeople();
   const uuid = peopleNow().find((p) => p.empNo === emp)?.id;
   if (!uuid) return { ok: false, reason: "no_person" };
+  /* ฐานข้อมูลกันอยู่แล้ว ตรงนี้ไว้บอกเหตุเป็นภาษาคน แทนข้อความ RLS */
+  if (uuid === myId()) return { ok: false, reason: "own_record" };
 
   /* ค่าเดิมมีอยู่แล้วไม่ทับ — was คือ "ก่อนมนุษย์แตะครั้งแรก" ไม่ใช่ก่อนแก้รอบล่าสุด */
   const old = await sb
@@ -236,6 +259,7 @@ export const FILL_REASON: Record<string, string> = {
   already_in: "วันนั้นมีเวลาเข้างานค้างอยู่แล้ว — เติมเวลาออกงานแทน",
   already_out: "วันนั้นตอกออกไปแล้ว — ถ้าจะเข้างานอีกรอบ ให้เติมเวลาเข้างานหลังเวลาออกล่าสุด",
   no_open_punch_in: "วันนั้นยังไม่มีเวลาเข้างาน — เติมเวลาเข้างานก่อน",
+  own_record: "เติมเวลาให้ตัวเองไม่ได้ — ให้ผู้บริหารทำแทน",
 };
 
 /** ลบเวลาที่ฝ่ายบุคคลเติมผิด — ลบได้เฉพาะแถวที่ฝ่ายบุคคลเติมเอง และต้องบอกเหตุผล */
@@ -255,6 +279,7 @@ const REMOVE_REASON: Record<string, string> = {
   need_reason: "ต้องระบุเหตุผล",
   not_found: "ไม่พบรายการนี้แล้ว",
   not_hr_record: "ลบได้เฉพาะเวลาที่ฝ่ายบุคคลเติมเอง ไม่ใช่เวลาที่พนักงานตอกเอง",
+  own_record: "ลบเวลาของตัวเองไม่ได้ — ให้ผู้บริหารทำแทน",
   period_closed: "รอบนี้ปิดแล้ว แก้ย้อนหลังไม่ได้",
 };
 
@@ -286,4 +311,14 @@ export async function fillPunch(
   const res = (data ?? {}) as { ok?: boolean; reason?: string };
   if (!res.ok) return { ok: false, reason: FILL_REASON[res.reason ?? ""] ?? res.reason ?? "unknown" };
   return { ok: true };
+}
+
+/** รหัสพนักงานที่คนนี้ทำรายการแทนได้ — ฐานข้อมูลตอบด้วยกติกาเดียวกับตอนเขียนจริง (#30) */
+export async function fetchEditableStaff(): Promise<string[]> {
+  const sb = await db();
+  if (!sb) return [];
+  await loadPeople();
+  const { data, error } = await sb.rpc("hr_editable_staff");
+  if (error) return [];
+  return ((data ?? []) as string[]).map((id) => codeById(id));
 }

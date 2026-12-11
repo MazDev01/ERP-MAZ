@@ -582,15 +582,12 @@ export async function changeEmpType(
     if (!now || now.type === type) return { ok: true };
     const last = now.history[now.history.length - 1];
     /* ประเภทการจ้างเปลี่ยน แต่เงินเดือนยกมาจากแถวล่าสุด — ต่อประวัติอีกแถวไว้เป็นหลักฐาน */
-    const step = await addSalaryStep(
-      id,
-      { at: today, pos: now.pos, salary: last?.salary ?? 0, note },
-      false,
-    );
-    if (!step.ok) return { ok: false, message: empSay(step.reason) };
-    const res = await saveEmployee(id, { type });
-    refreshEmployees();
-    return res.ok ? { ok: true } : { ok: false, message: empSay(res.reason) };
+    return changeTypeThenStep(id, now.type, type, {
+      at: today,
+      pos: now.pos,
+      salary: last?.salary ?? 0,
+      note,
+    });
   }
   store.update((s) => ({
     ...s,
@@ -607,6 +604,25 @@ export async function changeEmpType(
   return { ok: true };
 }
 
+/*
+ * เปลี่ยนประเภทก่อน แล้วค่อยต่อประวัติเงินเดือน — ฐานข้อมูลปฏิเสธการเปลี่ยนประเภทได้
+ * (รอบที่เกี่ยวข้องยังปิดจ่ายไม่ครบ) ต่อประวัติก่อนจะได้ฐานเงินเดือนใหม่ค้างบนประเภทเก่า
+ * ต่อประวัติไม่สำเร็จจึงคืนประเภทเดิม
+ */
+async function changeTypeThenStep(
+  id: string,
+  from: EmpType,
+  to: EmpType,
+  row: { at: string; pos: string; salary: number; note: string },
+): Promise<EmpResult> {
+  const res = await saveEmployee(id, { type: to });
+  if (!res.ok) return { ok: false, message: empSay(res.reason) };
+  const step = await addSalaryStep(id, row, false);
+  if (!step.ok) await saveEmployee(id, { type: from });
+  refreshEmployees();
+  return step.ok ? { ok: true } : { ok: false, message: empSay(step.reason) };
+}
+
 /**
  * บันทึกผ่านทดลองงาน (HR-06 S-4) — เปลี่ยนเป็นพนักงานประจำพร้อมเงินเดือนใหม่ตั้งแต่วันที่มีผล
  *
@@ -617,15 +633,12 @@ export async function passProbation(id: string, at: string, salary: number): Pro
   if (live) {
     const now = snapshot().emp.find((e) => e.id === id);
     if (!now || now.type !== "probat") return { ok: true };
-    const step = await addSalaryStep(
-      id,
-      { at, pos: now.pos, salary, note: "ผ่านทดลองงาน เปลี่ยนเป็นจ่ายรายเดือน" },
-      false,
-    );
-    if (!step.ok) return { ok: false, message: empSay(step.reason) };
-    const res = await saveEmployee(id, { type: "full" });
-    refreshEmployees();
-    return res.ok ? { ok: true } : { ok: false, message: empSay(res.reason) };
+    return changeTypeThenStep(id, now.type, "full", {
+      at,
+      pos: now.pos,
+      salary,
+      note: "ผ่านทดลองงาน เปลี่ยนเป็นจ่ายรายเดือน",
+    });
   }
   store.update((s) => ({
     ...s,
@@ -1418,7 +1431,9 @@ export async function closePayrun(
     refreshPayruns();
     if (res.ok) return { ok: true };
     const extra =
-      res.reason === "mismatch"
+      res.reason === "negative_net" && res.names?.length
+        ? ` — ${res.names.join(" · ")}`
+        : res.reason === "mismatch"
         ? " — ตรวจตัวเลขเวลาทำงานอีกครั้ง"
         : res.reason === "sum_mismatch" || res.reason === "line_mismatch"
           ? " — ยอดบนจอไม่ตรงกับที่ฐานข้อมูลคำนวณได้ โหลดหน้าใหม่แล้วลองอีกครั้ง"
@@ -1537,6 +1552,8 @@ export async function saveExtra(month: string, id: string, extra: Extra): Promis
     return { ok: false, message: REVIEW_REASON[res.reason] ?? res.reason };
   }
   refreshExtras(month);
+  /* แก้ตัวตั้งแล้วฐานข้อมูลยกเลิกการอนุมัติเดิมให้ — ป้ายสถานะต้องอ่านใหม่ */
+  refreshPayruns();
   return { ok: true };
 }
 

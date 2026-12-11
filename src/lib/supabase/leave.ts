@@ -1,5 +1,6 @@
 "use client";
 
+import { OWN_FILING_REASON } from "./approver";
 import { signedIn, supabase } from "./client";
 import { codeById, loadPeople, myId, nameById, roleById } from "./people";
 import { stamp } from "./stamp";
@@ -141,12 +142,14 @@ export const LEAVE_REASON: Record<string, string> = {
   no_route: "ยังไม่ได้ตั้งสายอนุมัติของบทบาทนี้ — แจ้งฝ่ายบุคคล",
   not_pending: "ใบนี้ถูกตัดสินไปแล้ว",
   own_request: "อนุมัติใบของตัวเองไม่ได้",
+  own_filing: OWN_FILING_REASON,
   not_approver: "ไม่ใช่ผู้อนุมัติของใบนี้",
   need_reason: "ต้องกรอกเหตุผลเมื่อไม่อนุมัติ",
   over_quota: "วันลาเกินสิทธิ์ที่เหลือ",
   closed: "รอบเวลาที่ครอบคลุมวันนี้ปิดแล้ว ย้อนไม่ได้",
   /* ฐานข้อมูลตอบ period_closed เมื่อวันของใบตกในรอบที่ปิดจ่ายไปแล้ว — ต้องบอกเหตุ ไม่ใช่ข้อความกลาง */
-  period_closed: "วันของใบนี้อยู่ในรอบเวลาที่ปิดไปแล้ว ตัดสินย้อนหลังไม่ได้",
+  period_closed:
+    "วันของใบนี้อยู่ในรอบเวลาที่ปิดไปแล้ว ตัดสินย้อนหลังไม่ได้ — ใบที่คาบเกี่ยววันตัดรอบให้ตีกลับ แล้วยื่นใหม่เฉพาะวันหลังตัดรอบ",
   decided: "ใบนี้ยังไม่ถูกตัดสิน",
 };
 

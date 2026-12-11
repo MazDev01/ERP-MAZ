@@ -38,7 +38,7 @@ import { hasBackend } from "./supabase/env";
 import {
   EMPTY_BILLING,
   fetchAccBilling,
-  sbCancelInvoices,
+  sbNoteCancelledInvoices,
   sbIssueInvoice,
   sbIssueReceipt,
   sbRecordPayment,
@@ -249,8 +249,8 @@ export function unseenDeals(s: AccState) {
 /** ฝ่ายบัญชีเปิดแท็บรอวางบิลแล้ว — ถือว่าเห็นดีลใหม่ทุกใบ จุดแดงหายไป */
 export async function markDealsSeen() {
   if (live) {
-    await sbMarkDealsSeen();
-    refreshBilling();
+    /* ไม่มีสิทธิ์ล้างจุดแดง (เช่น GM เปิดดูหน้า) ไม่ต้องอ่านใหม่ */
+    if ((await sbMarkDealsSeen()).ok) refreshBilling();
     return;
   }
   store.update((s) =>
@@ -290,8 +290,8 @@ export async function cancelDealBilling(
   c: { at: string; by: string; why: string; note?: string },
 ) {
   if (live) {
-    /* ดีลถูกยกเลิกฝั่งขายแล้ว (cancel_deal) ที่นี่ปิดเฉพาะใบแจ้งหนี้ที่ยังค้าง */
-    await sbCancelInvoices(deal, c);
+    /* cancel_deal ยกเลิกใบแจ้งหนี้ที่ยังค้างให้ในตัวแล้ว (รอบที่ 303) เหลือแค่บันทึกเพิ่มเติม */
+    if (c.note) await sbNoteCancelledInvoices(deal, c.note);
     refreshBilling();
     return;
   }
@@ -452,8 +452,6 @@ export async function issueInvoice(dealNo: string, seq: number, due: string): Pr
       vat: money.vat,
       wht: money.wht,
       total: money.total,
-      /* ยอดค้างคิดก่อนหักภาษี ณ ที่จ่าย — ภาษีที่ลูกค้าหักไว้ถือว่าชำระแล้ว */
-      outstanding: round2(money.base + money.vat),
     });
     refreshBilling();
     return res.ok ? { ok: true } : { ok: false, message: accWhy(res.reason) };
@@ -539,7 +537,7 @@ export async function recordPayment(invoiceNo: string, seq: number, date: string
   const left = round2(v.outstanding - round2(got + tax));
 
   if (live) {
-    const res = await sbRecordPayment({ invoiceNo, seq, date, received: got, wht: tax, outstanding: left });
+    const res = await sbRecordPayment({ invoiceNo, seq, date, received: got, wht: tax });
     refreshBilling();
     return res.ok;
   }
@@ -582,7 +580,6 @@ export async function issueReceipt(invoiceNo: string, seq: number, date: string,
       /* หักภาษีไว้ = ยังไม่ได้หนังสือรับรอง จนกว่าลูกค้าจะส่งมา */
       certReceived: tax <= 0,
       vatDoc: ISSUER_VAT,
-      outstanding: round2(v.outstanding - paid),
     });
     refreshBilling();
     return res.ok && res.no ? res.no : "";
@@ -630,9 +627,10 @@ export async function issueReceipt(invoiceNo: string, seq: number, date: string,
     return {
       ...s,
       receipts: [...s.receipts, receipt],
-      payments: [...s.payments.filter((p) => p.inv !== v.no), payment],
+      /* ทุกงวดใช้เลขเดียวกัน — แตะเฉพาะงวดนี้ ไม่งั้นงวดก่อนถูกทับ (รอบที่ 303) */
+      payments: [...s.payments.filter((p) => p.inv !== v.no || p.seq !== v.seq), payment],
       invoices: s.invoices.map((x) =>
-        x.no === invoiceNo
+        x.no === invoiceNo && x.seq === seq
           ? { ...x, outstanding: left, status: left > 0 ? ("partial" as const) : ("paid" as const) }
           : x,
       ),

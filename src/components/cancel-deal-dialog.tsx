@@ -35,6 +35,7 @@ export function CancelDealDialog({
   const [note, setNote] = useState("");
   const [warn, setWarn] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const acc = useAcc();
   /* ลูกค้าจ่ายมาแล้วเท่าไร — ตัวเลขนี้กลายเป็นเพดานงานที่ทีมต้องทำต่อ (รอบที่ 140) */
   const paid = dealPaidAmount(acc, dealNo);
@@ -42,9 +43,11 @@ export function CancelDealDialog({
   function confirm() {
     if (!why.trim()) return setWarn(true);
     setBusy(true);
+    setFailed(false);
     void cancelDealFlow(dealNo, why, by, note).then((r) => {
       setBusy(false);
       if (r.ok) onClose();
+      else setFailed(true);
     });
   }
 
@@ -95,6 +98,11 @@ export function CancelDealDialog({
         className="field-control mt-1.5 w-full rounded-[11px] px-3 py-2.5 text-[13.5px]"
       />
       {warn && <p className="mt-2 text-[12.5px] text-destructive">ใส่เหตุผลก่อนยกเลิก</p>}
+      {failed && (
+        <p className="mt-2 text-[12.5px] text-destructive">
+          ยกเลิกไม่สำเร็จ — ดีลนี้อาจถูกยกเลิกไปแล้ว หรือรับเงินแล้วจึงต้องให้ฝ่ายบัญชียกเลิก โหลดหน้าใหม่แล้วตรวจอีกครั้ง
+        </p>
+      )}
       {/* ไม่บังคับ — ว่างไว้ก็ยกเลิกได้ ป้ายกำกับจึงไม่มีดอกจัน */}
       <label className="mt-4 block text-[12.5px] font-semibold text-muted-foreground" htmlFor="cancel-note">
         บันทึกเพิ่มเติม (ไม่บังคับ)

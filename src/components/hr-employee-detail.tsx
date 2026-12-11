@@ -714,7 +714,7 @@ function LeaveQuotaTab({ emp }: { emp: Employee }) {
  * ระบบจะคิดว่าทุกคนยังมีสิทธิ์เต็ม แล้วอนุมัติเกินสิทธิ์โดยไม่มีใครรู้
  * ใบที่บันทึกทางนี้เป็น "อนุมัติแล้ว" ตั้งแต่ต้น เพราะมันเกิดขึ้นจริงไปแล้ว
  */
-function PastLeave({ emp, types }: { emp: Employee; types: string[] }) {
+export function PastLeave({ emp, types }: { emp: Employee; types: string[] }) {
   const [type, setType] = useState(types[0] ?? "");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -849,4 +849,5 @@ const SAY: Record<string, string> = {
   bad_type: "ประเภทการลานี้ปิดใช้งานอยู่",
   period_closed: "วันที่นี้อยู่ในรอบเงินเดือนที่ปิดแล้ว แก้ย้อนหลังไม่ได้",
   leave_overlap: "ช่วงวันนี้ซ้อนกับใบลาที่มีอยู่แล้ว",
+  own_record: "บันทึกลาให้ตัวเองไม่ได้ — ให้ผู้บริหารทำแทน",
 };

@@ -1,7 +1,7 @@
 "use client";
 
 import { signedIn, supabase } from "./client";
-import { myId, nameById } from "./people";
+import { myId } from "./people";
 import { todayIso } from "../format";
 import type {
   Activity,
@@ -269,48 +269,33 @@ export async function sbUpdateCustomer(code: string, patch: Partial<Customer>): 
   return { ok: true };
 }
 
-/**
+/*
  * เปลี่ยนสถานะหรือเปลี่ยนตัวผู้ดูแล พร้อมลงประวัติในคำสั่งเดียวกัน
  * ทุกทางที่เปลี่ยนสองเรื่องนี้ต้องผ่านตัวนี้ จะได้มีร่องรอยเสมอ (เหมือน moveCustomer ฝั่งหน้าจอ)
+ *
+ * ทำในฐานข้อมูลทั้งก้อน (รอบที่ 305) — แก้สองช่องนี้ตรง ๆ หรือเขียนประวัติเองไม่ได้แล้ว
+ * ค่าเดิมและชื่อคนทำ ฐานข้อมูลเป็นคนใส่
  */
 export async function sbMoveCustomer(input: {
   code: string;
   kind: "status" | "owner";
-  from: string;
   to: string;
   reason: string;
-  /** ปิดการขายแล้วเปลี่ยนรหัสจาก LEAD- เป็น CUS- — ส่งรหัสใหม่มาด้วย */
-  newCode?: string;
 }): Promise<CrmWrite> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
   const id = await idOf(input.code);
   if (!id) return { ok: false, reason: "not_found" };
 
-  const patch: Record<string, unknown> =
-    input.kind === "status"
-      ? { status: input.to, closed_reason: input.to === "รอนัดหมาย" ? "" : input.reason }
-      : { owner: input.to };
-  if (input.newCode && input.newCode !== input.code) {
-    patch.code = input.newCode;
-    patch.lead_code = input.code;
-  }
-
-  const up = await sb.from("customers").update(patch).eq("id", id);
-  if (up.error) return { ok: false, reason: sayWhy(up.error.message) };
-
-  const me = myId();
-  const log = await sb.from("customer_changes").insert({
-    customer_id: id,
-    kind: input.kind,
-    from_value: input.from,
-    to_value: input.to,
-    reason: input.reason,
-    by_name: me ? nameById(me) : "",
-    by_id: me,
+  const got = await sb.rpc("move_customer", {
+    p_customer: id,
+    p_kind: input.kind,
+    p_to: input.to,
+    p_reason: input.reason,
   });
-  if (log.error) return { ok: false, reason: sayWhy(log.error.message) };
-  return { ok: true, code: input.newCode ?? input.code };
+  if (got.error) return { ok: false, reason: sayWhy(got.error.message) };
+  const out = got.data as { ok?: boolean; reason?: string } | null;
+  return out?.ok ? { ok: true, code: input.code } : { ok: false, reason: out?.reason ?? "denied" };
 }
 
 export async function sbLogActivity(input: {
@@ -827,12 +812,15 @@ export async function sbAddQuotation(input: {
   if (got.error) return { ok: false, reason: sayWhy(got.error.message) };
   const made = (got.data as { no: string }).no;
 
-  /* ใบเดิมกลายเป็น "แทนที่แล้ว" และจำว่าถูกแทนด้วยใบไหน */
+  /* ใบเดิมจำว่าถูกแทนด้วยใบไหน และกลายเป็น "แทนที่แล้ว"
+     ใบที่ลูกค้าตอบรับแล้วสถานะต้องนิ่ง (ฐานข้อมูลกันไว้ รอบที่ 303) จึงแยกเป็นสองคำสั่ง */
   if (input.replaces) {
     await sb
       .from("quotations")
       .update({ status: "แทนที่แล้ว", replaced_by: made })
-      .eq("no", input.replaces);
+      .eq("no", input.replaces)
+      .neq("status", "ตอบรับ");
+    await sb.from("quotations").update({ replaced_by: made }).eq("no", input.replaces).eq("status", "ตอบรับ");
   }
   return { ok: true, code: made };
 }
@@ -923,10 +911,9 @@ export async function sbAttachContract(
 export async function sbMarkJobsDelivered(dealNo: string): Promise<CrmWrite> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
-  const deal = await sb.from("deals").select("id").eq("no", dealNo).maybeSingle();
-  const id = (deal.data as { id?: string } | null)?.id;
-  if (!id) return { ok: false, reason: "not_found" };
-  const got = await sb.from("job_orders").update({ status: "ส่งมอบ" }).eq("deal_id", id);
+  /* คนปิดงานคือ PM ซึ่งเขียนใบสั่งงานตรงไม่ได้ — ฐานข้อมูลตรวจสิทธิ์และตรวจว่าโปรเจคปิดครบเอง (รอบที่ 303) */
+  const got = await sb.rpc("deliver_job", { p_deal: dealNo });
   if (got.error) return { ok: false, reason: sayWhy(got.error.message) };
-  return { ok: true };
+  const out = got.data as { ok?: boolean; reason?: string } | null;
+  return out?.ok ? { ok: true } : { ok: false, reason: out?.reason ?? "unknown" };
 }

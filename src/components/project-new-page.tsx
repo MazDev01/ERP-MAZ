@@ -85,12 +85,14 @@ function Body() {
   const router = useRouter();
   const me = useProfile();
   const [opening, setOpening] = useState(false);
+  const [failed, setFailed] = useState(false);
   /* ต้องมีชื่อโปรเจคกับงานอย่างน้อยหนึ่งงาน ไม่งั้นเปิดไปก็เป็นโปรเจคเปล่า */
   const missing = !project.name.trim() ? "ตั้งชื่อโปรเจคก่อน" : count.tasks === 0 ? "เพิ่มงานอย่างน้อยหนึ่งงานก่อน" : "";
 
   async function openProject() {
     if (missing || opening) return;
     setOpening(true);
+    setFailed(false);
     /* เฟสของร่างไม่มีวันเริ่ม-จบของตัวเอง ใช้ช่วงของโปรเจคไปก่อน แก้ได้ในหน้าวางแผน
        ต่อฐานข้อมูลแล้วเลขที่โปรเจคมาจากฐานข้อมูล ต้องรอคำตอบก่อนจึงพาไปหน้าโปรเจคได้ */
     const pj = await createOwnProject({
@@ -107,10 +109,15 @@ function Body() {
     });
     /* ไฟล์กับรูปที่แนบไว้ในร่าง — ส่งขึ้นถังของระบบแล้วผูกกับโปรเจคที่เพิ่งเปิด (รอบที่ 111)
        ของเดิมไฟล์ค้างอยู่ใน IndexedDB ของเครื่องนี้ ทีมบนเครื่องอื่นไม่เคยได้เห็น */
-    if (pj) await handOverFiles(pj, me.name);
+    /* เปิดไม่สำเร็จคือไม่มีอะไรถูกสร้าง ร่างต้องยังอยู่ให้กดใหม่ได้ */
+    if (!pj) {
+      setFailed(true);
+      setOpening(false);
+      return;
+    }
+    await handOverFiles(pj, me.name);
     resetNewProject();
-    if (pj) router.push(projectHref(pj));
-    else setOpening(false);
+    router.push(projectHref(pj));
   }
 
   return (
@@ -155,6 +162,11 @@ function Body() {
       </div>
       {missing && (
         <p className="text-[12.5px] text-muted-foreground">ยังเปิดเป็นโปรเจคไม่ได้ — {missing}</p>
+      )}
+      {failed && (
+        <p role="alert" className="rounded-[11px] bg-[var(--destructive-soft)] px-3.5 py-2.5 text-[13px] font-semibold text-destructive">
+          เปิดโปรเจคไม่สำเร็จ ร่างยังอยู่ ลองใหม่อีกครั้ง
+        </p>
       )}
 
       {/* มือถือ: สลับดูทีละส่วน */}

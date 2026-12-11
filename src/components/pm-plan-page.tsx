@@ -38,6 +38,7 @@ import {
   type TeamRole,
 } from "@/lib/pm-data";
 import {
+  clearPlanDraft,
   confirmPlan,
   memberOf,
   replanProject,
@@ -202,6 +203,9 @@ export function PmPlanPage() {
   /* ทีมจากทะเบียนเดียวกับฝ่ายบุคคล — คนที่พ้นสภาพแล้วมอบหมายงานใหม่ไม่ได้ */
   const team = useTeam().filter((m) => !m.left);
   const [bulkWho, setBulkWho] = useState(team[0]?.id ?? "");
+  const [saving, setSaving] = useState(false);
+  /* บันทึกแผนไม่ผ่าน — ผูกกับเลขโปรเจค สลับไปงานอื่นแล้วข้อความไม่ตามไป */
+  const [saveFailed, setSaveFailed] = useState<{ pj: string; message: string } | null>(null);
   const [open, setOpen] = useState<Spot | null>(null);
   const [doc, setDoc] = useState<"quo" | "prop" | null>(null);
   /* แก้ชื่อโปรเจคและแนบเอกสารเพิ่มได้จากหน้านี้ (ยกมาจากระบบต้นฉบับ) */
@@ -244,6 +248,12 @@ export function PmPlanPage() {
     /* ลำดับเปลี่ยน คีย์ของใบที่ติ๊กไว้จึงชี้ผิดใบ ล้างทิ้งดีกว่ามอบหมายผิดคน */
     setPicked({});
   }
+
+  /* ใบที่ส่งงานหรือมีผลตรวจแล้วเอาออกจากแผนไม่ได้ ฐานข้อมูลกันอยู่ ตรงนี้บอกก่อนจะลบ */
+  const sentBefore = (t: Draft) => {
+    const old = t.from !== undefined ? job?.project?.tasks[t.from] : undefined;
+    return Boolean(old && (old.subs?.length || old.reviews?.length));
+  };
 
   const flat = plan.flat();
   const noWho = flat.filter((t) => !t.whos.length).length;
@@ -311,8 +321,8 @@ export function PmPlanPage() {
       )
     : { s: job.planStart, e: job.planEnd };
 
-  function confirm() {
-    if (!job || problems.length) return;
+  async function confirm() {
+    if (!job || problems.length || saving) return;
     const tasks: PlannedTask[] = [];
     plan.forEach((list, pi) =>
       list.forEach((t) =>
@@ -335,15 +345,20 @@ export function PmPlanPage() {
       start: ph.start,
       end: ph.end,
     }));
-    if (job.project) {
-      /* โปรเจคที่เดินงานอยู่ — บันทึกแผนใหม่แล้วกลับไปหน้าโปรเจคนั้น (ร่างถูกล้างในสโตร์แล้ว) */
-      replanProject(job.pj, tasks, outPhases);
-      router.push(projectHref(job.pj));
+    setSaving(true);
+    setSaveFailed(null);
+    /* โปรเจคที่เดินงานอยู่ — บันทึกแผนใหม่แล้วกลับไปหน้าโปรเจคนั้น (ร่างถูกล้างในสโตร์แล้ว) */
+    const res = job.project
+      ? await replanProject(job.pj, tasks, outPhases)
+      : await confirmPlan(job.pj, tasks, `${me.name} (PM)`, outPhases);
+    setSaving(false);
+    /* ไม่ผ่านต้องอยู่หน้าเดิม ร่างยังอยู่ให้แก้แล้วกดใหม่ */
+    if (!res.ok) {
+      setSaveFailed({ pj: job.pj, message: res.message });
       return;
     }
-    confirmPlan(job.pj, tasks, `${me.name} (PM)`, outPhases);
     /* ยืนยันแล้วกลับไปหน้ารายการโปรเจคตามต้นแบบ — โฟลเดอร์ของงานนี้โผล่ในรายการทันที */
-    router.push("/pm/projects");
+    router.push(job.project ? projectHref(job.pj) : "/pm/projects");
   }
 
   return (
@@ -379,7 +394,7 @@ export function PmPlanPage() {
           </Select>
           {!ro && <button
             type="button"
-            disabled={problems.length > 0}
+            disabled={problems.length > 0 || saving}
             title={problems.length ? problems.join("\n") : "ส่งแผนงานให้ทีม"}
             onClick={confirm}
             /* มือถือ: ปุ่มหลักของหน้าลอยเต็มความกว้างเหนือแถบล่าง กดได้ทุกเมื่อไม่ต้องเลื่อนกลับขึ้นไปหา */
@@ -394,6 +409,27 @@ export function PmPlanPage() {
         </div>
       </div>
       <ReadOnlyNote />
+
+      {saveFailed?.pj === job.pj && (
+        <div role="alert" className="flex flex-wrap items-center gap-2.5 rounded-[11px] bg-[var(--destructive-soft)] px-3.5 py-2.5 text-[13px] font-semibold text-destructive">
+          <span className="min-w-0 flex-1 break-words">บันทึกแผนไม่สำเร็จ: {saveFailed.message}</span>
+          {draft && (
+            <button
+              type="button"
+              className="btn glass-thin btn-mini"
+              title="ทิ้งสิ่งที่แก้ค้างไว้ แล้วเริ่มจากแผนที่ใช้อยู่"
+              onClick={() => {
+                void clearPlanDraft(job.pj);
+                setSaveFailed(null);
+                setPicked({});
+                setOpen(null);
+              }}
+            >
+              ทิ้งร่างนี้
+            </button>
+          )}
+        </div>
+      )}
 
       {/* ร่างแผนบันทึกเองตั้งแต่ตอนแก้ — บอกให้เห็นว่ามีร่างค้างอยู่และแก้ล่าสุดเมื่อไร */}
       {draft && (
@@ -664,7 +700,7 @@ export function PmPlanPage() {
         {!ro && (
           <button
             type="button"
-            disabled={problems.length > 0}
+            disabled={problems.length > 0 || saving}
             onClick={confirm}
             className="btn solid btn-solid mt-4 h-[50px] w-full justify-center rounded-[14px]! text-[15px] sm:hidden disabled:cursor-not-allowed disabled:border disabled:border-border disabled:bg-card disabled:bg-none disabled:text-muted-foreground disabled:shadow-none"
           >
@@ -717,6 +753,7 @@ export function PmPlanPage() {
           phases={phases}
           index={phaseEdit}
           taskCount={phaseEdit >= 0 ? (plan[phaseEdit]?.length ?? 0) : 0}
+          lockedCount={phaseEdit >= 0 ? (plan[phaseEdit]?.filter(sentBefore).length ?? 0) : 0}
           onClose={() => setPhaseEdit(null)}
           onDelete={() => {
             edit((b) => {
@@ -769,6 +806,7 @@ export function PmPlanPage() {
           color={phaseColor(open.phase)}
           spot={open}
           task={plan[open.phase][open.index]}
+          locked={sentBefore(plan[open.phase][open.index])}
           count={plan[open.phase].length}
           onClose={() => setOpen(null)}
           pj={job.pj}
@@ -828,6 +866,7 @@ function PhaseDialog({
   phases,
   index,
   taskCount,
+  lockedCount,
   onClose,
   onSave,
   onDelete,
@@ -837,6 +876,8 @@ function PhaseDialog({
   index: number;
   /** จำนวนงานในเฟสนี้ — ลบเฟสแล้วงานข้างในหายไปด้วย ต้องบอกก่อน */
   taskCount: number;
+  /** งานในเฟสที่ส่งตรวจแล้ว — มีสักใบก็ลบเฟสไม่ได้ */
+  lockedCount: number;
   onClose: () => void;
   onSave: (v: { name: string; start: string; end: string }) => void;
   onDelete: () => void;
@@ -867,15 +908,24 @@ function PhaseDialog({
             <button
               type="button"
               className={`btn glass-thin mr-auto ${delAsk ? "!border-destructive !text-destructive" : ""}`}
-              title={taskCount ? `ลบเฟสนี้พร้อมงาน ${taskCount} ใบข้างใน` : "ลบเฟสนี้"}
+              disabled={lockedCount > 0}
+              title={
+                lockedCount
+                  ? `มีงานที่ส่งตรวจแล้ว ${lockedCount} ใบ ลบเฟสไม่ได้`
+                  : taskCount
+                    ? `ลบเฟสนี้พร้อมงาน ${taskCount} ใบข้างใน`
+                    : "ลบเฟสนี้"
+              }
               onClick={() => (delAsk ? onDelete() : setDelAsk(true))}
             >
               <TrashIcon className="size-[14px]" strokeWidth={2.2} />
-              {delAsk
-                ? taskCount
-                  ? `กดอีกครั้ง ลบพร้อมงาน ${taskCount} ใบ`
-                  : "กดอีกครั้งเพื่อลบ"
-                : "ลบเฟสนี้"}
+              {lockedCount
+                ? "มีงานส่งตรวจแล้ว"
+                : delAsk
+                  ? taskCount
+                    ? `กดอีกครั้ง ลบพร้อมงาน ${taskCount} ใบ`
+                    : "กดอีกครั้งเพื่อลบ"
+                  : "ลบเฟสนี้"}
             </button>
           )}
           <button type="button" className="btn glass-thin" onClick={onClose}>
@@ -1445,6 +1495,7 @@ function TaskDialog({
   spot,
   task,
   count,
+  locked,
   pj,
   onClose,
   onEdit,
@@ -1461,6 +1512,8 @@ function TaskDialog({
   onEdit: (fn: (t: Draft) => void) => void;
   /** ลบงานนี้ออกจากแผน (เจ้าของสั่ง 29 ก.ย. 2569 — ของเดิมเพิ่มได้แต่เอาออกไม่ได้) */
   onDelete: () => void;
+  /** ส่งงานหรือมีผลตรวจแล้ว ลบไม่ได้ */
+  locked: boolean;
 }) {
   const team = useTeam().filter((m) => !m.left);
   /* วันลาของทีม — อนุมัติแล้ว (ใบลาจริง + ทะเบียนฝ่ายบุคคล) และใบที่ยื่นไว้รออนุมัติ (ต้นแบบ PM_LEAVE_PENDING) */
@@ -1516,15 +1569,18 @@ function TaskDialog({
           <button
             type="button"
             className={`btn glass-thin ${delAsk ? "!border-destructive !text-destructive" : ""}`}
+            disabled={locked}
             title={
-              task.from !== undefined
-                ? "งานนี้อยู่ในโปรเจคจริงแล้ว ลบออกจากแผนแล้วงานและไฟล์ที่ส่งไว้จะหายไปด้วย"
-                : "ลบงานนี้ออกจากแผน"
+              locked
+                ? "งานนี้ส่งตรวจแล้ว ลบออกจากแผนไม่ได้ ถ้าไม่ต้องทำต่อให้ตรวจผ่านเพื่อปิดใบ"
+                : task.from !== undefined
+                  ? "งานนี้อยู่ในโปรเจคจริงแล้ว ลบออกจากแผนแล้วโจทย์และไฟล์ของงานจะหายไปด้วย"
+                  : "ลบงานนี้ออกจากแผน"
             }
             onClick={() => (delAsk ? onDelete() : setDelAsk(true))}
           >
             <TrashIcon className="size-[14px]" strokeWidth={2.2} />
-            {delAsk ? "กดอีกครั้งเพื่อลบ" : "ลบงานนี้"}
+            {locked ? "ส่งตรวจแล้ว ลบไม่ได้" : delAsk ? "กดอีกครั้งเพื่อลบ" : "ลบงานนี้"}
           </button>
           <button type="button" className="btn solid btn-solid" onClick={onClose}>
             <CheckIcon className="size-[14px]" strokeWidth={2.3} />

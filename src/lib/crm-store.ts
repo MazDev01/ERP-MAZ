@@ -391,7 +391,7 @@ export async function takeOverLead(code: string, reason: string) {
   if (live) {
     const now = snapshot().customers.find((c) => c.code === code);
     if (!now || now.owner === currentProfile().name) return;
-    await sbMoveCustomer({ code, kind: "owner", from: now.owner, to: currentProfile().name, reason });
+    await sbMoveCustomer({ code, kind: "owner", to: currentProfile().name, reason });
     refreshParties();
     return;
   }
@@ -514,7 +514,7 @@ export async function logActivity(input: {
 async function moveLead(code: string, to: CustomerStatus, reason: string) {
   const now = snapshot().customers.find((c) => c.code === code);
   if (!now || now.status === to) return;
-  await sbMoveCustomer({ code, kind: "status", from: now.status, to, reason });
+  await sbMoveCustomer({ code, kind: "status", to, reason });
   refreshParties();
 }
 
@@ -886,7 +886,7 @@ export async function acceptQuotation(id: string) {
       no: q.no,
       scope: firstLine(q.body),
       delivery: addDays(today(), 45),
-      jobOwner: "ศิริกร (AE)",
+      jobOwner: "", /* ฐานข้อมูลตั้งเป็นคนขายของดีล (รอบที่ 303) */
     });
     refreshParties();
     return got.ok && got.deal ? got.deal : "";
@@ -923,7 +923,7 @@ export async function acceptQuotation(id: string) {
       id: newId("J"),
       dealNo,
       no: nextNo(settings().docs.jobOrder, s.jobOrders.map((j) => j.no)),
-      owner: "ศิริกร (AE)",
+      owner: deal.seller ?? "",
       item: scope,
       due: delivery,
       status: "สร้างแล้ว",
@@ -960,11 +960,14 @@ export async function attachContract(dealNo: string, c: DealContract) {
 }
 
 /** คืนยอดที่ลูกค้าจ่ายมาแล้ว — มากกว่า 0 แปลว่างานฝั่ง PM ทำต่อเท่ายอดนั้น (รอบที่ 140) */
-export async function cancelDeal(no: string, c: DealCancel): Promise<{ paid: number; capped: boolean }> {
+export async function cancelDeal(
+  no: string,
+  c: DealCancel,
+): Promise<{ ok: boolean; paid: number; capped: boolean }> {
   if (live) {
     const res = await sbCancelDeal(no, c.why, c.by);
     refreshParties();
-    return { paid: res.ok ? (res.paid ?? 0) : 0, capped: res.ok ? Boolean(res.capped) : false };
+    return { ok: res.ok, paid: res.ok ? (res.paid ?? 0) : 0, capped: res.ok ? Boolean(res.capped) : false };
   }
   store.update((s) => {
     const deal = s.deals.find((d) => d.no === no && d.status === "ปิดการขาย");
@@ -989,7 +992,7 @@ export async function cancelDeal(no: string, c: DealCancel): Promise<{ paid: num
       : moveCustomer(next, deal.customerCode, "รอนัดหมาย", `ดีล ${no} ถูกยกเลิก · ${c.why}`);
   });
   /* โหมดไม่มีฐานข้อมูลยังไม่รู้ยอดที่จ่ายจริง — สายงานคิดจากสโตร์บัญชีให้แทน */
-  return { paid: 0, capped: false };
+  return { ok: true, paid: 0, capped: false };
 }
 
 /**

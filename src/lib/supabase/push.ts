@@ -244,7 +244,7 @@ export async function notifyDoc(kind: Kind, id: string, asSystem = false): Promi
   if (!sb) return { ok: false, reason: "no_backend" };
   if (!TABLE[kind] || !id) return { ok: false, reason: "bad_doc" };
 
-  const { data } = await sb
+  const { data, error } = await sb
     .from(TABLE[kind])
     .select("id, no, employee_id, status, approver_role")
     .eq("id", id)
@@ -253,9 +253,14 @@ export async function notifyDoc(kind: Kind, id: string, asSystem = false): Promi
     | { id: string; no: string | null; employee_id: string; status: string; approver_role: string }
     | null;
   if (!doc) {
-    /* ใบไม่มีอยู่แล้ว — ยิงซ้ำอีกกี่ครั้งก็ไม่เจอ ปิดงานในคิวทิ้งเลย */
-    const sv = adminSupabase();
-    if (sv) await sv.rpc("push_drop", { p_doc: id });
+    /*
+     * ใบไม่มีอยู่แล้ว — ยิงซ้ำอีกกี่ครั้งก็ไม่เจอ ปิดงานในคิวทิ้งเลย
+     *
+     * เฉพาะทางของระบบ ซึ่งอ่านด้วยกุญแจระบบจึงแปลว่าไม่มีจริง (รอบที่ 305)
+     * ทางของผู้ใช้อ่านผ่าน RLS "ไม่เจอ" อาจแปลว่าไม่มีสิทธิ์เห็นเท่านั้น
+     * ของเดิมปิดคิวให้เหมือนกัน ใครรู้ uuid ของใบคนอื่นก็ลบการแจ้งเตือนของเขาได้
+     */
+    if (asSystem && !error) await sb.rpc("push_drop", { p_doc: id });
     return { ok: false, reason: "no_doc" };
   }
 

@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState } from "react";
 import { projectHref } from "@/lib/pm-data";
 import { reviewTask } from "@/lib/pm-store";
 import { fetchMyReviews, type MyReviewRow } from "@/lib/supabase/pm";
+import { openFileInTab } from "@/lib/supabase/files";
 import { hasBackend } from "@/lib/supabase/env";
 import { thaiDate } from "@/lib/format";
 import { ClockIcon, TasksIcon } from "./icons";
@@ -90,6 +91,24 @@ export function MyReviewsPage() {
                 {r.doers.length ? ` · ผู้ทำ ${r.doers.join(", ")}` : ""}
               </p>
               {r.note && <p className="mt-1.5 text-[12.5px]">{r.note}</p>}
+              {r.files?.length ? (
+                <p className="mt-1.5 flex flex-wrap gap-1.5">
+                  {r.files.map((f) => (
+                    <button
+                      key={f.path}
+                      type="button"
+                      className="btn glass-thin btn-mini"
+                      onClick={() =>
+                        void openFileInTab(f.path).then((ok) => {
+                          if (!ok) setToast("เปิดไฟล์ไม่ได้ ลองใหม่อีกครั้ง");
+                        })
+                      }
+                    >
+                      {f.name}
+                    </button>
+                  ))}
+                </p>
+              ) : null}
               <p className="mt-1.5 text-[12px] text-muted-foreground">
                 ผู้ตรวจ {r.reviewers.map((x) => `${x.name}${x.ok ? " ✓" : ""}`).join(" · ")}
               </p>
