@@ -105,8 +105,16 @@ export type Notice = {
   title: string;
   detail: string;
   href: string;
-  /** วันที่ที่เรื่องนี้อ้างถึง ใช้เรียงลำดับ */
+  /** วันที่ที่เรื่องนี้อ้างถึง ใช้เรียงลำดับ — ไม่ใช่กำหนดส่ง */
   date: string;
+  /**
+   * กำหนดที่ต้องทำให้เสร็จ (ถ้าเรื่องนี้มี) — การ์ด "ต้องทำ" ขึ้นป้าย "อีก/เลย N วัน" จากช่องนี้เท่านั้น
+   *
+   * รอบที่ 300 หน้าแรกของฝ่ายบุคคลขึ้น "เลย 1319 วัน" ให้การ์ด "เอกสารพนักงานยังไม่ครบ"
+   * เพราะการ์ดเอา date (วันเริ่มงานของพนักงาน) ไปอ่านเป็นกำหนดส่ง
+   * เรื่องที่ไม่มีกำหนดจริงต้องไม่มีช่องนี้ แล้วการ์ดจะไม่ขึ้นป้ายเลย
+   */
+  due?: string;
 };
 
 export function buildNotices(input: {
@@ -209,6 +217,7 @@ export function buildNotices(input: {
         (late > 0 ? ` · เลยกำหนด ${late} วัน` : " · ถึงกำหนดวันนี้"),
       href: `/leads/${a.customerCode}`,
       date: a.followUp,
+      due: a.followUp,
     });
   }
 
@@ -248,6 +257,7 @@ export function buildNotices(input: {
       detail: `${baht(quotationTotals(q).grand)} บาท · ${left === 0 ? "หมดอายุวันนี้" : `เหลืออีก ${left} วัน`}`,
       href: `/quotations/${encodeURIComponent(q.no)}`,
       date: quotationValidUntil(q),
+      due: quotationValidUntil(q),
     });
   }
 
@@ -265,6 +275,7 @@ export function buildNotices(input: {
       detail: `${p.assignee} · ${late > 0 ? `เลยกำหนดส่ง ${late} วัน` : "ครบกำหนดส่งวันนี้"}`,
       href: findLink("/presales", p.no),
       date: p.due,
+      due: p.due,
     });
   }
 
@@ -488,6 +499,7 @@ export function buildNotices(input: {
             (p.status === "done" ? " · โปรเจคปิดว่าส่งมอบแล้ว" : ""),
           href: projectHref(p.pj),
           date: t.due,
+          due: t.due,
         });
       }
     }
@@ -601,6 +613,7 @@ export function buildNotices(input: {
                 : `เหลืออีก ${-over} วัน · กำหนดส่ง ${thaiDate(t.due)}`,
             href: `${findLink("/my-tasks", t.name)}&stage=recv`,
             date: t.due,
+            due: t.due,
           });
         }
       }
@@ -649,6 +662,7 @@ export function buildNotices(input: {
             : `อีก ${left} วันครบกำหนด · ${thaiDate(end)}`,
         href: `/hr/employees?find=${encodeURIComponent(e.name)}`,
         date: end,
+        due: end,
       });
     }
 
@@ -765,6 +779,7 @@ export function buildNotices(input: {
           (over > 0 ? `เกินกำหนด ${over} วัน` : over === 0 ? "ครบกำหนดวันนี้" : `เหลืออีก ${-over} วัน`),
         href: findLink("/acc/billing", v.no),
         date: v.due,
+        due: v.due,
       });
     }
     /* งวดที่ออกใบแจ้งหนี้ได้แล้วแต่ยังไม่ได้ออก — เงินยังไม่เริ่มเดินจนกว่าจะวางบิล */

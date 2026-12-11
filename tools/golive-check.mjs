@@ -38,8 +38,8 @@ try {
     if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, "");
   }
 } catch {
-  /* อ่านไฟล์ตั้งค่าไม่ได้ก็ยังเดินต่อ — ข้อ 2, 4, 5, 9, 10 ที่ต้องใช้ฐานข้อมูลจะกลายเป็นแดงเอง */
-  console.error("อ่าน .env.local ไม่ได้ — ข้อที่ต้องต่อฐานข้อมูล (2, 4, 5, 9, 10) จะเป็นแดง");
+  /* อ่านไฟล์ตั้งค่าไม่ได้ก็ยังเดินต่อ — ข้อ 2, 4, 5, 9, 10, 11 ที่ต้องใช้ฐานข้อมูลจะกลายเป็นแดงเอง */
+  console.error("อ่าน .env.local ไม่ได้ — ข้อที่ต้องต่อฐานข้อมูล (2, 4, 5, 9, 10, 11) จะเป็นแดง");
 }
 
 /* ไฟล์ที่ขึ้น git ทั้งหมด ใช้เป็นขอบเขตการค้น */
@@ -161,9 +161,9 @@ const noLeakList = leakedPw.length === 0;
   }
 }
 
-/* ── ต่อฐานข้อมูลสำหรับข้อ 2, 4, 5, 9, 10 ── */
+/* ── ต่อฐานข้อมูลสำหรับข้อ 2, 4, 5, 9, 10, 11 ── */
 if (!env.DATABASE_URL) {
-  console.error("ไม่เจอ DATABASE_URL ใน .env.local — ข้อที่ต้องใช้ฐานข้อมูล (2, 4, 5, 9, 10) จะเป็นแดง");
+  console.error("ไม่เจอ DATABASE_URL ใน .env.local — ข้อที่ต้องใช้ฐานข้อมูล (2, 4, 5, 9, 10, 11) จะเป็นแดง");
 }
 const sql = postgres(env.DATABASE_URL, { max: 1, prepare: false, onnotice: () => {} });
 
@@ -279,9 +279,47 @@ try {
           ? `ปี ${be} ยังไม่มีวันหยุดในระบบ เหลือ ${h.days_left} วันก่อนขึ้นปีใหม่ — ลงที่ /admin/settings?s=holidays`
           : `ปี ${be} ยังว่าง แต่ยังไม่ถึง 1 ธ.ค. จึงยังไม่นับเป็นแดง (เหลือ ${h.days_left} วันก่อนขึ้นปีใหม่)`);
   }
+  /*
+   * ข้อ 10 · บัญชีทดสอบค้างอยู่ในระบบจริงไหม (รอบที่ 301)
+   *
+   * 10 ธ.ค. 2569 พบบัญชี audit-* 11 ใบบนระบบจริง ครบทุกบทบาทรวม ceo/gm/hr
+   * ใส่ตรงเข้า auth.users + user_accounts ด้วยกุญแจของระบบ จึงไม่มีร่องรอยใน audit_log
+   * และ must_change_password เป็น false ต่างจากบัญชีที่ฝ่ายบุคคลสร้างผ่านหน้าเว็บ
+   *
+   * บัญชีทดสอบที่ยังเข้าได้คือทางเข้าที่ไม่มีใครดูแล — ปิดหรือลบก่อนเปิดใช้งานจริง
+   * เทียบทั้งชื่อผู้ใช้ อีเมล ชื่อที่แสดง และทะเบียนพนักงาน เพราะชุดทดสอบทิ้งไว้ได้ทุกชั้น
+   */
+  {
+    const accs = await sql`
+      select a.username, a.status, coalesce(u.email, '') email, coalesce(a.display_name, '') display_name
+        from public.user_accounts a left join auth.users u on u.id = a.user_id`;
+    const emps = await sql`
+      select emp_no, trim(coalesce(first_name,'') || ' ' || coalesce(last_name,'')) name, status
+        from public.employees`;
+    /* ร่องรอยที่ชุดทดสอบทิ้งไว้ — โดเมนสงวนตาม RFC 2606 และคำนำหน้าที่สคริปต์ของเราใช้ */
+    const BAD_MAIL = /@(?:[\w.-]*\.)?(?:test|invalid|example|localhost)$|@example\.(?:com|net|org)$/i;
+    const BAD_NAME = /^(?:audit|qa|test|tmp|demo|dummy|sample)[-_]|(?:^|[-_])(?:test|ทดสอบ)(?:$|[-_])/i;
+    const BAD_SHOW = /(?:^|[^ก-๙\w])(?:AUDIT|TEST|QA|ทดสอบ)(?:$|[^ก-๙\w])/i;
+    const hit = [];
+    for (const a of accs) {
+      const why = BAD_NAME.test(a.username) ? "ชื่อผู้ใช้"
+        : BAD_MAIL.test(a.email) ? "อีเมล"
+          : BAD_SHOW.test(a.display_name) ? "ชื่อที่แสดง" : "";
+      if (why) hit.push(`${a.username} (${why}${a.status === "active" ? " · ยังเข้าได้" : ` · ${a.status}`})`);
+    }
+    const empHit = emps.filter((e) => BAD_NAME.test(e.emp_no) || BAD_SHOW.test(e.name) || /ทดสอบ/.test(e.name));
+    const live = hit.filter((h) => h.includes("ยังเข้าได้")).length;
+    add(10, "ไม่มีบัญชีทดสอบค้างในระบบจริง", hit.length === 0 && empHit.length === 0,
+      hit.length === 0 && empHit.length === 0
+        ? `ตรวจบัญชี ${accs.length} ใบ และทะเบียนพนักงาน ${emps.length} ใบ ไม่พบร่องรอยของชุดทดสอบ`
+        : `พบบัญชีทดสอบ ${hit.length} ใบ (เข้าได้อยู่ ${live} ใบ) และทะเบียนพนักงาน ${empHit.length} ใบ · ` +
+          `${hit.slice(0, 4).join(", ")}${hit.length > 4 ? " …" : ""}` +
+          `${empHit.length ? ` · พนักงาน ${empHit.slice(0, 4).map((e) => e.emp_no).join(", ")}` : ""}`);
+  }
+
 
   /*
-   * ข้อ 10 · งานตั้งเวลาครบตามที่ migration ประกาศไว้ (รอบที่ 305)
+   * ข้อ 11 · งานตั้งเวลาครบตามที่ migration ประกาศไว้ (รอบที่ 305)
    *
    * ฐานที่กู้จากไฟล์สำรองหรือสร้างใหม่ไม่ครบขั้น งานจะหายเงียบ ๆ — ไม่มีการเตือนตอกบัตร
    * ไม่ล้าง punch_sent · งานที่สร้างด้วยมือก็แดง เพราะสร้างระบบใหม่จาก repository แล้วจะหายไป
@@ -303,7 +341,7 @@ try {
     for (const j of jobs) {
       if (!want.some((w) => w.jobname === j.jobname)) bad.push(`${j.jobname ?? "(ไม่มีชื่อ)"} ไม่อยู่ในรายการ`);
     }
-    add(10, "งานตั้งเวลาครบตามที่ประกาศไว้", bad.length === 0,
+    add(11, "งานตั้งเวลาครบตามที่ประกาศไว้", bad.length === 0,
       bad.length === 0 ? `ครบ ${want.length} งาน` : bad.join(" · "));
   }
 } catch (e) {
@@ -315,7 +353,8 @@ try {
     [4, "ไม่มีบัญชีที่ไม่เคยเปลี่ยนรหัสและไม่ถูกบังคับให้เปลี่ยน"],
     [5, "ไม่มีชื่อคนจริงในไฟล์ข้อมูลตัวอย่าง"],
     [9, "วันหยุดของปีหน้าลงไว้แล้ว"],
-    [10, "งานตั้งเวลาครบตามที่ประกาศไว้"],
+    [10, "ไม่มีบัญชีทดสอบค้างในระบบจริง"],
+    [11, "งานตั้งเวลาครบตามที่ประกาศไว้"],
   ]) {
     if (!results.some((r) => r.no === no)) add(no, name, false, why);
   }

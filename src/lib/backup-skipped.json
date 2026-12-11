@@ -1,0 +1,21 @@
+{
+  "_": "ตารางใน public ที่ตั้งใจไม่สำรอง · เหตุผลเต็มอยู่ใน src/app/api/backup/route.ts และ tools/RESTORE.md",
+  "_rule": "ตารางใหม่ต้องอยู่ใน backup-tables.json หรือไฟล์นี้ อย่างใดอย่างหนึ่ง · tools/ci/backup-coverage-test.mjs บังคับไว้",
+  "secret": [
+    "hook_config",
+    "push_devices",
+    "line_link_codes"
+  ],
+  "ephemeral": [
+    "punch_sent",
+    "push_outbox",
+    "push_sent",
+    "task_due_sent",
+    "notification_reads",
+    "talk_reads",
+    "api_rate",
+    "login_pairs",
+    "login_tries",
+    "review_tries"
+  ]
+}

@@ -35,6 +35,7 @@ import { useAcc } from "@/lib/acc-store";
 import { usePm } from "@/lib/pm-store";
 import { psBucket, psMine } from "@/lib/presales-work";
 import { useHr } from "@/lib/hr-store";
+import { useMySlipLines } from "@/lib/hr-link";
 import { claimOf, monthKey, useExpenseClaims } from "@/lib/expense-store";
 import { expectedInMinutes, formatMinutesOfDay } from "@/lib/work-schedule";
 import { pageTitle, type NavItem } from "@/lib/nav";
@@ -74,9 +75,13 @@ function iconKeyOf(href: string): keyof typeof ICONS {
 
 /**
  * ป้ายเวลาบนการ์ด "ต้องทำ" — บอกว่าเหลืออีกกี่วันหรือเลยมากี่วัน (ต้นแบบ home-presales.html)
- * ไม่มีวันที่ของเรื่องนั้นก็ไม่ต้องขึ้นป้าย
+ *
+ * อ่านจากช่อง due ของเรื่องนั้นเท่านั้น ไม่ใช่ช่อง date ที่มีไว้เรียงลำดับ (รอบที่ 301)
+ * เดิมอ่าน date ทำให้การ์ด "เอกสารพนักงานยังไม่ครบ" ขึ้น "เลย 1319 วัน"
+ * ซึ่งคือวันเริ่มงานของพนักงาน ไม่ใช่กำหนดส่งเอกสาร
+ * เรื่องที่ไม่มีกำหนดจริงจะไม่มีป้าย
  */
-function dueText(date: string) {
+function dueText(date?: string) {
   if (!date) return "";
   const d = daysBetween(todayIso(), date);
   if (d === 0) return "วันนี้";
@@ -502,10 +507,13 @@ export function MobileHome({
                     />
                     {/* ป้ายมุมขวาบน = เหลือเวลาอีกเท่าไร · ท้ายการ์ด = หน้าที่จะพาไป
                         (ต้นแบบ home-presales.html 2 ต.ค. 2569 — เดิมใส่ชื่อหมวดซ้ำกับท้ายการ์ด) */}
-                    <span className="absolute top-2.5 right-2.5 flex h-7 max-w-[calc(100%-20px)] items-center gap-1.5 rounded-full border border-white/45 bg-white/28 px-2.5 text-[12px] font-bold text-white backdrop-blur-[10px]">
-                      <Icon className="size-[13px] flex-none" strokeWidth={2.2} />
-                      <span className="min-w-0 truncate">{dueText(n.date)}</span>
-                    </span>
+                    {/* ไม่มีกำหนดจริงก็ไม่ต้องมีป้าย — ป้ายที่มีแต่ไอคอนยิ่งทำให้คนเดาว่าอะไรเลยกำหนด */}
+                    {dueText(n.due) && (
+                      <span className="absolute top-2.5 right-2.5 flex h-7 max-w-[calc(100%-20px)] items-center gap-1.5 rounded-full border border-white/45 bg-white/28 px-2.5 text-[12px] font-bold text-white backdrop-blur-[10px]">
+                        <Icon className="size-[13px] flex-none" strokeWidth={2.2} />
+                        <span className="min-w-0 truncate">{dueText(n.due)}</span>
+                      </span>
+                    )}
                     <span className="absolute inset-x-3 bottom-3 flex flex-col gap-2">
                       <span className="line-clamp-3 text-[15px] leading-tight font-bold">{n.title}</span>
                       <span className="flex items-center gap-1.5">
@@ -611,6 +619,9 @@ function MyToday() {
   const records = useSyncExternalStore(subscribeRecords, getRecordsSnapshot, getRecordsServerSnapshot);
   const leaveRecords = useLeaveRecords();
   const policy = useMyLeavePolicy();
+  const hr = useHr();
+  /* บรรทัดสลิปของตัวเองจากฐานข้อมูล — เห็นได้เฉพาะรอบที่เผยแพร่แล้ว ชุดเดียวกับหน้าสลิปของฉัน */
+  const mineLines = useMySlipLines();
   /*
    * การตอกบัตรของวันนี้มาจากที่เก็บในเครื่อง ฝั่งเซิร์ฟเวอร์จึงวาดว่า "ยังไม่ได้เช็คอิน" เสมอ
    * ถ้าอ่านค่าจริงตั้งแต่การวาดรอบแรกของเบราว์เซอร์ ข้อความสองฝั่งจะไม่ตรงกัน
@@ -634,11 +645,20 @@ function MyToday() {
         .map((t) => ({ type: t, left: leaveUsage(leaveRecords, t, period).remaining }))
     : [];
 
-  /* รอบสลิปล่าสุด = เดือนก่อนหน้าเดือนนี้ (รอบจ่ายปิดหลังสิ้นเดือน) */
-  const now = bkkNow();
-  const slipMonth = `${now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear()}-${String(
-    now.getMonth() === 0 ? 12 : now.getMonth(),
-  ).padStart(2, "0")}`;
+  /*
+   * รอบสลิปล่าสุด = รอบที่ "เผยแพร่แล้วจริง" ของกลุ่มจ่ายของเรา (รอบที่ 301)
+   *
+   * เดิมคิดจากเดือนก่อนหน้าเดือนนี้ตรง ๆ จึงขึ้น "รอบพฤศจิกายน" ให้ทุกคน
+   * ทั้งที่ระบบยังไม่มีสลิปแม้รอบเดียว กดเข้าไปเจอหน้าว่าง
+   * ไม่มีรอบที่เผยแพร่แล้วก็ไม่ต้องมีแถวนี้
+   */
+  const day = policy.type === "probat";
+  const slipMonth = hydrated
+    ? [
+        ...hr.slips.filter((sp) => (day ? sp.dayPublished : sp.published)).map((sp) => sp.month),
+        ...mineLines.filter((x) => (x.group === "day") === day).map((x) => x.month),
+      ].sort().at(-1) ?? ""
+    : "";
 
   return (
     <>
@@ -682,7 +702,7 @@ function MyToday() {
           </>
         )}
 
-        {policy.type !== "intern" && (
+        {policy.type !== "intern" && slipMonth !== "" && (
           <>
             <span className="mx-3.5 block h-px bg-[rgb(42_31_34/0.07)]" />
             <Link href="/payslip" className="flex items-center gap-3 px-3.5 py-3 text-foreground">
