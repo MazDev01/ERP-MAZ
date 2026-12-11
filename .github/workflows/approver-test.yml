@@ -330,6 +330,14 @@ jobs:
       - name: รายชื่อคนที่ผู้บริหารทำแทนได้
         run: node tools/ci/ceo-hr-staff-test.mjs --url "$DBURL"
 
+      # รอบที่ 311 — หน้าตั้งค่าบันทึกเองเมื่อหยุดแก้ (เจ้าของสั่ง 11 ธ.ค. 2569)
+      - name: หน้าตั้งค่าบันทึกเอง
+        run: node tools/ci/auto-save-settings-test.mjs
+
+      # รอบที่ 311 (ATT-SET-06) — เปลี่ยนกะเฉพาะบทบาทต้องมีร่องรอยในประวัติการตั้งค่า
+      - name: ประวัติการตั้งค่าบอกว่ากะของใครเปลี่ยน
+        run: node tools/ci/shift-log-test.mjs
+
       # รอบที่ 309 (#53 ข้อ 5) — ค่าน้ำมันแยกตามประเภทรถ
       - name: ค่าน้ำมันรถยนต์กับมอเตอร์ไซค์คนละอัตรา
         run: node tools/ci/bike-fuel-test.mjs --url "$DBURL"

@@ -69,8 +69,9 @@ function describeCarry(a: RateSettings, b: RateSettings) {
 
 export function AdminLeavePage() {
   const allLeave = useAllLeave();
-  const d = useSectionDraft("leave", "การลา", describe);
-  const c = useSectionDraft("rates", "การลา", describeCarry);
+  /* ยังกดบันทึกเอง — หน้านี้เขียนสิทธิ์วันลารายคนที่เก็บคนละที่ไปพร้อมกัน ต้องเรียงลำดับเอง */
+  const d = useSectionDraft("leave", "การลา", describe, () => "", false);
+  const c = useSectionDraft("rates", "การลา", describeCarry, () => "", false);
   /*
    * สิทธิ์เฉพาะบุคคลเคยบันทึกทันทีที่ออกจากช่อง ทั้งที่หน้านี้มีแถบบันทึกอยู่แล้ว
    * ผู้ใช้สั่ง 1 ธ.ค. 2569 ให้ทุกหน้าบันทึกทีเดียวทั้งหน้า จึงพักไว้เป็นร่างก่อน

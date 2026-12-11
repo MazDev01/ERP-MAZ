@@ -624,6 +624,14 @@ export function refreshSettings() {
  * แก้ค่าแล้วส่งขึ้นฐานข้อมูลทั้งก้อน
  * หน้าจอขยับทันทีเพื่อให้กดแล้วเห็นผล ถ้าฐานข้อมูลไม่รับจะคืนค่าเดิมกลับและบอกเหตุ
  */
+/*
+ * คิวการเขียน — ค่าตั้งค่าเก็บเป็นก้อนเดียวทั้งก้อน สองหมวดที่เขียนพร้อมกันจึงทับกันได้
+ * แต่ละก้อนอ่านค่าปัจจุบันตอนเริ่ม ใครถึงทีหลังก็เอาของเก่าไปทับของที่เพิ่งเขียน (ATT-P10)
+ * ตั้งแต่หน้าตั้งค่าบันทึกเองทุกหมวด (เจ้าของสั่ง 11 ธ.ค. 2569) โอกาสชนสูงขึ้นมาก
+ * จึงต่อคิวให้เขียนทีละก้อนเสมอ ก้อนถัดไปอ่านค่าหลังก้อนก่อนหน้าเขียนจบแล้ว
+ */
+let queue: Promise<unknown> = Promise.resolve();
+
 async function apply(
   fn: (s: SystemSettings) => SystemSettings,
   log?: { area: string; detail: string },
@@ -632,6 +640,15 @@ async function apply(
     store.update(fn);
     return { ok: true };
   }
+  const mine = queue.then(() => applyNow(fn, log), () => applyNow(fn, log));
+  queue = mine.catch(() => {});
+  return mine;
+}
+
+async function applyNow(
+  fn: (s: SystemSettings) => SystemSettings,
+  log?: { area: string; detail: string },
+): Promise<SettingsResult> {
 
   /*
    * เขียนขึ้นฐานข้อมูลก่อน แล้วค่อยขยับค่าในเครื่องเมื่อผ่าน
@@ -770,21 +787,11 @@ export function saveAttFrom(at: string, times: AttTimes, place: AttPlace, note: 
 }
 
 /*
- * กะเฉพาะบทบาท (เช่นแม่บ้าน 08:00–17:00) — เขียนทับค่าเดิมของบทบาทนั้นตรง ๆ
- * ไม่เข้าประวัติแบบเวลาทำงานของบริษัท เพราะเป็นเวลาเข้างานของคนกลุ่มเล็ก ไม่ได้ใช้ย้อนคิดรอบเก่า
- * ส่ง start/end ว่าง = เลิกใช้กะพิเศษ กลับไปใช้เวลาบริษัท
+ * กะเฉพาะบทบาท (เช่นแม่บ้าน 08:00–17:00) อยู่ใน schedule.shifts
+ * ไม่มีตัวบันทึกแยกของตัวเอง — หน้าตั้งค่าแก้ลงร่างแล้วบันทึกพร้อมทั้งหน้าที่แถบล่าง
+ * (เจ้าของสั่ง 1 ธ.ค. 2569) ของเดิมมี saveRoleShift ที่ไม่มีใครเรียกมาตั้งแต่นั้น จึงเอาออก
+ * รายละเอียดว่ากะของบทบาทไหนเปลี่ยนเป็นอะไร ลงประวัติที่ describeShifts ในหน้าตั้งค่า
  */
-export function saveRoleShift(role: string, start: string, end: string) {
-  return apply(
-    (s) => {
-      const shifts = { ...(s.schedule.shifts ?? {}) };
-      if (start && end) shifts[role] = { start, end };
-      else delete shifts[role];
-      return { ...s, schedule: { ...s.schedule, shifts } };
-    },
-    { area: "เวลาทำงาน", detail: start && end ? `กะของ ${role} ${start}–${end}` : `ยกเลิกกะเฉพาะของ ${role}` },
-  );
-}
 
 /** ค่าจริงถูกเปิดใช้หลัง hydrate แล้วหรือยัง — ที่อื่นใช้กันไม่ให้วาดต่างจากฝั่งเซิร์ฟเวอร์ */
 export function settingsLive() {

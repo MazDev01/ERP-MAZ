@@ -223,8 +223,9 @@ export function AdminPositionsPage() {
 }
 
 function PositionsPane({ tabs }: { tabs: ReactNode }) {
-  const cat = useSectionDraft("catalog", "ตำแหน่งและสายอนุมัติ", describePos);
-  const route = useSectionDraft("posRoute", "ตำแหน่งและสายอนุมัติ", describeRoute);
+  /* ยังกดบันทึกเอง — บันทึกแล้วต้องส่งสายอนุมัติขึ้นฐานข้อมูลต่ออีกขั้น (pushRoutes) */
+  const cat = useSectionDraft("catalog", "ตำแหน่งและสายอนุมัติ", describePos, () => "", false);
+  const route = useSectionDraft("posRoute", "ตำแหน่งและสายอนุมัติ", describeRoute, () => "", false);
   /* ชื่อและตำแหน่งของผู้อนุมัติ — ขึ้นบนใบอนุมัติและเอกสาร เดิมแก้ที่หน้าบทบาทที่ยุบทิ้งไปแล้ว */
   const hr = useHr();
   /* สายอนุมัติรายบทบาท — ใช้เป็นค่าที่ตกไปถึงเมื่อตำแหน่งไม่ได้ตั้งของตัวเอง */

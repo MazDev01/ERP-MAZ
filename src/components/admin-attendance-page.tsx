@@ -72,8 +72,9 @@ export function AdminAttendancePage() {
    * เวลาทำงาน กะเฉพาะบทบาท รอบเงินเดือน และการหักมาสาย อยู่ในร่างของตั้งค่าระบบ
    * ส่วนพิกัดกับรัศมีอยู่คนละที่ (ตาราง work_areas) จึงเก็บเป็นร่างแยกแล้วบันทึกพร้อมกัน
    */
-  const sched = useSectionDraft("schedule", "เวลาทำงาน", describeSched);
-  const rate = useSectionDraft("rates", "เวลาทำงาน", describeLate);
+  /* ยังกดบันทึกเอง — ต้องเขียนพิกัดก่อน แล้วชุดเวลาพร้อม "วันที่เริ่มใช้ค่าใหม่" ที่ผู้ใช้เลือก */
+  const sched = useSectionDraft("schedule", "เวลาทำงาน", describeSched, () => "", false);
+  const rate = useSectionDraft("rates", "เวลาทำงาน", describeLate, () => "", false);
   /*
    * null = ยังไม่ได้แตะหมุด ให้ตามค่าในฐานข้อมูลไปเรื่อย ๆ
    * ถ้าคัดลอกค่ามาตั้งแต่เรนเดอร์แรก จะได้ค่าตั้งต้นของเครื่องก่อนข้อมูลจริงมาถึง
@@ -539,10 +540,36 @@ const modeOf = (m: LateMode) => (m === "fixed" ? "fixed" : "wage");
 const SAMPLE_SALARY = 30000;
 const SAMPLE_MONTH = "2026-09";
 
+/*
+ * กะเฉพาะบทบาทอยู่ในก้อน schedule.shifts ซึ่งเป็นวัตถุซ้อน ไม่ใช่ช่องเดี่ยวเหมือนที่เหลือ
+ * ของเดิมเทียบเฉพาะช่องใน SCHED_LABEL กะของแม่บ้านเปลี่ยนแล้วประวัติการตั้งค่าจึงว่างเปล่า
+ * ฝ่ายบุคคลเปลี่ยนเวลาเข้างานของคนกลุ่มหนึ่งได้โดยไม่มีร่องรอยว่าใครเปลี่ยนและเปลี่ยนเป็นอะไร
+ * (ผลทดสอบ ATT-SET-06 · 11 ธ.ค. 2569)
+ */
+function describeShifts(a: ScheduleSettings, b: ScheduleSettings) {
+  const fa = a.shifts ?? {};
+  const fb = b.shifts ?? {};
+  const at = (x: Record<string, { start: string; end: string }>, k: string) =>
+    x[k] ? `${x[k].start}–${x[k].end}` : "";
+  const keys = [...new Set([...Object.keys(fa), ...Object.keys(fb)])].sort();
+  return keys
+    .filter((k) => at(fa, k) !== at(fb, k))
+    .map((k) =>
+      !at(fb, k)
+        ? `เลิกใช้กะของ${roleName(k)} (เดิม ${at(fa, k)}) กลับไปใช้เวลาบริษัท`
+        : !at(fa, k)
+          ? `ตั้งกะของ${roleName(k)} ${at(fb, k)}`
+          : `กะของ${roleName(k)} ${at(fa, k)} → ${at(fb, k)}`,
+    );
+}
+
 function describeSched(a: ScheduleSettings, b: ScheduleSettings) {
-  return (Object.keys(SCHED_LABEL) as (keyof ScheduleSettings)[])
-    .filter((k) => a[k] !== b[k])
-    .map((k) => `${SCHED_LABEL[k]} ${a[k]} → ${b[k]}`);
+  return [
+    ...(Object.keys(SCHED_LABEL) as (keyof ScheduleSettings)[])
+      .filter((k) => a[k] !== b[k])
+      .map((k) => `${SCHED_LABEL[k]} ${a[k]} → ${b[k]}`),
+    ...describeShifts(a, b),
+  ];
 }
 function describeLate(a: RateSettings, b: RateSettings) {
   const out: string[] = [];
@@ -713,8 +740,15 @@ function RoleShifts({ d }: { d: SectionDraft<"schedule"> }) {
   /* เวลาเลิกก่อนเวลาเข้าเคยถูกเมินเงียบ ๆ ต้องบอกว่าทำไมไม่เปลี่ยน (รายงานปัญหา ATT-P09) */
   const [warn, setWarn] = useState("");
 
-  /* แก้ลงร่างเฉย ๆ แล้วไปบันทึกพร้อมทั้งหน้าที่แถบล่าง (ผู้ใช้สั่ง 1 ธ.ค. 2569) */
-  function set(role: string, start: string, end: string, drop = false) {
+  /*
+   * การ์ดนี้บันทึกเองทันทีที่แก้ ไม่ต้องรอแถบล่าง (เจ้าของสั่ง 11 ธ.ค. 2569 ทับคำสั่ง 1 ธ.ค.)
+   *
+   * บันทึกจาก d.saved ไม่ใช่ d.draft — ถ้าเอาร่างทั้งก้อนไป ค่าที่ยังกรอกค้างอยู่ในการ์ดอื่น
+   * ของหมวดเดียวกัน (วันตัดรอบ · เตือนลืมตอกออก) จะถูกบันทึกตามไปด้วยทั้งที่ยังไม่ได้กดบันทึก
+   * แล้วอัปเดตร่างเฉพาะส่วน shifts เพื่อให้แถบล่างไม่ค้างว่ายังมีของไม่ได้บันทึก
+   */
+  const [busy, setBusy] = useState(false);
+  async function set(role: string, start: string, end: string, drop = false) {
     if (start && end && minutesOfDay(end) <= minutesOfDay(start)) {
       setWarn(`${roleName(role)}: เวลาเลิกงานต้องหลังเวลาเข้างาน`);
       return;
@@ -731,7 +765,17 @@ function RoleShifts({ d }: { d: SectionDraft<"schedule"> }) {
     const next = { ...(d.draft.shifts ?? {}) };
     if (!drop) next[role] = { start, end };
     else delete next[role];
+    const after = { ...d.saved, shifts: next };
+    setBusy(true);
+    const res = await saveSection("schedule", after);
+    setBusy(false);
+    if (!res.ok) {
+      setWarn(`บันทึกกะไม่สำเร็จ: ${res.message}`);
+      return;
+    }
     d.setDraft({ ...d.draft, shifts: next });
+    const changes = describeShifts(d.saved, after);
+    if (changes.length) logChange("เวลาทำงาน", changes.join(" · "));
   }
 
   return (
@@ -751,6 +795,7 @@ function RoleShifts({ d }: { d: SectionDraft<"schedule"> }) {
             <Time24Input
               value={shifts[role].start}
               onChange={(e) => set(role, e.target.value, shifts[role].end)}
+              disabled={busy}
               className={`${inputCls} num`}
             />
           </Input2>
@@ -758,6 +803,7 @@ function RoleShifts({ d }: { d: SectionDraft<"schedule"> }) {
             <Time24Input
               value={shifts[role].end}
               onChange={(e) => set(role, shifts[role].start, e.target.value)}
+              disabled={busy}
               className={`${inputCls} num`}
             />
           </Input2>

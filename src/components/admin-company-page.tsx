@@ -113,7 +113,7 @@ async function sendIssuerFile(docId: string, file: File) {
 }
 
 export function AdminCompanyPage() {
-  const d = useSectionDraft("issuers", "ข้อมูลบริษัท", describe);
+  const d = useSectionDraft("issuers", "ข้อมูลบริษัท", describe, problemOf);
   const crm = useCrm();
   const list = d.draft;
   const [selCode, setSelCode] = useState(list[0]?.code ?? "");
@@ -477,12 +477,8 @@ export function AdminCompanyPage() {
         dirty={d.dirty}
         isDefault={d.isDefault}
         invalid={problemOf(list)}
+        saving={d.saving}
         error={d.error}
-        onSave={d.save}
-        onCancel={() => {
-          d.cancel();
-          setSelCode(d.saved[0]?.code ?? "");
-        }}
         onDefault={() => {
           d.toDefault();
           setSelCode("MAZ");
