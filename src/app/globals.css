@@ -606,6 +606,12 @@ body {
   box-shadow: 0 0 0 3px rgb(219 0 0 / 0.12);
 }
 .field-control::placeholder { color: var(--muted-foreground); }
+/* มือถือ: ช่องกรอกสูง 44px ตามขนาดนิ้ว (รอบที่ 302 · เทียบกับต้นแบบ quotation-new.html ที่สูง 46px)
+   ของเดิม 38px เตี้ยกว่าปุ่มบนมือถือ (42px) และกดพลาดง่ายโดยเฉพาะดรอปดาวน์
+   จอกว้างคงเดิม เพราะฟอร์มที่มีหลายช่องเรียงกันจะสูงเกินไป */
+@media (max-width: 639px) {
+  .field-control { height: 44px; font-size: 14px; }
+}
 
 /* แถบลากปรับความคืบหน้าของงานย่อย — ให้หน้าตาเข้าชุดกับแถบแสดงผลปกติ
    เขียนทั้ง -webkit- และ -moz- เพราะสอง engine ใช้ pseudo-element คนละชื่อ */

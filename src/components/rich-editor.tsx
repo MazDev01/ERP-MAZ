@@ -219,9 +219,10 @@ function ToolButton({
       aria-pressed={on}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={`glass-thin inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] border text-[13px] font-medium transition-colors hover:border-primary hover:text-primary disabled:opacity-45 ${
+      /* มือถือ 44px ตามขนาดนิ้ว (รอบที่ 302) · จอกว้างคงเดิม 36px ให้แถบเครื่องมือไม่เทอะทะ */
+      className={`glass-thin inline-flex h-11 items-center justify-center gap-1.5 rounded-[10px] border text-[13px] font-medium transition-colors hover:border-primary hover:text-primary disabled:opacity-45 sm:h-9 ${
         on ? "border-primary bg-accent text-primary" : "border-border text-muted-foreground"
-      } ${wide ? "px-3" : "w-9"}`}
+      } ${wide ? "px-3" : "w-11 sm:w-9"}`}
     >
       {children}
     </button>
