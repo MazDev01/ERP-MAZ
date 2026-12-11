@@ -770,21 +770,11 @@ export function saveAttFrom(at: string, times: AttTimes, place: AttPlace, note: 
 }
 
 /*
- * กะเฉพาะบทบาท (เช่นแม่บ้าน 08:00–17:00) — เขียนทับค่าเดิมของบทบาทนั้นตรง ๆ
- * ไม่เข้าประวัติแบบเวลาทำงานของบริษัท เพราะเป็นเวลาเข้างานของคนกลุ่มเล็ก ไม่ได้ใช้ย้อนคิดรอบเก่า
- * ส่ง start/end ว่าง = เลิกใช้กะพิเศษ กลับไปใช้เวลาบริษัท
+ * กะเฉพาะบทบาท (เช่นแม่บ้าน 08:00–17:00) อยู่ใน schedule.shifts
+ * ไม่มีตัวบันทึกแยกของตัวเอง — หน้าตั้งค่าแก้ลงร่างแล้วบันทึกพร้อมทั้งหน้าที่แถบล่าง
+ * (เจ้าของสั่ง 1 ธ.ค. 2569) ของเดิมมี saveRoleShift ที่ไม่มีใครเรียกมาตั้งแต่นั้น จึงเอาออก
+ * รายละเอียดว่ากะของบทบาทไหนเปลี่ยนเป็นอะไร ลงประวัติที่ describeShifts ในหน้าตั้งค่า
  */
-export function saveRoleShift(role: string, start: string, end: string) {
-  return apply(
-    (s) => {
-      const shifts = { ...(s.schedule.shifts ?? {}) };
-      if (start && end) shifts[role] = { start, end };
-      else delete shifts[role];
-      return { ...s, schedule: { ...s.schedule, shifts } };
-    },
-    { area: "เวลาทำงาน", detail: start && end ? `กะของ ${role} ${start}–${end}` : `ยกเลิกกะเฉพาะของ ${role}` },
-  );
-}
 
 /** ค่าจริงถูกเปิดใช้หลัง hydrate แล้วหรือยัง — ที่อื่นใช้กันไม่ให้วาดต่างจากฝั่งเซิร์ฟเวอร์ */
 export function settingsLive() {

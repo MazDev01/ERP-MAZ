@@ -539,10 +539,36 @@ const modeOf = (m: LateMode) => (m === "fixed" ? "fixed" : "wage");
 const SAMPLE_SALARY = 30000;
 const SAMPLE_MONTH = "2026-09";
 
+/*
+ * กะเฉพาะบทบาทอยู่ในก้อน schedule.shifts ซึ่งเป็นวัตถุซ้อน ไม่ใช่ช่องเดี่ยวเหมือนที่เหลือ
+ * ของเดิมเทียบเฉพาะช่องใน SCHED_LABEL กะของแม่บ้านเปลี่ยนแล้วประวัติการตั้งค่าจึงว่างเปล่า
+ * ฝ่ายบุคคลเปลี่ยนเวลาเข้างานของคนกลุ่มหนึ่งได้โดยไม่มีร่องรอยว่าใครเปลี่ยนและเปลี่ยนเป็นอะไร
+ * (ผลทดสอบ ATT-SET-06 · 11 ธ.ค. 2569)
+ */
+function describeShifts(a: ScheduleSettings, b: ScheduleSettings) {
+  const fa = a.shifts ?? {};
+  const fb = b.shifts ?? {};
+  const at = (x: Record<string, { start: string; end: string }>, k: string) =>
+    x[k] ? `${x[k].start}–${x[k].end}` : "";
+  const keys = [...new Set([...Object.keys(fa), ...Object.keys(fb)])].sort();
+  return keys
+    .filter((k) => at(fa, k) !== at(fb, k))
+    .map((k) =>
+      !at(fb, k)
+        ? `เลิกใช้กะของ${roleName(k)} (เดิม ${at(fa, k)}) กลับไปใช้เวลาบริษัท`
+        : !at(fa, k)
+          ? `ตั้งกะของ${roleName(k)} ${at(fb, k)}`
+          : `กะของ${roleName(k)} ${at(fa, k)} → ${at(fb, k)}`,
+    );
+}
+
 function describeSched(a: ScheduleSettings, b: ScheduleSettings) {
-  return (Object.keys(SCHED_LABEL) as (keyof ScheduleSettings)[])
-    .filter((k) => a[k] !== b[k])
-    .map((k) => `${SCHED_LABEL[k]} ${a[k]} → ${b[k]}`);
+  return [
+    ...(Object.keys(SCHED_LABEL) as (keyof ScheduleSettings)[])
+      .filter((k) => a[k] !== b[k])
+      .map((k) => `${SCHED_LABEL[k]} ${a[k]} → ${b[k]}`),
+    ...describeShifts(a, b),
+  ];
 }
 function describeLate(a: RateSettings, b: RateSettings) {
   const out: string[] = [];
