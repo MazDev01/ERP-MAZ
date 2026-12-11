@@ -39,13 +39,17 @@ writeFileSync(join(box, "bin", "gh"), "#!/bin/sh\nexit 1\n");
 chmodSync(join(box, "bin", "gh"), 0o755);
 spawnSync("git", ["init", "-q"], { cwd: box });
 
-/** ผลข้อ 10 ของด่าน: สีและเหตุผล */
+/*
+ * ผลข้อ "งานตั้งเวลาครบตามที่ประกาศไว้" ของด่าน: สีและเหตุผล
+ * หาแถวด้วยชื่อข้อ ไม่ใช่เลขข้อ — เลขข้อขยับได้เมื่อมีคนเพิ่มข้ออื่นเข้ามาก่อนหน้า
+ * (รวม main เข้ามาแล้วข้อนี้เลื่อนจาก 10 เป็น 11 เพราะ main เพิ่มข้อบัญชีทดสอบค้าง)
+ */
 const gate = () => {
   const run = spawnSync(process.execPath, ["tools/golive-check.mjs"], {
     cwd: box, encoding: "utf8", env: { ...process.env, PATH: `${join(box, "bin")}:${process.env.PATH}` },
   });
-  const m = /^\s+(เขียว|แดง)\s+10\. .*\n\s+(.*)$/m.exec(run.stdout);
-  return m ? { mark: m[1], why: m[2] } : { mark: "ไม่มีข้อ 10", why: "" };
+  const m = /^\s+(เขียว|แดง)\s+\d+\. งานตั้งเวลาครบตามที่ประกาศไว้\s*\n\s+(.*)$/m.exec(run.stdout);
+  return m ? { mark: m[1], why: m[2] } : { mark: "ไม่มีข้องานตั้งเวลา", why: "" };
 };
 
 const [job] = await sql`select jobid, jobname from cron.job where jobname = 'punch-reminders'`;
