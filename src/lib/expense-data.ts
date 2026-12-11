@@ -9,8 +9,20 @@ import type { Role } from "./role";
 
 import { round2 } from "./format";
 
-/** จ่ายคืนกิโลเมตรละกี่บาท — ฝ่ายบุคคลตั้งได้ที่ /admin/rates (Full Proposal · M5) */
-export const fuelRate = () => settings().rates.fuelPerKm;
+/** ประเภทรถของใบเบิก — คนละอัตรากัน (เจ้าของกำหนด 11 ธ.ค. 2569: รถยนต์ 5 · มอเตอร์ไซค์ 2.5 บาท/กม.) */
+export type Vehicle = "car" | "bike";
+
+export const VEHICLE_LABEL: Record<Vehicle, string> = {
+  car: "รถยนต์",
+  bike: "มอเตอร์ไซค์",
+};
+
+/**
+ * จ่ายคืนกิโลเมตรละกี่บาท — ฝ่ายบุคคลตั้งได้ที่ /admin/rates (Full Proposal · M5)
+ * ใบเก่าที่ยังไม่มีประเภทรถถือเป็นรถยนต์ ตัวเลขของใบที่อนุมัติไปแล้วจึงไม่ขยับ
+ */
+export const fuelRate = (v: Vehicle = "car") =>
+  v === "bike" ? settings().rates.fuelPerKmBike : settings().rates.fuelPerKm;
 /* เพดานกันพิมพ์ผิด — ตั้งที่หน้าอัตราและภาษี · 0 = ไม่จำกัด */
 const kmMax = () => settings().rates.fuelKmMax;
 const itemMax = () => settings().rates.expenseItemMax;
@@ -78,6 +90,8 @@ export type ExpenseClaim = {
   month: string;
   status: ClaimStatus;
   plate: string;
+  /** ประเภทรถของทั้งใบ — ใบเก่าที่ไม่มีค่านี้คิดเป็นรถยนต์ */
+  vehicle?: Vehicle;
   nickname: string;
   fuel: FuelRow[];
   income: IncomeRow[];
@@ -121,9 +135,9 @@ export type ExpenseClaim = {
 
 const num = (v: string) => Number(String(v).replace(/,/g, "")) || 0;
 
-/** เงินค่าน้ำมันของแถวเดียว = ระยะทาง × เรตต่อกิโลเมตร */
-export function fuelAmount(row: FuelRow) {
-  return round2(num(row.km) * fuelRate());
+/** เงินค่าน้ำมันของแถวเดียว = ระยะทาง × เรตของประเภทรถในใบนั้น */
+export function fuelAmount(row: FuelRow, v: Vehicle = "car") {
+  return round2(num(row.km) * fuelRate(v));
 }
 
 /** ค่าคอมของแถวเดียว = มูลค่าดีล × เปอร์เซ็นต์ — เก็บไว้อ่านใบเก่าที่ยังมีแถวค่าคอมติดมา ไม่เข้ายอดที่ขอเบิกแล้ว */
@@ -156,7 +170,7 @@ export function otherOnlyTotal(rows: OtherRow[] = []) {
 
 /** สรุปยอดแยกก้อนของใบเบิกหนึ่งใบ — ที่เดียวที่แยกค่าน้ำมัน / ค่าเดินทาง / อื่น ๆ */
 export function claimParts(claim: ExpenseClaim) {
-  const fuel = fuelTotal(claim.fuel);
+  const fuel = fuelTotal(claim.fuel, claim.vehicle ?? "car");
   const travel = travelTotal(claim.other);
   const other = otherOnlyTotal(claim.other);
   return { fuel, travel, other, total: round2(fuel + travel + other) };
@@ -203,8 +217,8 @@ export function overLimitRows(claim: ExpenseClaim) {
   return claim.fuel.filter(fuelKmOver).length + (claim.other ?? []).filter(otherAmountOver).length;
 }
 
-export function fuelTotal(rows: FuelRow[]) {
-  return round2(rows.reduce((sum, r) => sum + fuelAmount(r), 0));
+export function fuelTotal(rows: FuelRow[], v: Vehicle = "car") {
+  return round2(rows.reduce((sum, r) => sum + fuelAmount(r, v), 0));
 }
 
 export function commissionTotal(rows: IncomeRow[]) {
@@ -220,7 +234,7 @@ export function commissionTotal(rows: IncomeRow[]) {
  * (ใบตั้งต้นบางใบยังมีแถวค่าคอมค้างไว้ และหน้าจอไม่แสดงแถวนั้นแล้ว)
  */
 export function claimTotal(claim: ExpenseClaim) {
-  return round2(fuelTotal(claim.fuel) + otherTotal(claim.other));
+  return round2(fuelTotal(claim.fuel, claim.vehicle ?? "car") + otherTotal(claim.other));
 }
 
 /* ต้นแบบ dose-erp-maz/expense.html CLAIMS */

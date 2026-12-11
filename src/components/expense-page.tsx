@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import {
   CLAIM_STATUS,
+  VEHICLE_LABEL,
   checkClaim,
   fuelRate,
   fuelAmount,
@@ -22,6 +23,7 @@ import {
   isLocked,
   type FuelMiss,
   type FuelRow,
+  type Vehicle,
   type OtherRow,
 } from "@/lib/expense-data";
 import { optionsOf } from "@/lib/options";
@@ -92,7 +94,8 @@ export function ExpensePage() {
   const shown = failed ? [...reasons, failed] : reasons;
   /* ใบที่มีค่าใช้จ่ายอื่นปน ต้องขึ้นผู้บริหารทั้งใบ (รอบที่ 149) — บอกไว้ก่อนกดยื่น */
   const toCeo = claimNeedsCeo(claim.other ?? []);
-  const fuelSum = fuelTotal(claim.fuel);
+  const vehicle = claim.vehicle ?? "car";
+  const fuelSum = fuelTotal(claim.fuel, vehicle);
   const otherSum = otherTotal(claim.other);
   /* ค่าเดินทางเป็นคนละก้อนกับค่าน้ำมัน — ท้ายใบต้องบอกทีละก้อน (เจ้าของระบบสั่ง 8 ต.ค. 2569) */
   const part = claimParts(claim);
@@ -300,6 +303,32 @@ export function ExpensePage() {
                 <b>{me.department}</b>
               </div>
               <div className="mrow">
+                {/*
+                 * ประเภทรถกำหนดอัตราต่อกิโลเมตรของทั้งใบ (เจ้าของกำหนด 11 ธ.ค. 2569)
+                 *   รถยนต์ 5 บาท/กม. · มอเตอร์ไซค์ 2.5 บาท/กม.
+                 * อัตราจริงอ่านจากค่าตั้งค่า ไม่ได้เขียนไว้ในหน้าจอ
+                 */}
+                {locked ? (
+                  <>
+                    <span>ประเภทรถ</span>
+                    <b>{VEHICLE_LABEL[vehicle]}</b>
+                  </>
+                ) : (
+                  <>
+                    <label htmlFor="vehicle">ประเภทรถ</label>
+                    <select
+                      id="vehicle"
+                      className="field-control"
+                      value={vehicle}
+                      onChange={(e) => setClaimField(month, "vehicle", e.target.value)}
+                    >
+                      <option value="car">{VEHICLE_LABEL.car} · {fuelRate("car")} บาท/กม.</option>
+                      <option value="bike">{VEHICLE_LABEL.bike} · {fuelRate("bike")} บาท/กม.</option>
+                    </select>
+                  </>
+                )}
+              </div>
+              <div className="mrow">
                 {/* ใบที่ยื่นแล้วเป็นเอกสาร ป้ายทะเบียนจึงเป็นข้อความ ไม่ใช่ช่องกรอกที่พิมพ์ออกมาเป็นกรอบ */}
                 {locked ? (
                   <>
@@ -328,6 +357,7 @@ export function ExpensePage() {
               locked={locked}
               tried={tried}
               total={fuelSum}
+              vehicle={vehicle}
             />
 
             {!locked && (
@@ -572,12 +602,14 @@ function FuelTable({
   locked,
   tried,
   total,
+  vehicle,
 }: {
   rows: FuelRow[];
   month: string;
   locked: boolean;
   tried: boolean;
   total: number;
+  vehicle: Vehicle;
 }) {
   /*
    * ตาม mockup: ใบร่างที่ยังไม่มีรายการ เติมแถวว่างให้หนึ่งแถวพร้อมกรอก
@@ -676,7 +708,7 @@ function FuelTable({
                     {/* เกินเพดานเตือนทันที ถึงแถวนั้นจะยังกรอกช่องอื่นไม่ครบก็ตาม (FE-01) */}
                     {(bad("km") || over) && <span className="over">{over ? kmOverWhy() : why}</span>}
                   </td>
-                  <td className="r num">{baht(fuelAmount(r))}</td>
+                  <td className="r num">{baht(fuelAmount(r, vehicle))}</td>
                   <td>
                     {locked ? (
                       <span className="cellwrap">{r.note || "—"}</span>
@@ -750,7 +782,7 @@ function FuelTable({
                     {/* ค่าที่ระบบคิดให้ ไม่ใช่ช่องกรอก — วางในกรอบจาง ๆ ให้เห็นว่าอยู่คู่กับช่องระยะทาง
                         เดิมชิดขวาสุดจนดูเหมือนไม่เกี่ยวกับป้ายของตัวเอง */}
                     <p className="num flex h-9 items-center rounded-[10px] bg-muted px-3 text-[13px] font-semibold">
-                      {baht(fuelAmount(r))}
+                      {baht(fuelAmount(r, vehicle))}
                     </p>
                   </MiniField>
                 </div>

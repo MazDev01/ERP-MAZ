@@ -57,6 +57,7 @@ type Row = {
   month: string;
   status: string;
   plate: string;
+  vehicle: string | null;
   decision_note: string;
   decided_at: string | null;
   decided_by_name: string | null;
@@ -71,7 +72,7 @@ type Row = {
 };
 
 const COLS =
-  "id, no, employee_id, month, status, plate, decision_note, decided_at, decided_by_name, paid_in," +
+  "id, no, employee_id, month, status, plate, vehicle, decision_note, decided_at, decided_by_name, paid_in," +
   " undone_at, undone_why, submitted_at, approver_role," +
   " expense_fuel_rows (id, on_date, place, work, km, note, sort)," +
   " expense_other_rows (id, on_date, kind, amount, note, sort)," +
@@ -109,6 +110,8 @@ export function toClaim(row: Row): ExpenseClaim {
     month: row.month,
     status: TO_TH[row.status] ?? "ร่าง",
     plate: row.plate,
+    /* ใบเก่าก่อนมีช่องนี้ถือเป็นรถยนต์ ยอดของใบที่อนุมัติไปแล้วจึงไม่ขยับ */
+    vehicle: row.vehicle === "bike" ? "bike" : "car",
     /* ชื่อเล่นรถยังไม่มีช่องกรอกบนหน้าจอ จึงไม่มีช่องในฐานข้อมูล */
     nickname: "",
     fuel,
@@ -202,6 +205,7 @@ export async function fileClaim(claim: ExpenseClaim): Promise<ClaimWrite> {
   const { data, error } = await sb.rpc("file_claim", {
     p_month: claim.month,
     p_plate: claim.plate,
+    p_vehicle: claim.vehicle ?? "car",
     p_fuel: claim.fuel.map((r) => ({
       date: r.date,
       place: r.place,

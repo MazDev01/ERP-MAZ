@@ -50,8 +50,14 @@ try {
       (await one(`select (public.ss_amount_on(${d}, 12345, 0.05) % 1 = 0) r`)).r, true);
 
     /* ── ข้อ 5 · ค่าน้ำมันสำรอง ── */
-    check("ค่าน้ำมันสำรองในสูตรเงินเดือนเป็น 5",
-      (await one(`select (pg_get_functiondef(p.oid) like '%fuelPerKm''], 5)%') r
+    /*
+     * รอบที่ 309 ย้ายอัตราไปไว้ใน fuel_rate_of แล้ว สูตรเงินเดือนจึงไม่มีเลขฝังอีก
+     * ตรวจที่กติกาจริง (รถยนต์ได้ 5 ไม่ใช่ 4) แทนการตรวจรูปหน้าตาของโค้ด
+     */
+    check("ค่าน้ำมันรถยนต์ที่สูตรเงินเดือนใช้คือ 5",
+      (await one(`select public.fuel_rate_of('car') r`)).r, 5);
+    check("สูตรเงินเดือนไม่ฝังอัตราไว้เอง",
+      (await one(`select (pg_get_functiondef(p.oid) not like '%fuelPerKm''], 4)%') r
                    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                   where n.nspname = 'public' and p.proname = 'payroll_lines'`)).r, true);
     /*

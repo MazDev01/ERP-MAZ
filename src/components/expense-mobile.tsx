@@ -23,6 +23,7 @@ import {
   isLocked,
   otherTotal,
   type ExpenseClaim,
+  type Vehicle,
 } from "@/lib/expense-data";
 import {
   holdClaimFile,
@@ -82,7 +83,7 @@ function rowsOf(claim: ExpenseClaim, kind: Kind) {
 }
 
 function totalOf(claim: ExpenseClaim, kind: Kind) {
-  return kind === "fuel" ? fuelTotal(claim.fuel) : otherTotal(claim.other ?? []);
+  return kind === "fuel" ? fuelTotal(claim.fuel, claim.vehicle ?? "car") : otherTotal(claim.other ?? []);
 }
 
 export function ExpenseMobile() {
@@ -357,7 +358,7 @@ function ClaimForm({
             </div>
 
             {kind === "fuel" ? (
-              <FuelFields month={month} row={row as never} locked={locked} />
+              <FuelFields month={month} row={row as never} locked={locked} vehicle={claim.vehicle ?? "car"} />
             ) : (
               <OtherFields month={month} row={row as never} locked={locked} kinds={kinds} />
             )}
@@ -403,10 +404,12 @@ function FuelFields({
   month,
   row,
   locked,
+  vehicle,
 }: {
   month: string;
   row: { id: string; date: string; place: string; km: string; work: string; note: string };
   locked: boolean;
+  vehicle: Vehicle;
 }) {
   return (
     <>
@@ -465,7 +468,7 @@ function FuelFields({
       </label>
       <div className="mt-2.5 flex items-center justify-between rounded-[12px] bg-muted/60 px-3 py-2.5 text-[13px] text-muted-foreground">
         <span>จำนวนเงิน</span>
-        <b className="num text-[15px] text-foreground">{baht(fuelAmount(row))} ฿</b>
+        <b className="num text-[15px] text-foreground">{baht(fuelAmount(row, vehicle))} ฿</b>
       </div>
     </>
   );
