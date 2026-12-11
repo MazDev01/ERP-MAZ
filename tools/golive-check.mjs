@@ -87,14 +87,31 @@ const noLeakList = leakedPw.length === 0;
   }
 }
 
+/*
+ * ความเสี่ยงที่เจ้าของระบบยอมรับเป็นลายลักษณ์อักษร (tools/golive/risk-accepted.md)
+ * ข้อที่ยอมรับไว้นับว่าผ่าน แต่ต้องขึ้นข้อความว่าผ่านเพราะยอมรับความเสี่ยง
+ * ไม่ใช่เพราะแก้แล้ว — คนอ่านผลจะได้ไม่เข้าใจว่าปัญหาหายไปแล้ว
+ */
+const accepted = new Map();
+{
+  const raw = readOr(join(process.cwd(), "tools/golive/risk-accepted.md"));
+  for (const line of String(raw || "").replace(/\r/g, "").split("\n")) {
+    const m = /^ยอมรับ:\s*(\d+)\s*·\s*(.+)$/.exec(line.trim());
+    if (m) accepted.set(Number(m[1]), m[2].trim());
+  }
+}
+
 /* ── ข้อ 6 · main มีกฎบังคับใช้จริงไหม ── */
 {
   const rules = ghSafe(["api", `repos/${REPO}/rules/branches/main`, "-q", "length"]);
   const prot = ghSafe(["api", `repos/${REPO}/branches/main/protection`, "-q", ".required_pull_request_reviews != null"]);
   if (!rules.ok && !prot.ok && !/Branch not protected/.test(rules.out + prot.out)) {
-    add(6, "main มีกฎกันเมอร์จตรง", false,
-      "ตรวจไม่ได้ — repo ส่วนตัวบนแพ็กเกจฟรีบังคับกฎ branch ไม่ได้ " +
-      "ต้องอัปเกรด GitHub Pro หรือยอมรับความเสี่ยงเป็นลายลักษณ์อักษร");
+    const why = accepted.get(6);
+    add(6, "main มีกฎกันเมอร์จตรง", Boolean(why),
+      why
+        ? `บังคับกฎไม่ได้ แต่เจ้าของยอมรับความเสี่ยงเป็นลายลักษณ์อักษรแล้ว · ${why}`
+        : "ตรวจไม่ได้ — repo ส่วนตัวบนแพ็กเกจฟรีบังคับกฎ branch ไม่ได้ " +
+          "ต้องอัปเกรด GitHub Pro หรือยอมรับความเสี่ยงเป็นลายลักษณ์อักษร");
   } else {
     const n = rules.ok ? Number(rules.out.split("\n").pop().trim()) : 0;
     const classic = prot.ok;
