@@ -18,7 +18,7 @@ import { DateField } from "./thai-date-picker";
 import { thaiDate, todayIso } from "@/lib/format";
 import { minutesOfDay, formatMinutes } from "@/lib/work-schedule";
 import { logChange } from "@/lib/admin-log";
-import { saveAttFrom, saveSection, useSystemSettings, type AttChange, type LateMode, type RateSettings, type ScheduleSettings } from "@/lib/system-settings";
+import { attOn, saveAttFrom, saveSection, useSystemSettings, type AttChange, type LateMode, type RateSettings, type ScheduleSettings } from "@/lib/system-settings";
 import { Card as UiCard, Input2 as UiInput2, SaveBar, useSectionDraft, type SectionDraft } from "./admin-ui";
 import { baht, thaiMonth } from "@/lib/format";
 import { RADIUS_MAX, RADIUS_MIN, locate, mapLink, saveWorkplace, useAreaSettings, workplaceOf } from "@/lib/work-area";
@@ -184,6 +184,29 @@ export function AdminAttendancePage() {
         return;
       }
       logChange("เวลาทำงาน", `เริ่มใช้ ${thaiDate(at)} · ${note}`);
+      /*
+       * หมุดและรัศมีมีผลทันทีที่กดบันทึก ส่วนเวลาทำงานตั้งล่วงหน้าได้ (ข้อความใต้ช่องวันที่บอกไว้แบบนี้)
+       * ตั้งล่วงหน้าแล้วรัศมีใหม่จึงไปอยู่ในแถวของวันข้างหน้า ส่วนแถว "ใช้อยู่" ยังบอกรัศมีเก่า
+       * ประวัติเลยขัดกับของจริง — คนอ่านประวัติจะเข้าใจว่าวันนี้ยังใช้รัศมีเดิม (ผลทดสอบ ATT-SET-05)
+       * แก้โดยเขียนแถวของวันนี้ซ้ำด้วยรัศมีใหม่ แต่คงเวลาทำงานที่ใช้อยู่จริงวันนี้ไว้
+       */
+      if (pinDirty && at > todayIso()) {
+        const today = todayIso();
+        const nowTimes = attOn(today)?.times ?? {
+          start: s.schedule.start,
+          end: s.schedule.end,
+          lunchStart: s.schedule.lunchStart,
+          lunchEnd: s.schedule.lunchEnd,
+        };
+        const nowNote = `เวลาทำงาน ${nowTimes.start}–${nowTimes.end} · พักเที่ยง ${nowTimes.lunchStart}–${nowTimes.lunchEnd} · รัศมี ${radius} ม.`;
+        const fix = await saveAttFrom(today, nowTimes, { lat, lng, radius }, nowNote);
+        if (!fix.ok) {
+          setBusy(false);
+          setDone("");
+          setErr(`บันทึกรัศมีของวันนี้ไม่สำเร็จ: ${fix.message}`);
+          return;
+        }
+      }
     }
     /*
      * ร่างของตั้งค่าระบบเขียนทีหลัง เพราะมันเขียนทั้งก้อน schedule รวมเวลาที่เพิ่งแก้ไปด้วย

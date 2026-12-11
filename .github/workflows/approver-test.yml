@@ -82,6 +82,10 @@ jobs:
       - name: ขนาดปุ่มและช่องกรอกบนมือถือ
         run: node tools/ci/mobile-tap-test.mjs
 
+      # รอบที่ 303 — เน็ตหลุดและประวัติรัศมีต้องไม่ชี้ทางแก้ผิด (ATT-GEO-14 · ATT-SET-05)
+      - name: เน็ตหลุดและประวัติรัศมีบอกตามจริง
+        run: node tools/ci/punch-offline-test.mjs
+
       - name: เปิดฐานข้อมูลทดสอบ
         run: |
           docker run -d --name erp-maz-ci \
