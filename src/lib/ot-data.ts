@@ -1,6 +1,6 @@
 /*
  * คำขอทำล่วงเวลา (โอที)
- * TODO: ย้ายไปตาราง overtime_request เมื่อต่อ backend
+ * ต่อฐานข้อมูลแล้ว — ของจริงอยู่ที่ ot_requests ผ่าน ot-store · ไฟล์นี้เหลือชนิดข้อมูลกับข้อมูลตัวอย่าง
  */
 
 import { toIsoDate } from "./format";

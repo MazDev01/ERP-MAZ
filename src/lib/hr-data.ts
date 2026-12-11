@@ -1,9 +1,10 @@
 /*
  * ฝ่ายบุคคล — ข้อมูลพนักงาน เวลาทำงานรายเดือน และฐานการคำนวณเงินเดือน
  *
- * ยังไม่ต่อ backend ชุดนี้จึงเป็นข้อมูลตั้งต้น ของจริงต้องมาจากตาราง
- * employee / employee_document / employment_history / attendance_record /
- * leave_request / overtime_request / timesheet_period / payroll_run / payslip
+ * ต่อฐานข้อมูลแล้ว — ของจริงอ่านจาก employees · punches · leave_requests ·
+ * ot_requests · pay_periods · payruns · payslips ผ่าน hr-store
+ * ชุดในไฟล์นี้เหลือสองหน้าที่: ข้อมูลตัวอย่างของโหมดไม่มีหลังบ้าน
+ * และสูตรคำนวณเงิน/วันทำงาน ซึ่งใช้ร่วมกันทั้งสองโหมด
  *
  * ⚠️ รหัส E01–E10 เป็นคนกลุ่มเดียวกับ PM_TEAM ใน pm-data.ts (ชื่อตรงกัน)
  * แต่คนละแกน — ฝั่ง PM เก็บ "ทักษะที่รับงานได้" ส่วนฝั่ง HR เก็บ "ตำแหน่งตามสัญญาจ้าง"

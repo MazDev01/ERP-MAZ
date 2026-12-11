@@ -1,7 +1,8 @@
 /*
  * ข้อมูลสายงานขาย: ผู้สนใจ → คำขอก่อนการขาย → ใบเสนอราคา → ดีลและใบงาน
  * ทุกโมดูลอ้างถึงลูกค้าด้วย customerCode เดียวกัน จึงเชื่อมกันได้ทั้งสาย
- * TODO: ย้ายไปตาราง customer / presales_request / quotation / deal เมื่อต่อ backend
+ * ต่อฐานข้อมูลแล้ว — ของจริงอ่านจาก customers · presales_requests · quotations · deals
+ * ผ่าน crm-store ชุดในไฟล์นี้เป็นข้อมูลตัวอย่างของโหมดไม่มีหลังบ้าน และชนิดข้อมูลที่ใช้ร่วมกัน
  */
 
 import type { ServiceKey } from "./pm-data";
