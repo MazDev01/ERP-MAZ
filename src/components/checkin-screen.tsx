@@ -34,6 +34,7 @@ import { expectedInMinutes, expectedOutMinutes, formatMinutes, formatMinutesOfDa
 import { popupOn, useNotifySettings } from "@/lib/notify-settings";
 import { deviceReady } from "@/lib/notify-test";
 import { useOnline, useHydrated} from "@/lib/pwa";
+import { PUNCH_REASON } from "@/lib/supabase/punches";
 import { areaSettings, freshFix, judge, locate, meters, useLiveGeo, type LiveGeo, type PunchGeo } from "@/lib/work-area";
 import { ChevronLeftIcon, ChevronRightIcon, ClockIcon, LeaveIcon, LoginIcon, PinIcon, PlusIcon, PowerIcon } from "./icons";
 import { cancelWfh, noticeWfh, useWfh, wfhReasons } from "@/lib/wfh-store";
@@ -351,7 +352,25 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
    * อยู่นอกรัศมีเข้างานไม่ได้ (ผู้ใช้สั่ง) — ขึ้นกล่องบอกระยะ ให้ลองตรวจใหม่เมื่อถึงที่ทำงาน
    * อ่านที่ทำงานสด ๆ ตอนกด ไม่ใช่จากตอนเปิดหน้า เผื่อผู้ดูแลเพิ่งแก้
    */
+  /*
+   * เน็ตหลุด = ตอกบัตรไม่ได้ ต้องบอกเรื่องเน็ตก่อนเรื่องพื้นที่ (ผลทดสอบ ATT-GEO-14 · 4 ธ.ค. 2569)
+   * ของเดิมเดินไปตรวจพิกัดต่อ แล้วขึ้นกล่อง "อยู่นอกพื้นที่ทำงาน" ซึ่งชี้ทางแก้ผิด
+   * คนอ่านจะกลับเข้าออฟฟิศทั้งที่ปัญหาจริงคือไม่มีเน็ต และเวลาตอกบัตรบันทึกที่เซิร์ฟเวอร์เท่านั้น
+   */
+  function offlineStop() {
+    if (online) return false;
+    setCheck({
+      phase: "outside",
+      geo: { status: "off" },
+      title: "บันทึกไม่สำเร็จ",
+      error: PUNCH_REASON.offline,
+      hint: "",
+    });
+    return true;
+  }
+
   async function checkIn() {
+    if (offlineStop()) return;
     const rules = areaSettings();
     const mine = ++attempt.current;
     setCheck({ phase: "locating" });
@@ -378,6 +397,7 @@ export function CheckinScreen({ embedded = false }: { embedded?: boolean } = {})
    * (ลืมกดตอนอยู่นอกพื้นที่ ให้ฝ่ายบุคคลเติมเวลาย้อนหลังให้)
    */
   async function checkOut() {
+    if (offlineStop()) return;
     const rules = areaSettings();
     const mine = ++attempt.current;
     setCheck({ phase: "locating" });
