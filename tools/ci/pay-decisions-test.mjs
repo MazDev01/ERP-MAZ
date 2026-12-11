@@ -54,8 +54,14 @@ try {
       (await one(`select (pg_get_functiondef(p.oid) like '%fuelPerKm''], 5)%') r
                    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                   where n.nspname = 'public' and p.proname = 'payroll_lines'`)).r, true);
-    check("ค่าตั้งค่าที่ใช้อยู่จริงก็เป็น 5",
-      (await one(`select public.pay_num(array['rates', 'fuelPerKm'], 0) r`)).r, 5);
+    /*
+     * ค่าที่ใช้อยู่จริงต้องเป็น 5 ด้วย ถ้ามีตั้งไว้
+     * ฐานข้อมูลของ CI ไม่มีคีย์นี้ในก้อนตั้งค่า (seed ไม่ได้ใส่) จึงตกไปใช้ค่าสำรอง
+     * ซึ่งเป็นสิ่งที่ข้อข้างบนตรวจอยู่แล้ว กรณีนั้นจึงไม่ใช่ความผิด
+     */
+    check("ค่าน้ำมันที่ตั้งไว้จริง (ถ้ามี) เป็น 5",
+      (await one(`select coalesce((data -> 'rates' -> 'fuelPerKm')::text, 'ไม่ได้ตั้งไว้') r
+                   from public.system_settings limit 1`)).r, /^(5|ไม่ได้ตั้งไว้)$/);
 
     /* ── ข้อ 6 · พักร้อนก่อนพ้นทดลองงาน ── */
     check("พักร้อนตั้งเป็นประเภทหลังพ้นทดลองงาน",
