@@ -59,6 +59,7 @@ add("ฐานจริง (อ่านอย่างเดียว)", "ว�
 add("ฐานจริง (ถอยคืน)", "สิทธิ์ของทุกบทบาท", run(["tools/qa/r318/role-scope-db.mjs"]));
 add("เว็บจริง", "สิทธิ์ข้ามฝ่ายบนหน้าจอ 5 บทบาท", run(["tools/qa/r318/role-scope-web.mjs"]));
 add("เว็บจริง", "สิทธิ์ข้ามฝ่ายบนหน้าจอ อีก 6 บัญชี", run(["tools/qa/r322/role-scope-web2.mjs"]));
+add("ฐานจริง (ถอยคืน)", "ใครสั่งงานอะไรได้", run(["tools/qa/r323/role-actions-db.mjs"]));
 console.log("\n");
 
 /* ── สรุป ── */

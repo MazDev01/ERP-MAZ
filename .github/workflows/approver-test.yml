@@ -380,6 +380,10 @@ jobs:
       - name: ชุดสำรองครอบคลุมทุกตาราง
         run: node tools/ci/backup-coverage-test.mjs --url "$DBURL"
 
+      # รอบที่ 323 — โปรเจคที่ตั้งเองต้องมีชื่อ ไม่งั้นได้แถวเปล่าที่กินเลขที่ไปจริง
+      - name: โปรเจคที่ตั้งเองต้องมีชื่อ
+        run: node tools/ci/project-need-name-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
