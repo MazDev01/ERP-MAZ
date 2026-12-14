@@ -19,6 +19,14 @@ const left = await sql`select no from public.leave_requests
 if (!left.length) { console.log("ไม่มีใบค้าง ไม่ต้องทำอะไร"); await sql.end(); process.exit(0); }
 console.log("ใบที่ต้องยกเลิก:", left.map((r) => r.no).join(" · "));
 
+/* ไม่มีบัญชีทดสอบก็ข้ามไป (รหัสจบ 2) ห้ามกรอกค่าว่างแล้วกดเข้าสู่ระบบ — นั่นคือล็อกอินผิดหนึ่งครั้ง */
+const USER = process.env.QA_USER ?? "", PWD = process.env.QA_PW ?? "";
+if (!USER || !PWD) {
+  console.error("ข้าม: ต้องมี QA_USER และ QA_PW ใน env — ใบข้างบนยังค้างอยู่ ต้องมายกเลิกทีหลัง");
+  await sql.end();
+  process.exit(2);
+}
+
 const browser = await chromium.launch();
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 980 }, locale: "th-TH" })).newPage();
 try {
@@ -27,8 +35,8 @@ try {
     const b = [...document.querySelectorAll("button")].find((x) => /เข้าสู่ระบบ/.test(x.textContent ?? ""));
     return b && !b.disabled && !/กำลังเตรียม/.test(b.textContent ?? "");
   }, null, { timeout: 60000 });
-  await page.getByPlaceholder("ชื่อผู้ใช้").fill(process.env.QA_USER ?? "");
-  await page.getByPlaceholder("รหัสผ่าน").fill(process.env.QA_PW ?? "");
+  await page.getByPlaceholder("ชื่อผู้ใช้").fill(USER);
+  await page.getByPlaceholder("รหัสผ่าน").fill(PWD);
   await page.getByRole("button", { name: /เข้าสู่ระบบ/ }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 60000 });
 

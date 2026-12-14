@@ -22,13 +22,23 @@ const run = (args, env = {}) =>
     maxBuffer: 32 << 20,
   });
 
+/*
+ * กติการหัสจบของทุกชุด
+ *   0 = ผ่าน · 1 = ไม่ผ่าน · 2 = ข้าม เพราะขาดของที่ต้องใช้ เช่นบัญชีทดสอบใน env
+ *
+ * แยก "ข้าม" ออกจาก "ไม่ผ่าน" เพราะสองอย่างนี้ต้องทำคนละเรื่อง
+ * ไม่ผ่าน = มีบั๊กต้องแก้ · ข้าม = ยังไม่ได้ตรวจ ต้องหาทางให้ตรวจได้
+ * ถ้านับรวมกันจะอ่านไม่ออกว่าระบบมีปัญหา หรือแค่เราตรวจไม่ถึง
+ */
 const rows = [];
 const add = (group, name, res) => {
   const out = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  const skip = res.status === 2;
   const pass = res.status === 0;
-  const why = pass ? "" : (out.split(/\r?\n/).filter((l) => /ไม่ผ่าน|Error|error/.test(l))[0] ?? "").trim().slice(0, 90);
-  rows.push({ group, name, pass, why });
-  process.stdout.write(pass ? "." : "x");
+  const why = pass ? ""
+    : (out.split(/\r?\n/).filter((l) => (skip ? l.trim() : /ไม่ผ่าน|Error|error/.test(l)))[0] ?? "").trim().slice(0, 90);
+  rows.push({ group, name, pass, skip, why });
+  process.stdout.write(pass ? "." : skip ? "-" : "x");
 };
 
 /* ── 1. ชุดอ่านไฟล์อย่างเดียว ── */
@@ -69,16 +79,24 @@ add("ฐานจริง (ถอยคืน)", "ซ้อมล้างค�
 console.log("\n");
 
 /* ── สรุป ── */
-const fail = rows.filter((r) => !r.pass);
+const fail = rows.filter((r) => !r.pass && !r.skip);
+const skipped = rows.filter((r) => r.skip);
 for (const g of [...new Set(rows.map((r) => r.group))]) {
   const list = rows.filter((r) => r.group === g);
-  console.log(`${g.padEnd(20)} ผ่าน ${list.filter((r) => r.pass).length}/${list.length}`);
+  const sk = list.filter((r) => r.skip).length;
+  console.log(`${g.padEnd(20)} ผ่าน ${list.filter((r) => r.pass).length}/${list.length - sk}` +
+    (sk ? ` · ข้าม ${sk}` : ""));
 }
 console.log();
+if (skipped.length) {
+  console.log(`ข้ามไป ${skipped.length} ชุด (ยังไม่ได้ตรวจ ไม่ใช่ว่าไม่ผ่าน)`);
+  for (const r of skipped) console.log(`  ${r.name.padEnd(34)} ${r.why}`);
+  console.log();
+}
 if (!fail.length) {
-  console.log(`ผลรวม: ผ่านทั้งหมด ${rows.length} ชุด`);
+  console.log(`ผลรวม: ผ่านทั้งหมด ${rows.length - skipped.length} ชุดที่ตรวจได้`);
   process.exit(0);
 }
-console.log(`ผลรวม: ไม่ผ่าน ${fail.length} จาก ${rows.length} ชุด`);
+console.log(`ผลรวม: ไม่ผ่าน ${fail.length} จาก ${rows.length - skipped.length} ชุดที่ตรวจได้`);
 for (const r of fail) console.log(`  ${r.name.padEnd(34)} ${r.why}`);
 process.exit(1);

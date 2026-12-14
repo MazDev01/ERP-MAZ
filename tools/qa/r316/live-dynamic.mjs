@@ -9,11 +9,18 @@
  * อ่านอย่างเดียว ไม่เขียนอะไร
  */
 const BASE = process.env.QA_URL || "https://erp-maz.vercel.app";
+/*
+ * ไม่มีบัญชีทดสอบก็ข้ามไปเลย (รหัสจบ 2) ห้ามยิงล็อกอินด้วยค่าว่าง
+ * เพราะนั่นคือการล็อกอินผิดหนึ่งครั้งบนระบบจริง และไปกินโควตาด่านกันยิงรัว
+ */
+const USER = process.env.QA_USER ?? "", PWD = process.env.QA_PW ?? "";
+if (!USER || !PWD) { console.error("ข้าม: ต้องมี QA_USER และ QA_PW ใน env"); process.exit(2); }
+
 let jar = "";
 {
   const res = await fetch(`${BASE}/api/login`, {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ username: process.env.QA_USER, password: process.env.QA_PW }),
+    body: JSON.stringify({ username: USER, password: PWD }),
   });
   const set = res.headers.getSetCookie?.() ?? [];
   jar = set.map((l) => l.split(";")[0]).join("; ");

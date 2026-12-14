@@ -18,7 +18,9 @@ const BASE = process.env.QA_URL || "https://erp-maz.vercel.app";
 const USER = process.env.QA_USER || "";
 const PW = process.env.QA_PW || "";
 if (!USER || !PW) {
-  console.error("ต้องมี QA_USER และ QA_PW ใน env — ใช้บัญชีที่แนบเอกสารโปรเจคได้ (PM หรือ GM)");
+  console.error("ข้าม: ต้องมี QA_USER และ QA_PW ใน env");
+  console.error("ชุดนี้ต้องใช้บัญชีที่แนบเอกสารโปรเจคได้เท่านั้น คือบทบาท pm หรือ gm");
+  console.error("(ด่าน can_edit_pm ใน src/lib/drive-guard.ts — บัญชีอื่นจะได้ denied ถูกต้องแล้ว)");
   process.exit(2);
 }
 
@@ -71,7 +73,7 @@ let session = null;
   session = out.url ?? out.session ?? out.uploadUrl ?? null;
   ok("เซิร์ฟเวอร์จริงขอรอบอัปโหลดให้ได้", res.ok && Boolean(session),
      out.reason === "no_keys" ? "Vercel ยังอ่านกุญแจไม่ได้ — ตรวจ env แล้ว redeploy"
-     : out.reason === "denied" ? "บัญชีนี้ไม่มีสิทธิ์แนบเอกสารโปรเจค ใช้บัญชี PM หรือ GM"
+     : out.reason === "denied" ? "QA_USER ที่ตั้งไว้ไม่ใช่บทบาท pm หรือ gm — ด่านทำงานถูกแล้ว แต่การอัปโหลดยังไม่ได้ตรวจ"
      : `${res.status} ${out.reason ?? JSON.stringify(out).slice(0, 120)}`);
   if (!session) process.exit(1);
 }
