@@ -137,7 +137,10 @@ export async function cancelDealFlow(
  */
 export async function acceptQuotationFlow(quotationId: string) {
   /* ต่อฐานข้อมูลแล้วดีลเกิดที่ฐานข้อมูล ต้องรอเลขที่ดีลกลับมาก่อนจึงส่งต่อให้บัญชีได้ */
-  const dealNo = await acceptQuotation(quotationId);
+  const got = await acceptQuotation(quotationId);
+  /* ฐานข้อมูลไม่รับ — ส่งเหตุผลต่อให้หน้าจอ ไม่กลืนหายแบบเดิม (รอบที่ 326) */
+  if (typeof got !== "string") return got;
+  const dealNo = got;
   if (!dealNo) return "";
 
   const crm = crmSnapshot();

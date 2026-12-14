@@ -877,7 +877,8 @@ export function customerCodeOf(code: string) {
  * ส่งใบเสนอราคาไปวางบิล = ลูกค้าตกลง → เกิดดีลปิดการขายและใบงานตั้งต้นทันที
  * ผู้สนใจกลายเป็นลูกค้า (เปลี่ยนรหัสเป็น CUS-) · เรียกผ่าน acceptQuotationFlow (flow.ts) เท่านั้น
  */
-export async function acceptQuotation(id: string) {
+/** คืนเลขที่ดีลเมื่อสำเร็จ · คืน { reason } เมื่อฐานข้อมูลไม่รับ เพื่อให้หน้าจอบอกเหตุผลได้ */
+export async function acceptQuotation(id: string): Promise<string | { reason: string }> {
   if (live) {
     /* ตอบรับแล้วต้องเปลี่ยนสี่ตารางพร้อมกัน จึงให้ฐานข้อมูลทำทั้งชุดในคำสั่งเดียว (รอบที่ 98) */
     const q = snapshot().quotations.find((x) => x.id === id);
@@ -889,7 +890,13 @@ export async function acceptQuotation(id: string) {
       jobOwner: "", /* ฐานข้อมูลตั้งเป็นคนขายของดีล (รอบที่ 303) */
     });
     refreshParties();
-    return got.ok && got.deal ? got.deal : "";
+    /*
+     * ของเดิมคืนสตริงว่างเมื่อฐานข้อมูลไม่รับ เหตุผลหายไปทั้งก้อน
+     * กล่องบนหน้าจอจึงปิดตัวเองเงียบ ๆ โดยไม่บอกอะไรเลย แล้วดีลก็ไม่เกิด
+     * เคสที่เกิดได้จริงคือมีคนส่งไปวางบิลแล้ว ใบหมดอายุ หรือใบถูกแทนที่ (รอบที่ 326)
+     */
+    if (!got.ok || !got.deal) return { reason: got.reason ?? "unknown" };
+    return got.deal;
   }
   /* คืนเลขที่ดีลที่เพิ่งเกิด เพื่อให้ชั้นส่งงานข้ามฝ่ายหยิบไปเปิดงานฝั่งบัญชีต่อได้ */
   let created = "";

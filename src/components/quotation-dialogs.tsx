@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { canBillQuotation, quotationTotals, type Quotation } from "@/lib/crm-data";
+import { CRM_REASON } from "@/lib/supabase/crm";
 import { rejectQuotation, useCrm } from "@/lib/crm-store";
 import { acceptQuotationFlow } from "@/lib/flow";
 import { baht, todayIso } from "@/lib/format";
@@ -18,6 +19,7 @@ function KvSheet({
   onGo,
   onClose,
   children,
+  failed = "",
 }: {
   title: string;
   rows: [string, React.ReactNode][];
@@ -25,12 +27,21 @@ function KvSheet({
   onGo: () => void;
   onClose: () => void;
   children?: React.ReactNode;
+  /** ข้อความที่ฐานข้อมูลไม่รับ — มีค่าแล้วปุ่มยืนยันกลับมากดได้ เพราะยังไม่มีอะไรเกิดขึ้น */
+  failed?: string;
 }) {
   /*
    * ปุ่มยืนยันกดได้ครั้งเดียว (เจ้าของแจ้ง 25 ก.ย. 2569)
    * งานในกล่องพวกนี้ย้อนไม่ได้ เช่นออกเลขที่เอกสาร กดซ้ำระหว่างกล่องกำลังปิดจะได้เลขสองเลข
    */
   const [went, setWent] = useState(false);
+  /*
+   * ปุ่มกดได้ครั้งเดียวเพื่อกันกดซ้ำตอนกำลังทำ แต่ถ้าฐานข้อมูลไม่รับก็ยังไม่มีอะไรเกิดขึ้น
+   * จึงต้องกดใหม่ได้ ไม่งั้นผู้ใช้เห็นเหตุผลแล้วก็ยังทำอะไรต่อไม่ได้อยู่ดี (รอบที่ 326)
+   */
+  useEffect(() => {
+    if (failed) setWent(false);
+  }, [failed]);
   return (
     <Sheet
       title={title}
@@ -208,18 +219,35 @@ export function BillQuotationDialog({
         ))}
       </>,
     ]);
+  const [failed, setFailed] = useState("");
+
   return (
     <KvSheet
       title={variant === "view" ? "ส่งใบเสนอราคานี้ไปวางบิล" : "ส่งใบเสนอราคาไปวางบิล"}
+      failed={failed}
       rows={rows}
       go="ส่งไปวางบิล"
       onGo={() => {
-        void acceptQuotationFlow(quotation.id).then((dealNo) => {
+        void acceptQuotationFlow(quotation.id).then((got) => {
+          /*
+           * ของเดิมปิดกล่องทิ้งทุกกรณี ฐานข้อมูลไม่รับก็เงียบ ไม่มีอะไรขึ้นเลย
+           * ตอนนี้ถ้าไม่รับ กล่องค้างไว้แล้วบอกเหตุผล ผู้ใช้จะได้รู้ว่าต้องทำอะไรต่อ (รอบที่ 326)
+           */
+          if (typeof got !== "string") {
+            setFailed(CRM_REASON[got.reason] ?? "ส่งไปวางบิลไม่สำเร็จ โหลดหน้าใหม่แล้วลองอีกครั้ง");
+            return;
+          }
           onClose();
-          if (dealNo) onDone?.(dealNo);
+          if (got) onDone?.(got);
         });
       }}
       onClose={onClose}
-    />
+    >
+      {failed && (
+        <p role="status" className="mt-3 rounded-[11px] bg-[var(--destructive-soft)] px-3.5 py-2.5 text-[12.5px] font-semibold text-destructive">
+          ส่งไปวางบิลไม่สำเร็จ: {failed}
+        </p>
+      )}
+    </KvSheet>
   );
 }
