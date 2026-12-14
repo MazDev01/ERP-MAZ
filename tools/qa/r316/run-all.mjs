@@ -49,12 +49,15 @@ for (const [f, extra] of rollback) add("ฐานจริง (ถอยคื�
 console.log();
 
 /* ── 3. ชุดบนเว็บจริง ── */
-console.log("กลุ่ม 3 · เว็บจริงและด่านความปลอดภัย 5 ชุด");
+console.log("กลุ่ม 3 · เว็บจริงและด่านความปลอดภัย 8 ชุด");
 add("เว็บจริง", "กวาดทุกหน้า (ล็อกอิน)", run(["tools/qa/r316/live-sweep.mjs"]));
 add("เว็บจริง", "กวาดทุกหน้า (คนนอก)", run(["tools/qa/r316/live-sweep.mjs", "--anon"]));
 add("เว็บจริง", "หน้าที่ต้องมีเลขที่ (ใส่เลขไม่มีจริง)", run(["tools/qa/r316/live-dynamic.mjs"]));
 add("เว็บจริง", "อัปโหลดไฟล์ขึ้น Drive", run(["tools/qa/r315/drive-live-test.mjs"]));
 add("ฐานจริง (อ่านอย่างเดียว)", "ด่านความปลอดภัยของฐานจริง", run(["tools/qa/r316/live-security.mjs"]));
+add("ฐานจริง (อ่านอย่างเดียว)", "วันหยุดสองที่ตรงกัน", run(["tools/qa/r319/sync-holidays.mjs", "--dry"]));
+add("ฐานจริง (ถอยคืน)", "สิทธิ์ของทุกบทบาท", run(["tools/qa/r318/role-scope-db.mjs"]));
+add("เว็บจริง", "สิทธิ์ข้ามฝ่ายบนหน้าจอ 5 บทบาท", run(["tools/qa/r318/role-scope-web.mjs"]));
 console.log("\n");
 
 /* ── สรุป ── */
