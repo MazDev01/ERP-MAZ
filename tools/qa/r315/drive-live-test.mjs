@@ -71,11 +71,25 @@ let session = null;
   });
   const out = await res.json().catch(() => ({}));
   session = out.url ?? out.session ?? out.uploadUrl ?? null;
-  ok("เซิร์ฟเวอร์จริงขอรอบอัปโหลดให้ได้", res.ok && Boolean(session),
-     out.reason === "no_keys" ? "Vercel ยังอ่านกุญแจไม่ได้ — ตรวจ env แล้ว redeploy"
-     : out.reason === "denied" ? "QA_USER ที่ตั้งไว้ไม่ใช่บทบาท pm หรือ gm — ด่านทำงานถูกแล้ว แต่การอัปโหลดยังไม่ได้ตรวจ"
-     : `${res.status} ${out.reason ?? JSON.stringify(out).slice(0, 120)}`);
-  if (!session) process.exit(1);
+  /* ขาดของที่ต้องใช้ ไม่ใช่ของพัง — ไม่ต้องขึ้นว่า "ไม่ผ่าน" ให้เข้าใจผิด */
+  const notReady = out.reason === "denied" || out.reason === "no_keys";
+  if (notReady) {
+    console.log(`ข้าม   เซิร์ฟเวอร์จริงขอรอบอัปโหลดให้ได้${" ".repeat(20)}${
+      out.reason === "denied"
+        ? "บัญชี QA ไม่ใช่บทบาท pm หรือ gm — ด่าน can_edit_pm ทำงานถูกแล้ว"
+        : "Vercel ยังอ่านกุญแจ Drive ไม่ได้"}`);
+  } else {
+    ok("เซิร์ฟเวอร์จริงขอรอบอัปโหลดให้ได้", res.ok && Boolean(session),
+       `${res.status} ${out.reason ?? JSON.stringify(out).slice(0, 120)}`);
+  }
+  /*
+   * สองกรณีนี้ไม่ใช่ของพัง แต่เป็น "ยังตรวจไม่ได้" — ออกด้วยรหัส 2 (ข้าม)
+   * ตามกติกาเดิมของชุดทดสอบ (0 ผ่าน · 1 ไม่ผ่าน · 2 ข้ามเพราะขาดของที่ต้องใช้)
+   *   denied   — บัญชี QA ไม่ใช่ pm/gm ด่าน can_edit_pm ทำงานถูกแล้ว
+   *   no_keys  — ยังไม่ได้ใส่กุญแจ Drive บน Vercel
+   * ของเดิมออกด้วยรหัส 1 ทำให้รายการรวมขึ้นว่าไม่ผ่านทั้งที่ระบบไม่ได้มีอะไรผิด
+   */
+  if (!session) process.exit(notReady ? 2 : 1);
 }
 
 /* ── 3. ส่งไฟล์ขึ้น Drive โดยตรง (เบราว์เซอร์ของผู้ใช้ทำขั้นนี้) ── */
