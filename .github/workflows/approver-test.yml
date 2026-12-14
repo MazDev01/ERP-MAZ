@@ -392,6 +392,10 @@ jobs:
       - name: สายเงินเดือนเปิดให้บทบาทชุดเดียวกัน
         run: node tools/ci/payroll-visibility-test.mjs --url "$DBURL"
 
+      # รอบที่ 330 — ใบทุกชนิดต้องให้ฐานข้อมูลประทับสายอนุมัติเอง ไม่ใช่เชื่อค่าที่คนยื่นส่งมา
+      - name: ใบทุกชนิดประทับสายอนุมัติเอง
+        run: node tools/ci/request-route-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
