@@ -30,8 +30,15 @@ async function billed(tx) {
 
 const pay = (inv, received, wht) =>
   `insert into public.payments (invoice_id, on_date, received, wht) values ('${inv}', current_date, ${received}, ${wht})`;
+/*
+ * ใบเสร็จต้องผูกกับเงินของใบเดียวกันเสมอ (รอบที่ 332)
+ * จึงอ้างถึงรายการรับเงินล่าสุดของใบนั้น ชุดนี้จะได้ยังวัดด่านยอดเกินได้ตรงเรื่อง
+ */
 const receipt = (inv, total, wht) =>
-  `insert into public.receipts (no, invoice_id, on_date, total, wht) values ('', '${inv}', current_date, ${total}, ${wht})`;
+  `insert into public.receipts (no, invoice_id, payment_id, on_date, total, wht)
+   values ('', '${inv}',
+     (select id from public.payments where invoice_id = '${inv}' order by created_at desc limit 1),
+     current_date, ${total}, ${wht})`;
 const balance = async (tx, inv) => {
   const [r] = await tx`select outstanding::float o, status s from public.invoices where id = ${inv}`;
   return `${r.o}/${r.s}`;
@@ -48,9 +55,10 @@ await rolledBack(sql, async (tx) => {
     await acc(`update public.invoices set status = 'cancelled', cancel_why = 'x' where id = '${inv}'`), "ถูกกัน");
 
   check("รับเงินเกินยอดใบ", await acc(pay(inv, 52001, 1500)), "ถูกกัน");
-  check("ออกใบเสร็จเกินยอดใบ", await acc(receipt(inv, 52001, 1500)), "ถูกกัน");
   check("รับบางส่วนได้", await acc(pay(inv, 10000, 0)), "ทำได้");
   check("ฐานข้อมูลคิดยอดค้างให้เอง", await balance(tx, inv), "43500/partial");
+  /* ย้ายมาไว้หลังมีเงินจริงในใบ (รอบที่ 333) ไม่งั้นจะถูกกันเพราะไม่มีเงินให้อ้าง ไม่ใช่เพราะยอดเกิน */
+  check("ออกใบเสร็จเกินยอดใบ", await acc(receipt(inv, 52001, 1500)), "ถูกกัน");
   check("แท็บเก่ารับเต็มยอดซ้อน", await acc(pay(inv, 52000, 1500)), "ถูกกัน");
   check("รับส่วนที่เหลือได้", await acc(pay(inv, 42000, 1500)), "ทำได้");
   check("จ่ายครบแล้ว", await balance(tx, inv), "0/paid");
