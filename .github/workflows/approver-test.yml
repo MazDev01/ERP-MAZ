@@ -396,6 +396,10 @@ jobs:
       - name: ใบทุกชนิดประทับสายอนุมัติเอง
         run: node tools/ci/request-route-test.mjs --url "$DBURL"
 
+      # รอบที่ 332 — ใบเสร็จต้องมีเงินรองรับ และต้องเป็นเงินของใบแจ้งหนี้ใบเดียวกัน
+      - name: ใบเสร็จมีเงินรองรับเสมอ
+        run: node tools/ci/receipt-payment-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
