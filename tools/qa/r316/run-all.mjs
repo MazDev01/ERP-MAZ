@@ -79,6 +79,8 @@ add("ฐานจริง (ถอยคืน)", "ซ้อมล้างค�
 add("ฐานจริง (ถอยคืน)", "ใบลา/โอที/เบิก และสายอนุมัติ", run(["tools/qa/r330/request-approval-e2e.mjs"]));
 add("ฐานจริง (ถอยคืน)", "รับชำระเงินและออกใบเสร็จ", run(["tools/qa/r332/money-receive-e2e.mjs"]));
 add("ฐานจริง (ถอยคืน)", "เลขที่ใบแจ้งหนี้ออกจากระบบ", run(["tools/qa/r335/invoice-no-e2e.mjs"]));
+add("ฐานจริง (ถอยคืน)", "ฝ่ายโครงการทั้งเส้น", run(["tools/qa/r336/pm-project-e2e.mjs"]));
+add("ฐานจริง (ถอยคืน)", "คำขอวางบิล", run(["tools/qa/r337/billing-request-e2e.mjs"]));
 console.log("\n");
 
 /* ── สรุป ── */
