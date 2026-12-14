@@ -25,8 +25,10 @@ const CASES = [
   ["thanakorn",  "ผู้บริหาร",        "/ceo/dashboard",  ["/hr/employees", "/acc/billing"]],
   ["prasert",    "ผู้จัดการทั่วไป",  "/gm/dashboard",   ["/acc/billing", "/hr/payroll"]],
   ["piyawat",    "ก่อนการขาย",       "/presales-work",  ["/hr/timesheet", "/acc/receipts"]],
-  ["nattarika",  "ทีมงาน (กราฟิก)",  "/my-tasks",       ["/acc/billing", "/hr/employees"]],
-  ["pattarapon", "ทีมงาน (เว็บ)",    "/my-tasks",       ["/hr/employees", "/gm/dashboard"]],
+  /* nattarika เป็นนักศึกษาฝึกงาน (emp_type intern) ไม่ใช่ทีมงานเต็มเวลา
+     เมนูจึงไม่มีโอที เบิกค่าใช้จ่าย และสลิปเงินเดือน — ใส่ /ot ไว้เป็นหน้าที่ต้องถูกกัน */
+  ["nattarika",  "ฝึกงาน (กราฟิก)",  "/my-tasks",       ["/acc/billing", "/ot"]],
+  ["pattarapon", "ทีมงาน (ทดลองงาน)","/my-tasks",       ["/hr/employees", "/gm/dashboard"]],
   /* แม่บ้านไม่มีโอที (เมนู MAID ไม่มี /ot) จึงใส่ไว้เป็นหน้าที่ต้องถูกกันด้วย */
   ["bunma",      "แม่บ้าน",          "/expense",        ["/pm/projects", "/ot"]],
 ];
