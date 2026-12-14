@@ -78,6 +78,7 @@ add("ฐานจริง (ถอยคืน)", "สายเงินเด�
 add("ฐานจริง (ถอยคืน)", "ซ้อมล้างคนสาธิตตอนขึ้นระบบ", run(["tools/qa/r328/clear-demo-rehearsal.mjs"]));
 add("ฐานจริง (ถอยคืน)", "ใบลา/โอที/เบิก และสายอนุมัติ", run(["tools/qa/r330/request-approval-e2e.mjs"]));
 add("ฐานจริง (ถอยคืน)", "รับชำระเงินและออกใบเสร็จ", run(["tools/qa/r332/money-receive-e2e.mjs"]));
+add("ฐานจริง (ถอยคืน)", "เลขที่ใบแจ้งหนี้ออกจากระบบ", run(["tools/qa/r335/invoice-no-e2e.mjs"]));
 console.log("\n");
 
 /* ── สรุป ── */
