@@ -408,6 +408,10 @@ jobs:
       - name: ปิดคำขอวางบิลได้เฉพาะฝ่ายบัญชี
         run: node tools/ci/billing-close-test.mjs --url "$DBURL"
 
+      # รอบที่ 338 — ตารางอ้างอิงที่คุมทั้งระบบต้องทิ้งร่องรอยไว้เสมอ
+      - name: แก้ตารางอ้างอิงแล้วมีร่องรอย
+        run: node tools/ci/ref-audit-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
