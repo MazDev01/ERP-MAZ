@@ -400,6 +400,10 @@ jobs:
       - name: ใบเสร็จมีเงินรองรับเสมอ
         run: node tools/ci/receipt-payment-test.mjs --url "$DBURL"
 
+      # รอบที่ 335 — เลขที่ใบแจ้งหนี้ต้องออกจากระบบ ห้ามหน้าจอกำหนดเอง และห้ามซ้ำข้ามดีล
+      - name: เลขที่ใบแจ้งหนี้ออกจากระบบและไม่ซ้ำ
+        run: node tools/ci/invoice-no-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
