@@ -44,11 +44,19 @@ try {
     check("ใบเบิกมีช่องประเภทรถ ค่าตั้งต้นรถยนต์",
       (await one(`select column_default like '%car%' r from information_schema.columns
                    where table_schema='public' and table_name='expense_claims' and column_name='vehicle'`)).r, true);
+    /*
+     * ต้องใช้พนักงานที่มีอยู่จริงและมีสายอนุมัติใบเบิก (รอบที่ 330)
+     * เพราะด่าน guard_claim_route ทำงานก่อนด่านตรวจค่าของตาราง
+     * ใบของคนที่ไม่มีสายอนุมัติจะตก no_route ไปก่อน ไม่ทันได้ตรวจประเภทรถ
+     */
+    const EB = "00000000-0000-4000-9000-0000000000ff";
+    await tx.unsafe(`insert into public.employees (id, emp_no, first_name, last_name, position, pos_key, emp_type, status, started_at, is_demo)
+      values ('${EB}', 'ZZ08', 'ทดสอบ', 'ประเภทรถ', 'staff', 'graphic', 'full', 'active', date '2026-01-01', true)`);
     const bad = await (async () => {
       try {
         await tx.savepoint(async (sp) => {
           await sp.unsafe(`insert into public.expense_claims (employee_id, month, status, vehicle, approver_role)
-            values ('00000000-0000-4000-9000-0000000000ff', '2026-12', 'draft', 'เรือ', 'hr')`);
+            values ('${EB}', '2026-12', 'draft', 'เรือ', 'hr')`);
         });
         return "เข้าได้";
       } catch (e) { return e.code; }
