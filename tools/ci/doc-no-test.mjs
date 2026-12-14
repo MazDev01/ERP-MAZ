@@ -34,8 +34,12 @@ await rolledBack(sql, async (tx) => {
   /* ── ใบเสร็จ ── */
   const [inv] = await tx`insert into public.invoices (no, deal_id, seq, issue, due, base, total)
     values ('INV-T303', ${deal.id}, 1, current_date, current_date, 100, 100) returning id`;
+  /* ใบเสร็จต้องผูกกับรายการรับเงินของใบเดียวกันเสมอ (รอบที่ 332) จึงบันทึกเงินก่อน */
+  const [pay] = await tx`insert into public.payments (invoice_id, on_date, received)
+    values (${inv.id}, current_date, 1) returning id`;
   const r = await as(tx, WHO.acc,
-    `insert into public.receipts (no, invoice_id, on_date, total) values ('${MINE}', '${inv.id}', current_date, 1) returning no`);
+    `insert into public.receipts (no, invoice_id, payment_id, on_date, total)
+     values ('${MINE}', '${inv.id}', '${pay.id}', current_date, 1) returning no`);
   check("ใบเสร็จได้เลขจากระบบ", r.error ?? r[0].no !== MINE, true);
 
   /* ── เหตุการณ์จริง: จองเลขดีลถัดไปแล้ว คนอื่นยังปิดการขายได้ ──
