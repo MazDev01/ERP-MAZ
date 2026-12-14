@@ -53,8 +53,10 @@ const trg = await sql`select c.relname, t.tgname, pg_get_triggerdef(t.oid) d
 const have = new Set(trg.map((r) => r.relname));
 for (const t of TABLES) {
   const one = trg.find((r) => r.relname === t);
-  ok(`${t.padEnd(20)} มีทริกเกอร์ลงร่องรอย`,
-     Boolean(one) && /INSERT OR UPDATE OR DELETE/i.test(one.d) && /AFTER/i.test(one.d),
+  /* pg_get_triggerdef เรียงเหตุการณ์เอง (INSERT OR DELETE OR UPDATE) ไม่ตามที่สั่ง — ดูทีละคำ */
+  const full = Boolean(one) && /AFTER/i.test(one.d)
+    && ["INSERT", "UPDATE", "DELETE"].every((e) => new RegExp(`\\b${e}\\b`, "i").test(one.d));
+  ok(`${t.padEnd(20)} มีทริกเกอร์ลงร่องรอยครบทั้งเพิ่ม/แก้/ลบ`, full,
      one ? one.tgname : "ไม่มี");
 }
 ok("ไม่มีตารางอ้างอิงตกหล่น", TABLES.every((t) => have.has(t)),
