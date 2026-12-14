@@ -68,10 +68,11 @@ await rolledBack(sql, async (tx) => {
     const made = await bill(tx, three, seq, money);
     check(`งวดมีเศษ ${seq}/3 ออกได้`, made.error ?? "ออกได้", "ออกได้");
     if (made.error) break;
-    await as(tx, WHO.acc, `insert into public.payments (invoice_id, on_date, received, wht)
-      values ('${made[0].id}', current_date, ${money.total}, ${money.wht})`);
-    await as(tx, WHO.acc, `insert into public.receipts (no, invoice_id, on_date, total, wht)
-      values ('', '${made[0].id}', current_date, ${money.total}, ${money.wht})`);
+    /* ใบเสร็จต้องผูกกับเงินของใบเดียวกันเสมอ (รอบที่ 332) */
+    const got = await as(tx, WHO.acc, `insert into public.payments (invoice_id, on_date, received, wht)
+      values ('${made[0].id}', current_date, ${money.total}, ${money.wht}) returning id`);
+    await as(tx, WHO.acc, `insert into public.receipts (no, invoice_id, payment_id, on_date, total, wht)
+      values ('', '${made[0].id}', '${got[0].id}', current_date, ${money.total}, ${money.wht})`);
   }
 
   /* ── อัตรา VAT เปลี่ยนหลังปิดดีล: หน้าจอถอดยอดด้วยอัตราใหม่ ต้องยังออกบิลได้ ── */
