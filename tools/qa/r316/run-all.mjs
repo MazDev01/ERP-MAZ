@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+/*
+ * รันทุกชุดตรวจที่ปลอดภัยกับระบบจริง แล้วสรุปที่เดียว (รอบที่ 316)
+ *
+ *   node --env-file=.env.local tools/qa/r316/run-all.mjs
+ *
+ * รวมสามกลุ่ม
+ *   1. ชุดอ่านไฟล์อย่างเดียว — ไม่แตะฐานข้อมูลเลย รันได้ทุกเมื่อ
+ *   2. ชุดที่ถอยคืนทุกครั้ง — เขียนจริงบนฐานจริงแล้วถอยคืนในธุรกรรมเดียว
+ *   3. ชุดบนเว็บจริง — กวาดหน้าแบบล็อกอินและแบบคนนอก
+ *
+ * ไม่รวมชุดที่ต้องมีฐานข้อมูลทดสอบในเครื่อง (docker) เพราะที่นี่ไม่มี
+ * และไม่รวมชุดที่เขียนข้อมูลค้างบนระบบจริง
+ */
+import { spawnSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+
+const run = (args, env = {}) =>
+  spawnSync(process.execPath, args, {
+    encoding: "utf8",
+    env: { ...process.env, ...env },
+    maxBuffer: 32 << 20,
+  });
+
+const rows = [];
+const add = (group, name, res) => {
+  const out = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  const pass = res.status === 0;
+  const why = pass ? "" : (out.split(/\r?\n/).filter((l) => /ไม่ผ่าน|Error|error/.test(l))[0] ?? "").trim().slice(0, 90);
+  rows.push({ group, name, pass, why });
+  process.stdout.write(pass ? "." : "x");
+};
+
+/* ── 1. ชุดอ่านไฟล์อย่างเดียว ── */
+const files = readdirSync("tools/ci").filter((f) => f.endsWith(".mjs"));
+const staticOnes = files.filter((f) => !readFileSync(`tools/ci/${f}`, "utf8").includes("--url"));
+console.log(`กลุ่ม 1 · ชุดอ่านไฟล์ ${staticOnes.length} ชุด`);
+for (const f of staticOnes) add("อ่านไฟล์", f, run([`tools/ci/${f}`]));
+console.log();
+
+/* ── 2. ชุดที่ถอยคืน รันกับฐานจริง ── */
+const rollback = [
+  ["tools/qa/r306/prod-smoke.mjs", []],
+  ["tools/ci/pay-decisions-test.mjs", ["--allow-prod"]],
+  ["tools/ci/bike-fuel-test.mjs", ["--allow-prod"]],
+];
+console.log(`กลุ่ม 2 · ชุดที่เขียนจริงแล้วถอยคืน ${rollback.length} ชุด`);
+for (const [f, extra] of rollback) add("ฐานจริง (ถอยคืน)", f.split("/").pop(), run([f, ...extra]));
+console.log();
+
+/* ── 3. ชุดบนเว็บจริง ── */
+console.log("กลุ่ม 3 · เว็บจริงและด่านความปลอดภัย 5 ชุด");
+add("เว็บจริง", "กวาดทุกหน้า (ล็อกอิน)", run(["tools/qa/r316/live-sweep.mjs"]));
+add("เว็บจริง", "กวาดทุกหน้า (คนนอก)", run(["tools/qa/r316/live-sweep.mjs", "--anon"]));
+add("เว็บจริง", "หน้าที่ต้องมีเลขที่ (ใส่เลขไม่มีจริง)", run(["tools/qa/r316/live-dynamic.mjs"]));
+add("เว็บจริง", "อัปโหลดไฟล์ขึ้น Drive", run(["tools/qa/r315/drive-live-test.mjs"]));
+add("ฐานจริง (อ่านอย่างเดียว)", "ด่านความปลอดภัยของฐานจริง", run(["tools/qa/r316/live-security.mjs"]));
+console.log("\n");
+
+/* ── สรุป ── */
+const fail = rows.filter((r) => !r.pass);
+for (const g of [...new Set(rows.map((r) => r.group))]) {
+  const list = rows.filter((r) => r.group === g);
+  console.log(`${g.padEnd(20)} ผ่าน ${list.filter((r) => r.pass).length}/${list.length}`);
+}
+console.log();
+if (!fail.length) {
+  console.log(`ผลรวม: ผ่านทั้งหมด ${rows.length} ชุด`);
+  process.exit(0);
+}
+console.log(`ผลรวม: ไม่ผ่าน ${fail.length} จาก ${rows.length} ชุด`);
+for (const r of fail) console.log(`  ${r.name.padEnd(34)} ${r.why}`);
+process.exit(1);

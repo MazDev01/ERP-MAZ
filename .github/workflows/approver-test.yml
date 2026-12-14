@@ -330,6 +330,10 @@ jobs:
       - name: รายชื่อคนที่ผู้บริหารทำแทนได้
         run: node tools/ci/ceo-hr-staff-test.mjs --url "$DBURL"
 
+      # รอบที่ 319 — วันหยุดต้องมีต้นทางเดียว ไม่ให้ตารางกับค่าตั้งค่าดริฟต์กัน
+      - name: วันหยุดมาจากตารางเสมอ
+        run: node tools/ci/holiday-source-test.mjs
+
       # รอบที่ 315 (#53 ข้อ 1 และ 2) — ตัวหารของสูตรคิดเงินต้องตรงกับที่เจ้าของตัดสิน
       - name: ตัวหารหักมาสายและค่าล่วงเวลา
         run: node tools/ci/late-divisor-test.mjs
