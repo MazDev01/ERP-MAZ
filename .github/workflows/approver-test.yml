@@ -384,6 +384,10 @@ jobs:
       - name: โปรเจคที่ตั้งเองต้องมีชื่อ
         run: node tools/ci/project-need-name-test.mjs --url "$DBURL"
 
+      # รอบที่ 326 — เหตุผลที่ฐานข้อมูลตอบต้องมีคำแปลไทย ไม่งั้นหน้าจอเงียบหรือบอกผิด
+      - name: เหตุผลที่ผู้ใช้เจอได้มีคำแปลครบ
+        run: node tools/ci/reason-say-test.mjs --url "$DBURL"
+
       - name: ปิดฐานข้อมูลทดสอบ
         if: always()
         run: docker rm -f erp-maz-ci || true
