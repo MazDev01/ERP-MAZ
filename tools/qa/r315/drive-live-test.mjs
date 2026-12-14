@@ -1,0 +1,129 @@
+#!/usr/bin/env node
+/*
+ * ทดสอบอัปโหลดไฟล์ผลงานบนระบบจริง ผ่านเส้นทางของเว็บจริงทุกขั้น (รอบที่ 315)
+ *
+ *   QA_USER=<ชื่อผู้ใช้> QA_PW=<รหัส> node tools/qa/r315/drive-live-test.mjs
+ *   หรือใส่ QA_USER / QA_PW ไว้ใน .env.local แล้ว
+ *   node --env-file=.env.local tools/qa/r315/drive-live-test.mjs
+ *
+ * ต่างจาก drive-upload-test.mjs ตรงที่ตัวนั้นยิงหา Google ตรง ๆ จากเครื่องนี้
+ * ตัวนี้ยิงผ่าน https://erp-maz.vercel.app จึงพิสูจน์ด้วยว่า Vercel อ่านกุญแจได้ถูก
+ *
+ * เส้นทาง: /api/login → /api/drive/session → ส่งไฟล์ขึ้น Drive → /api/drive/link
+ * แล้วลบไฟล์ทิ้งด้วยกุญแจของระบบ ไม่เหลืออะไรค้าง
+ *
+ * รหัสผ่านอ่านจาก env เท่านั้น ไม่ฝังในไฟล์ ไม่พิมพ์ออกมา และยิงล็อกอินครั้งเดียว
+ */
+const BASE = process.env.QA_URL || "https://erp-maz.vercel.app";
+const USER = process.env.QA_USER || "";
+const PW = process.env.QA_PW || "";
+if (!USER || !PW) {
+  console.error("ต้องมี QA_USER และ QA_PW ใน env — ใช้บัญชีที่แนบเอกสารโปรเจคได้ (PM หรือ GM)");
+  process.exit(2);
+}
+
+let failed = 0;
+const ok = (name, pass, why = "") => {
+  if (!pass) failed += 1;
+  console.log(`${pass ? "ผ่าน  " : "ไม่ผ่าน"} ${name}${pass ? "" : " — " + why}`);
+};
+
+/* เก็บคุกกี้เองแบบง่าย ๆ — ไม่พิมพ์ค่าออกมา */
+let jar = "";
+const keep = (res) => {
+  const set = res.headers.getSetCookie?.() ?? [];
+  const now = new Map(jar ? jar.split("; ").map((c) => [c.split("=")[0], c]) : []);
+  for (const line of set) {
+    const first = line.split(";")[0];
+    now.set(first.split("=")[0], first);
+  }
+  jar = [...now.values()].join("; ");
+};
+const send = (path, init = {}) =>
+  fetch(`${BASE}${path}`, { ...init, headers: { ...(init.headers ?? {}), cookie: jar }, redirect: "manual" });
+
+/* ── 1. เข้าสู่ระบบ (ยิงครั้งเดียว) ── */
+{
+  const res = await send("/api/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: USER, password: PW }),
+  });
+  keep(res);
+  const out = await res.json().catch(() => ({}));
+  ok("เข้าสู่ระบบบนเว็บจริงได้", res.ok && out.ok !== false,
+     `${res.status} ${out.reason ?? ""} — ตรวจชื่อผู้ใช้กับรหัสใน env (ยิงครั้งเดียว ไม่ลองซ้ำ)`);
+  if (!res.ok || out.ok === false) process.exit(1);
+  if (out.mustChange) console.log("ข้อมูล  บัญชีนี้ถูกบังคับให้ตั้งรหัสใหม่ แต่ยังทดสอบต่อได้");
+}
+
+/* ── 2. ขอรอบอัปโหลดจากเซิร์ฟเวอร์จริง ── */
+const name = `zz-ทดสอบระบบจริง-${new Date().toISOString().replace(/[:.]/g, "-")}.bin`;
+const body = Buffer.alloc(128 * 1024, "ERP MAZ live test ");
+let session = null;
+{
+  const res = await send("/api/drive/session", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, size: body.length, mime: "application/octet-stream" }),
+  });
+  const out = await res.json().catch(() => ({}));
+  session = out.url ?? out.session ?? out.uploadUrl ?? null;
+  ok("เซิร์ฟเวอร์จริงขอรอบอัปโหลดให้ได้", res.ok && Boolean(session),
+     out.reason === "no_keys" ? "Vercel ยังอ่านกุญแจไม่ได้ — ตรวจ env แล้ว redeploy"
+     : out.reason === "denied" ? "บัญชีนี้ไม่มีสิทธิ์แนบเอกสารโปรเจค ใช้บัญชี PM หรือ GM"
+     : `${res.status} ${out.reason ?? JSON.stringify(out).slice(0, 120)}`);
+  if (!session) process.exit(1);
+}
+
+/* ── 3. ส่งไฟล์ขึ้น Drive โดยตรง (เบราว์เซอร์ของผู้ใช้ทำขั้นนี้) ── */
+let fileId = "";
+{
+  const res = await fetch(session, {
+    method: "PUT",
+    headers: { "content-length": String(body.length), "content-type": "application/octet-stream" },
+    body,
+  });
+  const out = await res.json().catch(() => ({}));
+  fileId = out.id ?? "";
+  ok("ส่งไฟล์ขึ้น Drive สำเร็จ", res.ok && Boolean(fileId), `${res.status}`);
+  if (!fileId) process.exit(1);
+}
+
+/* ── 4. ขอลิงก์เปิดดูจากเซิร์ฟเวอร์จริง ── */
+{
+  const res = await send("/api/drive/link", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ fileId }),
+  });
+  const out = await res.json().catch(() => ({}));
+  const link = out.url ?? out.link ?? out.webViewLink ?? "";
+  ok("เซิร์ฟเวอร์จริงคืนลิงก์เปิดไฟล์ได้", res.ok && Boolean(link),
+     `${res.status} ${out.reason ?? JSON.stringify(out).slice(0, 120)}`);
+  ok("ลิงก์ชี้ไปที่ Google Drive จริง", /drive\.google\.com/.test(link), link ? "ลิงก์ผิดปลายทาง" : "ไม่มีลิงก์");
+}
+
+/* ── 5. เก็บกวาด — ลบไฟล์ทดสอบด้วยกุญแจของระบบ ── */
+{
+  const E = process.env;
+  const tok = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: E.GOOGLE_DRIVE_CLIENT_ID ?? "", client_secret: E.GOOGLE_DRIVE_CLIENT_SECRET ?? "",
+      refresh_token: E.GOOGLE_DRIVE_REFRESH_TOKEN ?? "", grant_type: "refresh_token",
+    }),
+  }).then((r) => r.json()).catch(() => ({}));
+  if (!tok.access_token) {
+    ok("ลบไฟล์ทดสอบแล้ว", false, `ลบไม่ได้ ไปลบ ${name} ใน Drive เอง`);
+  } else {
+    const del = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?supportsAllDrives=true`, {
+      method: "DELETE", headers: { authorization: `Bearer ${tok.access_token}` },
+    });
+    ok("ลบไฟล์ทดสอบออกจาก Drive แล้ว", del.ok || del.status === 204, `${del.status} — ไปลบ ${name} เอง`);
+  }
+}
+
+console.log(failed === 0 ? "\nผลรวม: ระบบจริงอัปโหลดขึ้น Drive ได้ทั้งเส้นทาง" : `\nผลรวม: ไม่ผ่าน ${failed} ข้อ`);
+process.exit(failed === 0 ? 0 : 1);

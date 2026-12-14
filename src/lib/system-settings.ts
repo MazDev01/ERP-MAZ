@@ -20,7 +20,7 @@ import { useSyncExternalStore } from "react";
 import { createPersistedStore } from "./persisted-store";
 import { hasBackend } from "./supabase/env";
 import { SETTINGS_REASON, fetchSettings, saveSettings } from "./supabase/settings";
-import { syncHolidays, syncLeaveTypes, syncPosRoutes } from "./supabase/catalog";
+import { fetchHolidays, syncHolidays, syncLeaveTypes, syncPosRoutes } from "./supabase/catalog";
 import { fetchSsBands, syncSsBands } from "./supabase/ss-bands";
 import { posRouteRowsOf } from "./approver-role";
 import { todayIso } from "./format";
@@ -600,8 +600,19 @@ function pull() {
       const merged = got ? fill({ ...DEFAULT_SETTINGS, ...got }) : null;
       /* เพดานประกันสังคมอ่านจากตารางที่สลิปใช้จริงเสมอ — ก้อนตั้งค่าดริฟต์ไม่ได้ (รอบที่ 300) */
       const bands = await fetchSsBands(merged?.rates.socialSecurity ?? DEFAULT_SETTINGS.rates.socialSecurity).catch(() => null);
-      if (merged) store.set(bands?.length ? { ...merged, ssCeiling: bands } : merged);
-      else if (bands?.length) store.set(fill({ ...store.get(), ssCeiling: bands }));
+      /*
+       * วันหยุดก็เหมือนกัน — ตาราง holidays คือของที่ฐานข้อมูลใช้คิดวันทำงาน วันลา
+       * และอัตราโอทีวันหยุด ส่วนก้อนตั้งค่าคือของที่หน้าจอใช้ ถ้าสองที่ไม่ตรงกัน
+       * หน้าจอจะถือว่าวันหยุดเป็นวันทำงาน แล้วหักวันลาและขึ้นว่าขาดงานผิด ๆ
+       * (เจอจริง 14 ธ.ค. 2569 — ลงวันหยุดปี 2570 ลงตารางอย่างเดียว ก้อนตั้งค่าว่างเปล่า)
+       */
+      const days = await fetchHolidays().catch(() => null);
+      const withTable = (s: SystemSettings) => {
+        const out = bands?.length ? { ...s, ssCeiling: bands } : s;
+        return days && Object.keys(days).length ? { ...out, holidays: days } : out;
+      };
+      if (merged) store.set(withTable(merged));
+      else if (bands?.length || (days && Object.keys(days).length)) store.set(fill(withTable(store.get())));
     })
     .catch(() => {
       /* อ่านไม่ได้ก็ใช้ค่าที่มีไปก่อน ไม่วนยิงใหม่ไม่จบ */
