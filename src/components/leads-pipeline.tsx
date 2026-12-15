@@ -352,10 +352,7 @@ export function LeadsPipeline({
           customerName={dialog.c.name}
           channels={optionsOf("leadChannel")}
           onClose={() => setDialog(null)}
-          onSubmit={(v) => {
-            logActivity({ customerCode: dialog.c.code, ...v });
-            setDialog(null);
-          }}
+          onSubmit={(v) => logActivity({ customerCode: dialog.c.code, ...v })}
         />
       )}
       {dialog?.kind === "reject" && (
@@ -363,10 +360,7 @@ export function LeadsPipeline({
           customerName={dialog.c.name}
           code={dialog.c.code}
           onClose={() => setDialog(null)}
-          onSubmit={(reason) => {
-            closeLead(dialog.c.code, reason);
-            setDialog(null);
-          }}
+          onSubmit={(reason) => closeLead(dialog.c.code, reason)}
         />
       )}
 

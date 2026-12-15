@@ -526,10 +526,7 @@ export function LeadDetailPage({ code }: { code: string }) {
           customerName={customer.name}
           channels={optionsOf("leadChannel")}
           onClose={() => setLogOpen(false)}
-          onSubmit={(v) => {
-            logActivity({ customerCode: code, ...v });
-            setLogOpen(false);
-          }}
+          onSubmit={(v) => logActivity({ customerCode: code, ...v })}
         />
       )}
       {takeOverOpen && (
@@ -537,10 +534,7 @@ export function LeadDetailPage({ code }: { code: string }) {
           customerName={customer.name}
           currentOwner={customer.owner}
           onClose={() => setTakeOverOpen(false)}
-          onSubmit={(reason) => {
-            takeOverLead(code, reason);
-            setTakeOverOpen(false);
-          }}
+          onSubmit={(reason) => takeOverLead(code, reason)}
         />
       )}
       {closeOpen && (
@@ -548,10 +542,7 @@ export function LeadDetailPage({ code }: { code: string }) {
           customerName={customer.name}
           code={customer.code}
           onClose={() => setCloseOpen(false)}
-          onSubmit={(reason) => {
-            closeLead(code, reason);
-            setCloseOpen(false);
-          }}
+          onSubmit={(reason) => closeLead(code, reason)}
         />
       )}
 

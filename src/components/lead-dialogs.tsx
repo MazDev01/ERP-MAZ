@@ -148,6 +148,40 @@ export function Field({
   );
 }
 
+/*
+ * กล่องที่บันทึกลงฐานข้อมูล ต้องรอผลจริงก่อนปิด ถ้าไม่สำเร็จให้ค้างกล่องไว้แล้วบอกเหตุ
+ * ของเดิมกล่องพวกนี้ปิดทันทีไม่ว่าจะบันทึกได้หรือไม่ ผู้ใช้จึงไม่รู้ว่าของหาย
+ * (รายงานปัญหา SAL-P04 · SAL-P05 · SAL-P17)
+ */
+function useAsyncClose(onClose: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState("");
+  async function run(fn: () => Promise<string> | string | void) {
+    setBusy(true);
+    setFailed("");
+    const why = (await fn()) || "";
+    if (why) {
+      setBusy(false);
+      setFailed(why);
+      return;
+    }
+    onClose();
+  }
+  return { busy, failed, run };
+}
+
+function FailBanner({ text }: { text: string }) {
+  if (!text) return null;
+  return (
+    <p
+      role="alert"
+      className="mb-4 rounded-lg bg-[var(--destructive-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-destructive"
+    >
+      {text}
+    </p>
+  );
+}
+
 export function ActivityDialog({
   customerName,
   channels,
@@ -163,8 +197,9 @@ export function ActivityDialog({
     summary: string;
     nextAction: string;
     followUp: string;
-  }) => void;
+  }) => Promise<string> | string | void;
 }) {
+  const { busy, failed, run } = useAsyncClose(onClose);
   const [date, setDate] = useState(() => todayIso());
   const [channel, setChannel] = useState(channels[0]);
   /* ช่องทางที่เพิ่งเพิ่มจากกล่องนี้ — ต่อท้ายรายการที่ส่งมาให้เห็นทันที */
@@ -196,18 +231,20 @@ export function ActivityDialog({
           </button>
           <button
             type="button"
-            className="btn solid btn-solid flex-1 justify-center sm:flex-none"
+            disabled={busy}
+            className="btn solid btn-solid flex-1 justify-center sm:flex-none disabled:opacity-60"
             onClick={() => {
               setTouched(true);
               if (!summary.trim() || !date) return;
-              onSubmit({ date, channel, summary: summary.trim(), nextAction: nextAction.trim(), followUp });
+              run(() => onSubmit({ date, channel, summary: summary.trim(), nextAction: nextAction.trim(), followUp }));
             }}
           >
-            บันทึก
+            {busy ? "กำลังบันทึก…" : "บันทึก"}
           </button>
         </>
       }
     >
+      <FailBanner text={failed} />
       <p className="mb-4 text-[13px] text-muted-foreground">{customerName}</p>
 
       <Field label="วันที่ติดต่อ" required>
@@ -303,8 +340,9 @@ export function CloseLeadDialog({
    */
   kind?: "reject" | "skip";
   onClose: () => void;
-  onSubmit: (reason: string) => void;
+  onSubmit: (reason: string) => Promise<string> | string | void;
 }) {
+  const { busy, failed, run } = useAsyncClose(onClose);
   const [reason, setReason] = useState("");
   const addReason = useAddOption({ list: "leadClose" }, setReason);
   const [note, setNote] = useState("");
@@ -327,18 +365,20 @@ export function CloseLeadDialog({
           </button>
           <button
             type="button"
-            className="btn solid btn-solid flex-1 justify-center sm:flex-none"
+            disabled={busy}
+            className="btn solid btn-solid flex-1 justify-center sm:flex-none disabled:opacity-60"
             onClick={() => {
               setTouched(true);
               if (!reason) return;
-              onSubmit(note.trim() ? `${reason} — ${note.trim()}` : reason);
+              run(() => onSubmit(note.trim() ? `${reason} — ${note.trim()}` : reason));
             }}
           >
-            {skip ? "ยืนยันไม่เสนองาน" : "ยืนยันปฏิเสธ"}
+            {busy ? "กำลังบันทึก…" : skip ? "ยืนยันไม่เสนองาน" : "ยืนยันปฏิเสธ"}
           </button>
         </>
       }
     >
+      <FailBanner text={failed} />
       <p className="mb-4 text-[13px] text-muted-foreground">
         {customerName}
         {code ? ` · ${code}` : ""}
@@ -385,8 +425,9 @@ export function TakeOverDialog({
   customerName: string;
   currentOwner: string;
   onClose: () => void;
-  onSubmit: (reason: string) => void;
+  onSubmit: (reason: string) => Promise<string> | string | void;
 }) {
+  const { busy, failed, run } = useAsyncClose(onClose);
   const [reason, setReason] = useState("");
   const addReason = useAddOption({ list: "leadTakeover" }, setReason);
   const [note, setNote] = useState("");
@@ -407,18 +448,20 @@ export function TakeOverDialog({
           </button>
           <button
             type="button"
-            className="btn solid btn-solid flex-1 justify-center sm:flex-none"
+            disabled={busy}
+            className="btn solid btn-solid flex-1 justify-center sm:flex-none disabled:opacity-60"
             onClick={() => {
               setTouched(true);
               if (!reason) return;
-              onSubmit(note.trim() ? `${reason} — ${note.trim()}` : reason);
+              run(() => onSubmit(note.trim() ? `${reason} — ${note.trim()}` : reason));
             }}
           >
-            ยืนยันรับช่วง
+            {busy ? "กำลังบันทึก…" : "ยืนยันรับช่วง"}
           </button>
         </>
       }
     >
+      <FailBanner text={failed} />
       <p className="mb-4 text-[13px] leading-relaxed text-muted-foreground">
         {customerName} · ตอนนี้อยู่ในความดูแลของ{" "}
         <b className="font-medium text-foreground">{currentOwner}</b> — รับช่วงแล้วรายการนี้จะ

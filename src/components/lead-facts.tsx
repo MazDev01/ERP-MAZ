@@ -83,9 +83,12 @@ export function ProfileFacts({
 }: {
   customer: Customer;
   sources: string[];
-  onSave: (patch: Partial<Editable>) => void;
+  onSave: (patch: Partial<Editable>) => Promise<string> | string | void;
 }) {
   const [editing, setEditing] = useState(false);
+  /* ฐานข้อมูลไม่รับการแก้ไข ต้องค้างฟอร์มไว้แล้วบอกเหตุ (รายงานปัญหา SAL-P05) */
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState("");
   const [draft, setDraft] = useState<Editable>(() => pick(customer));
   const fields = FIELDS.filter((f) => !f.juristic || isJuristicBuyer(customer.type));
   const addSource = useAddOption({ list: "leadSource" }, (v) => setDraft((d) => ({ ...d, source: v })));
@@ -94,11 +97,19 @@ export function ProfileFacts({
 
   function start() {
     setDraft(pick(customer));
+    setFailed("");
     setEditing(true);
   }
 
-  function save() {
-    onSave({ ...draft, phone: formatPhone(draft.phone) });
+  async function save() {
+    setBusy(true);
+    setFailed("");
+    const why = (await onSave({ ...draft, phone: formatPhone(draft.phone) })) || "";
+    setBusy(false);
+    if (why) {
+      setFailed(why);
+      return;
+    }
     setEditing(false);
   }
 
@@ -175,6 +186,14 @@ export function ProfileFacts({
         ))}
       </dl>
 
+      {failed && (
+        <p
+          role="alert"
+          className="mt-3 rounded-lg bg-[var(--destructive-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-destructive"
+        >
+          {failed}
+        </p>
+      )}
       <div className="mt-4 flex justify-end gap-2">
         {editing ? (
           <>
@@ -188,9 +207,10 @@ export function ProfileFacts({
             <button
               type="button"
               onClick={save}
-              className="btn solid btn-solid flex-1 justify-center sm:flex-none"
+              disabled={busy}
+              className="btn solid btn-solid flex-1 justify-center sm:flex-none disabled:opacity-60"
             >
-              บันทึก
+              {busy ? "กำลังบันทึก…" : "บันทึก"}
             </button>
           </>
         ) : (
