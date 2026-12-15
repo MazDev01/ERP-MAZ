@@ -138,8 +138,9 @@ export function useCeoRequests(): Item[] {
             lines: [range],
             /* สิทธิ์หลังลา — สูตรเดียวกับหน้าอนุมัติของ GM และการ์ดในหน้าการลาของผู้ยื่น */
             quota: quotaAfterLeave(leaves[from], v),
-            note: statusOf(v.status) === "rejected" ? "" : v.comment,
-            reason: statusOf(v.status) === "rejected" ? v.comment : "",
+            /* เหตุผลของผู้ยื่นกับของผู้อนุมัติคนละช่องแล้ว (รายงานปัญหา APV-P14) */
+            note: v.comment,
+            reason: v.decisionNote ?? "",
             decidedAt: v.decidedAt,
             ...(v.decidedBy ? { by: v.decidedBy } : {}),
             /* ฐานข้อมูลเทียบรอบที่ปิดด้วยวันแรกของใบลา ปุ่มย้อนจึงต้องใช้วันเดียวกัน (APV-P17) */

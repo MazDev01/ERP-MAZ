@@ -442,19 +442,22 @@ export async function undoClaimDecision(
   month: string,
   why: string,
   claimId?: string,
-): Promise<boolean> {
+): Promise<ClaimWriteResult> {
   const reason = why.trim();
-  if (!reason) return false;
+  if (!reason) return { ok: false, message: "กรอกเหตุผลก่อนยืนยัน" };
 
+  /* เหตุที่ฐานข้อมูลไม่รับการย้อนต้องบอกผู้อนุมัติ (รายงานปัญหา APV-P12) */
   if (store.live) {
     const res = await undoClaim(role, month, reason, claimId);
     store.refresh();
-    return res.ok;
+    return res.ok ? { ok: true } : { ok: false, message: say(res.reason, res) };
   }
 
   const claim = store.ofRole(role).find((c) => c.month === month);
-  if (!claim || claim.paidIn) return false;
-  if (claim.status !== "อนุมัติแล้ว" && claim.status !== "ไม่อนุมัติ") return false;
+  if (!claim) return { ok: false, message: CLAIM_REASON.not_found };
+  if (claim.paidIn) return { ok: false, message: say("already_paid", { paidIn: claim.paidIn }) };
+  if (claim.status !== "อนุมัติแล้ว" && claim.status !== "ไม่อนุมัติ")
+    return { ok: false, message: CLAIM_REASON.not_decided };
   store.updateRole(role, (claims) =>
     claims.map((c) =>
       c.month === month
@@ -469,7 +472,7 @@ export async function undoClaimDecision(
         : c,
     ),
   );
-  return true;
+  return { ok: true };
 }
 
 export function resetExpenseClaims() {

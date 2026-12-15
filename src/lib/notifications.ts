@@ -868,7 +868,8 @@ export function buildNotices(input: {
         level: "late",
         group: "ใบลาไม่ผ่าน",
         title: `ใบลา${l.type} ${l.id}`,
-        detail: `${range} · ${l.comment || "ผู้อนุมัติตีกลับ — ยื่นใหม่ได้"}`,
+        /* เหตุผลที่ไม่อนุมัติอยู่ในช่องของผู้อนุมัติแล้ว (รายงานปัญหา APV-P14) */
+        detail: `${range} · ${l.decisionNote || "ผู้อนุมัติตีกลับ — ยื่นใหม่ได้"}`,
         href: "/leave",
         date: l.decidedAt.slice(0, 10),
       });

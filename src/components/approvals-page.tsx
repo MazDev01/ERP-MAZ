@@ -340,7 +340,8 @@ export function ApprovalsBoard({
   };
   const [undoing, setUndoing] = useState<Request | null>(null);
   const [undoWhy, setUndoWhy] = useState("");
-  const [undoErr, setUndoErr] = useState(false);
+  /* เหตุที่ย้อนไม่สำเร็จ — ว่างคือยังไม่มีปัญหา (รายงานปัญหา APV-P12) */
+  const [undoErr, setUndoErr] = useState("");
   /* เหตุที่ฐานข้อมูลไม่รับการตัดสิน — เช่นใบถูกตัดสินไปแล้วจากอีกเครื่อง หรือลาเกินสิทธิ์
      เดิมกดแล้วเงียบได้ เพราะเขียนลงเครื่องไม่เคยพลาด */
   const [failed, setFailed] = useState("");
@@ -354,21 +355,27 @@ export function ApprovalsBoard({
     return "";
   };
 
-  async function applyUndo(item: Request, why: string) {
-    const ok =
+  /*
+   * ย้อนคำตัดสิน — ต้องคืนเหตุจริงที่ระบบไม่รับ (รายงานปัญหา APV-P12)
+   * ของเดิมคืนแค่จริง/เท็จ กล่องจึงขึ้น "กรอกเหตุผลก่อนยืนยัน" ทั้งที่กรอกแล้ว
+   */
+  async function applyUndo(item: Request, why: string): Promise<{ ok: boolean; message?: string }> {
+    const res =
       item.src === "emp"
-        ? undoEmpDecision(item.key, why)
+        ? { ok: undoEmpDecision(item.key, why) }
         : item.kind === "leave"
           ? await undoLeaveDecision(item.role!, item.key, why)
           : item.kind === "ot"
             ? await undoOtDecision(item.role!, item.key, why)
             : await undoClaimDecision(item.role!, item.key, why, item.claimId);
-    if (!ok) return false;
+    if (!res.ok) {
+      return { ok: false, message: "message" in res ? res.message : "ยกเลิกการอนุมัติไม่สำเร็จ" };
+    }
     logChange(
       "คำขออนุมัติ",
       `ยกเลิกการอนุมัติ ${KIND[item.kind]} ${item.no} ของ ${item.name} — ${why.trim()}`,
     );
-    return true;
+    return { ok: true };
   }
 
   /* ?req= เปิดรายละเอียดของใบนั้นครั้งเดียว — คิวอ่านจาก localStorage จึงรอจนเจอใบก่อน
@@ -561,7 +568,7 @@ export function ApprovalsBoard({
                         wide
                         onPick={() => {
                           setUndoWhy("");
-                          setUndoErr(false);
+                          setUndoErr("");
                           setUndoing(item);
                         }}
                       />
@@ -666,7 +673,7 @@ export function ApprovalsBoard({
                               </span>
                               <UndoButton item={item} why={frozen(item)} onPick={() => {
                                 setUndoWhy("");
-                                setUndoErr(false);
+                                setUndoErr("");
                                 setUndoing(item);
                               }} />
                             </>
@@ -705,14 +712,14 @@ export function ApprovalsBoard({
               value={undoWhy}
               onChange={(e) => {
                 setUndoWhy(e.target.value);
-                setUndoErr(false);
+                setUndoErr("");
               }}
               placeholder="เช่น กดอนุมัติผิดใบ หรือผู้ยื่นแจ้งแก้ไขวันลา"
               className="field-control mt-1.5 h-[72px] resize-y py-2.5 leading-relaxed"
             />
             {undoErr && (
               <p role="alert" className="mt-1.5 text-[12.5px] text-destructive">
-                กรอกเหตุผลก่อนยืนยัน
+                {undoErr}
               </p>
             )}
           </div>
@@ -720,14 +727,15 @@ export function ApprovalsBoard({
         confirmLabel="ยกเลิกการอนุมัติ"
         onConfirm={() => {
           if (!undoing) return;
-          if (!undoWhy.trim()) return setUndoErr(true);
+          if (!undoWhy.trim()) return setUndoErr("กรอกเหตุผลก่อนยืนยัน");
           const item = undoing;
           /* ต่อฐานข้อมูลแล้วการย้อนต้องรอคำตอบจากฐานข้อมูลก่อน
              ไม่ปิดกล่องทิ้งไว้เฉย ๆ ทั้งที่อาจย้อนไม่สำเร็จ */
-          void applyUndo(item, undoWhy).then((ok) => {
-            if (!ok) return setUndoErr(true);
+          void applyUndo(item, undoWhy).then((res) => {
+            if (!res.ok) return setUndoErr(res.message || "ยกเลิกการอนุมัติไม่สำเร็จ");
             setUndoing(null);
             setUndoWhy("");
+            setUndoErr("");
           });
         }}
         onCancel={() => setUndoing(null)}
@@ -1225,7 +1233,8 @@ function fromLeave(
   return {
     quota: quotaAfterLeave(records, v),
     /* ไม่อนุมัติแล้ว comment ถูกแทนด้วยเหตุผลของผู้อนุมัติ — ไม่ใช่เหตุผลของผู้ยื่นอีกต่อไป */
-    note: status === "rejected" ? "" : v.comment,
+    /* เหตุผลของผู้ยื่นอยู่คนละช่องกับเหตุผลของผู้อนุมัติแล้ว (รายงานปัญหา APV-P14) */
+    note: v.comment,
     away,
     kind: "leave",
     ...who(role, v.employee),
@@ -1236,10 +1245,10 @@ function fromLeave(
     /* ใบใหม่มีเวลายื่นจริง ใบตั้งต้นบางใบไม่มี จึงถอยไปใช้วันลาแทน */
     at: stampOf(v.submittedAt ?? "", v.date),
     topic: v.type,
-    line: `${lines.join(" ")} ${status === "rejected" ? "" : v.comment}`,
+    line: `${lines.join(" ")} ${v.comment} ${v.decisionNote ?? ""}`,
     lines,
     /* ไม่อนุมัติแล้ว comment ของใบลาถูกแทนด้วยเหตุผลของผู้อนุมัติ */
-    why: status === "rejected" ? v.comment : "",
+    why: v.decisionNote ?? "",
     ...(v.decidedBy ? { by: v.decidedBy } : {}),
     /* ฐานข้อมูลเทียบรอบที่ปิดด้วย "วันแรก" ของใบลา (รอบที่ 302) ปุ่มย้อนต้องใช้วันเดียวกัน (APV-P17) */
     when: v.date || v.toDate,

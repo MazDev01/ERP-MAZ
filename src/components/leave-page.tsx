@@ -450,6 +450,12 @@ function LeaveRow({ row, hit, onCancel }: { row: LeaveRecord; hit?: boolean; onC
       </td>
       <td>
         <span className="clip">{row.comment || "—"}</span>
+        {/* เหตุผลที่ผู้อนุมัติเขียน — แยกบรรทัดจากเหตุผลของผู้ยื่น (รายงานปัญหา APV-P14) */}
+        {row.decisionNote && (
+          <span className="why">
+            {row.status === "ไม่อนุมัติ" ? "เหตุผลที่ไม่อนุมัติ" : "ผู้อนุมัติ"}: {row.decisionNote}
+          </span>
+        )}
         {/* ใบที่ตัดสินแล้ว ต้องเห็นว่าใครเป็นคนอนุมัติ (ผู้ใช้สั่ง 2 ธ.ค. 2569) */}
         {row.decidedBy && (row.status === "อนุมัติแล้ว" || row.status === "ไม่อนุมัติ") && (
           <span className="why">
@@ -640,6 +646,12 @@ function MobileLeaveCard({ row, hit, onCancel }: { row: LeaveRecord; hit?: boole
       <span className="dy num">{round1(row.days)} วัน</span>
       <div className="rs">
         {row.comment || "—"}
+        {/* เหตุผลที่ผู้อนุมัติเขียน (รายงานปัญหา APV-P14) */}
+        {row.decisionNote ? (
+          <span className="why">
+            {row.status === "ไม่อนุมัติ" ? "เหตุผลที่ไม่อนุมัติ" : "ผู้อนุมัติ"}: {row.decisionNote}
+          </span>
+        ) : null}
         {/* ใบที่ตัดสินแล้วต้องเห็นว่าใครอนุมัติ เหมือนแถวบนจอคอม (รายงานปัญหา APV-P20) */}
         {row.decidedBy && (row.status === "อนุมัติแล้ว" || row.status === "ไม่อนุมัติ") ? (
           <span className="why">

@@ -230,7 +230,8 @@ export async function rejectLeave(
   store.updateRole(role, (records) =>
     records.map((r) =>
       r.id === id && r.status === "รอการอนุมัติ"
-        ? { ...r, status: "ไม่อนุมัติ", comment: reason || r.comment, decidedAt: bkkStamp() }
+        /* เหตุผลของผู้อนุมัติลงช่องของตัวเอง ไม่ทับเหตุผลของผู้ยื่น (รายงานปัญหา APV-P14) */
+        ? { ...r, status: "ไม่อนุมัติ", decisionNote: reason, decidedAt: bkkStamp() }
         : r,
     ),
   );
@@ -244,16 +245,21 @@ export async function rejectLeave(
  * ต้องเป็นใบที่ตัดสินแล้วจริง ๆ และต้องมีเหตุผลเสมอ เพราะวันลาที่อนุมัติไปแล้ว
  * ไปโผล่ในรอบเวลาและการหักเงิน ย้อนเงียบ ๆ ไม่ได้
  */
-export async function undoLeaveDecision(role: Role, id: string, why: string): Promise<boolean> {
+export async function undoLeaveDecision(
+  role: Role,
+  id: string,
+  why: string,
+): Promise<LeaveWriteResult> {
   const reason = why.trim();
-  if (!reason) return false;
+  if (!reason) return { ok: false, message: "กรอกเหตุผลก่อนยืนยัน" };
 
   /* ฐานข้อมูลกันไว้อีกชั้นว่ารอบเงินเดือนที่ครอบคลุมวันลานี้ปิดแล้วห้ามย้อน
-     เพราะวันลาที่อนุมัติไปแล้วไปโผล่ในรอบเวลาและการหักเงินเรียบร้อยแล้ว */
+     เพราะวันลาที่อนุมัติไปแล้วไปโผล่ในรอบเวลาและการหักเงินเรียบร้อยแล้ว
+     เหตุที่ฐานข้อมูลไม่รับต้องส่งต่อให้หน้าจอ ไม่ใช่ตอบแค่ไม่สำเร็จ (รายงานปัญหา APV-P12) */
   if (store.live) {
     const res = await sbUndo(id, reason);
     store.refresh();
-    return res.ok;
+    return res.ok ? { ok: true } : { ok: false, message: say(res.reason, res) };
   }
 
   let done = false;
@@ -272,7 +278,7 @@ export async function undoLeaveDecision(role: Role, id: string, why: string): Pr
       };
     }),
   );
-  return done;
+  return done ? { ok: true } : { ok: false, message: LEAVE_REASON.not_decided };
 }
 
 export function resetLeaveRecords() {

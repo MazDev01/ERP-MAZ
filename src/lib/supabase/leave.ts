@@ -57,10 +57,10 @@ const COLS =
 
 export function toLeave(row: Row): LeaveRecord {
   const status = TO_TH[row.status] ?? "รอการอนุมัติ";
-  /* ช่องเดียวของหน้าจอ (comment) ใช้ทั้งเหตุผลที่ยื่นและเหตุผลที่ผู้อนุมัติให้
-     ฐานข้อมูลแยกสองช่อง จึงให้เหตุผลของผู้อนุมัติทับเมื่อถูกตีกลับ เหมือนที่หน้าจอทำเอง */
-  const comment =
-    status === "ไม่อนุมัติ" && row.decision_note ? row.decision_note : row.reason;
+  /* เก็บสองช่องแยกกันตามที่ฐานข้อมูลเก็บ (รายงานปัญหา APV-P14)
+     ของเดิมให้เหตุผลของผู้อนุมัติทับเหตุผลของผู้ยื่นเมื่อถูกตีกลับ
+     ผู้ยื่นจึงมองไม่เห็นเหตุผลของตัวเอง และกล่องผู้อนุมัติขึ้นว่า "ไม่ได้เขียนเหตุผล" */
+  const comment = row.reason;
   return {
     id: row.no,
     date: row.from_date,
@@ -74,6 +74,7 @@ export function toLeave(row: Row): LeaveRecord {
     ...(row.hours !== null ? { hours: Number(row.hours) } : {}),
     status,
     comment,
+    ...(row.decision_note ? { decisionNote: row.decision_note } : {}),
     submittedAt: stamp(row.submitted_at),
     ...(row.decided_at ? { decidedAt: stamp(row.decided_at) } : {}),
     ...(row.decided_by_name ? { decidedBy: row.decided_by_name } : {}),
@@ -159,6 +160,9 @@ export const LEAVE_REASON: Record<string, string> = {
   period_closed:
     "วันของใบนี้อยู่ในรอบเงินเดือนที่ปิดจ่ายไปแล้ว ยื่นหรืออนุมัติย้อนหลังไม่ได้ — เลือกวันหลังวันตัดรอบ",
   decided: "ใบนี้ยังไม่ถูกตัดสิน",
+  /* เหตุของการย้อนคำตัดสิน — ของเดิมหน้าจอมีข้อความเดียวว่า "กรอกเหตุผลก่อนยืนยัน" (APV-P12) */
+  not_decided: "ใบนี้ยังไม่ถูกตัดสิน หรือถูกย้อนไปแล้ว — รีเฟรชหน้าแล้วลองใหม่",
+  not_found: "ไม่พบใบนี้ในระบบ",
 };
 
 /** บทบาทที่ใบลาของบทบาทนี้ต้องไปถึง — อ่านจากตารางสายอนุมัติ ไม่ใช่ค่าคงที่ในโค้ด */

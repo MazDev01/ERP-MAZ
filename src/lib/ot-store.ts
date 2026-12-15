@@ -180,15 +180,20 @@ export async function rejectOt(role: Role, id: string, comment: string): Promise
  * ยกเลิกการอนุมัติโอที — กลับมารออนุมัติใหม่ และล้างชั่วโมงที่อนุมัติไว้
  * ชั่วโมงที่อนุมัติคือเงิน (paidHours) ย้อนได้เฉพาะรอบที่ยังไม่ปิด — หน้าจอกันให้
  */
-export async function undoOtDecision(role: Role, id: string, why: string): Promise<boolean> {
+export async function undoOtDecision(
+  role: Role,
+  id: string,
+  why: string,
+): Promise<OtWriteResult> {
   const reason = why.trim();
-  if (!reason) return false;
+  if (!reason) return { ok: false, message: "กรอกเหตุผลก่อนยืนยัน" };
 
-  /* ชั่วโมงที่อนุมัติคือเงิน (paidHours) ฐานข้อมูลจึงกันไว้อีกชั้นว่ารอบที่ปิดแล้วห้ามย้อน */
+  /* ชั่วโมงที่อนุมัติคือเงิน (paidHours) ฐานข้อมูลจึงกันไว้อีกชั้นว่ารอบที่ปิดแล้วห้ามย้อน
+     เหตุที่ไม่รับต้องบอกผู้อนุมัติ ไม่ใช่ตอบแค่ไม่สำเร็จ (รายงานปัญหา APV-P12) */
   if (store.live) {
     const res = await sbUndo(id, reason);
     store.refresh();
-    return res.ok;
+    return res.ok ? { ok: true } : { ok: false, message: say(res.reason, res) };
   }
 
   let done = false;
@@ -208,7 +213,7 @@ export async function undoOtDecision(role: Role, id: string, why: string): Promi
       };
     }),
   );
-  return done;
+  return done ? { ok: true } : { ok: false, message: OT_REASON.not_decided };
 }
 
 export function resetOtRecords() {
