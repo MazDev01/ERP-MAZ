@@ -13,6 +13,7 @@ import { bkkNow, nextDocNo, pad2 } from "./format";
 import { ROLES, type Role } from "./role";
 import { empRequestIds } from "./emp-requests";
 import { HR_REIMB } from "./hr-data";
+import { myEmpNo } from "./staff-identity";
 import { createRoleStore } from "./role-store";
 import { uploadAttachment } from "./supabase/files";
 import { pingDoc } from "./push-notify";
@@ -63,6 +64,48 @@ const drafts = createRoleStore<ExpenseClaim[]>(
   (v): v is ExpenseClaim[] => Array.isArray(v),
 );
 
+/*
+ * ร่างเป็นของ "คน" ไม่ใช่ของ "บทบาท" (รายงานปัญหา ME-P04)
+ *
+ * createRoleStore ออกแบบไว้ตอนหนึ่งบทบาทคือหนึ่งคน ตอนนี้บทบาทเดียวมีหลายคน
+ * ร่างจึงถูกแชร์กันระหว่างคนที่ใช้บทบาทเดียวกันบนเครื่องเดียวกัน — อีกคนเห็นแถวที่เราพิมพ์
+ * ในแบบฟอร์มที่มีชื่อเขา และกดส่งเป็นใบของเขาได้
+ * จึงประทับรหัสพนักงานเจ้าของร่างไว้ แล้วไม่อ่านร่างที่ไม่ใช่ของคนที่ล็อกอินอยู่
+ * (ล้างตอนออกจากระบบด้วย — คีย์นี้อยู่ใน SESSION_KEYS ของ local-data.ts)
+ */
+const DRAFT_OWNER_KEY = "maz-erp.expense.draft.owner.v1";
+
+function draftOwner(): string {
+  try {
+    return window.localStorage.getItem(DRAFT_OWNER_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** ร่างที่เป็นของคนที่ล็อกอินอยู่จริง — ของคนอื่นถือว่าไม่มี */
+function ownDrafts(list: ExpenseClaim[]): ExpenseClaim[] {
+  const me = myEmpNo();
+  /* ยังไม่รู้ว่าเป็นใคร (ยังไม่ได้ต่อฐานข้อมูล หรือยังโหลดไม่เสร็จ) ก็ใช้ของเดิมไปก่อน */
+  if (!me) return list;
+  const was = draftOwner();
+  return !was || was === me ? list : [];
+}
+
+/** ประทับเจ้าของร่าง — เรียกก่อนเขียนร่างทุกครั้ง */
+function claimDrafts() {
+  const me = myEmpNo();
+  if (!me) return;
+  if (draftOwner() === me) return;
+  /* เครื่องนี้เคยมีร่างของคนอื่นค้างอยู่ — ทิ้งก่อนเริ่มของเราเอง */
+  drafts.reset();
+  try {
+    window.localStorage.setItem(DRAFT_OWNER_KEY, me);
+  } catch {
+    /* เบราว์เซอร์ไม่ให้เขียน — ร่างก็ยังใช้ได้ในแท็บนี้ */
+  }
+}
+
 /** ต่อฐานข้อมูลแล้วการเขียนพลาดได้จริง หน้าจอต้องได้รู้ว่าพลาดเพราะอะไร */
 export type ClaimWriteResult = { ok: true } | { ok: false; message: string };
 
@@ -88,12 +131,12 @@ function merge(remote: ExpenseClaim[], local: ExpenseClaim[]): ExpenseClaim[] {
 export function useExpenseClaims() {
   const sent = store.use();
   const mine = drafts.use();
-  return useMemo(() => (store.live ? merge(sent, mine) : sent), [sent, mine]);
+  return useMemo(() => (store.live ? merge(sent, ownDrafts(mine)) : sent), [sent, mine]);
 }
 
 /** ใบของฉันทั้งหมดนอก React (ร่างในเครื่อง + ใบที่ยื่นแล้ว) */
 function myClaims(): ExpenseClaim[] {
-  return store.live ? merge(store.current(), drafts.current()) : store.current();
+  return store.live ? merge(store.current(), ownDrafts(drafts.current())) : store.current();
 }
 
 export function monthKey(d: Date) {
@@ -145,6 +188,7 @@ function edit(
   if (store.live) {
     const now = myClaims().find((c) => c.month === month);
     if (now && !allowLocked && isLocked(now.status)) return;
+    claimDrafts();
     drafts.update((ds) => {
       const base = ds.find((c) => c.month === month) ?? now ?? claimOf([], month);
       const draft = patch({ ...base, status: "ร่าง", submittedAt: "" });

@@ -8,7 +8,8 @@ import { CalendarPanel } from "./thai-date-picker";
 import { todayIso } from "@/lib/format";
 import { lockScroll } from "@/lib/scroll-lock";
 import { isWorkday } from "@/lib/holidays";
-import { leaveTypes, type LeaveRecord, type LeaveType } from "@/lib/leave-data";
+import { useMyLeavePolicy } from "@/lib/leave-policy";
+import { leavePeriodOf, leaveTypes, leaveYearOf, type LeaveRecord, type LeaveType } from "@/lib/leave-data";
 import { addLeaveRequest, excessDays, leaveUsage, rightsStartOf } from "@/lib/leave-store";
 import { ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files";
 import { useOtRecords } from "@/lib/ot-store";
@@ -48,7 +49,7 @@ export function LeaveDialog({
   onClose,
   onSubmitted,
 }: {
-  /** รอบปีการลาที่กำลังดูอยู่ — สิทธิ์คงเหลือต้องคิดจากรอบนี้ */
+  /** รอบปีการลาที่กำลังดูอยู่ — ใช้เป็นค่าตั้งต้นก่อนเลือกวันที่ลา */
   period: string;
   records: LeaveRecord[];
   /** วันที่ตั้งต้น — มาจากการกดขอลาจากแถววันนั้นในหน้าบันทึกเวลา */
@@ -141,9 +142,17 @@ export function LeaveDialog({
   }, [records, from, to, span, half]);
 
   const otRecords = useOtRecords();
+  /* กติกาวันลาตามประเภทการจ้าง (ME-P06) */
+  const policy = useMyLeavePolicy();
   const noApprover = hasNoApprover(useRole(), "leave", useApprovalRoute());
   /* สิทธิ์จากตัวคำนวณชุดเดียวของระบบ — ตัวเลขในกล่องนี้ต้องตรงกับการ์ดในหน้าการลาเป๊ะ ๆ */
-  const quota = leaveUsage(records, type, period);
+  /*
+   * สิทธิ์คงเหลือต้องคิดจากรอบปีของ "วันที่ลา" ไม่ใช่รอบปีของหน้าที่เปิดกล่องนี้
+   * (รายงานปัญหา ME-P14) ของเดิมเลือกวันของปีหน้าแล้วยังขึ้นวันคงเหลือของปีนี้
+   * ทั้งตัวเลือกประเภทและคำเตือน "เกินสิทธิ์" จึงบอกตัวเลขของผิดปี
+   */
+  const askPeriod = from ? leavePeriodOf(leaveYearOf(from)) : period;
+  const quota = leaveUsage(records, type, askPeriod);
   const entitled = quota.entitled;
 
   // รวมทุกเงื่อนไขไว้ที่เดียว — บอกเหตุผลทั้งหมด ไม่ใช่ปิดปุ่มเฉย ๆ
@@ -159,6 +168,8 @@ export function LeaveDialog({
   );
 
   const problems: string[] = [];
+  /* ข้อความบอกกติกา ไม่ใช่ข้อห้าม — ขึ้นเป็นกรอบฟ้า ไม่ใช่กรอบแดง (ME-P06) */
+  const notesExtra: string[] = [];
   let blocked = false;
   if (overlap) {
     problems.push(
@@ -217,8 +228,15 @@ export function LeaveDialog({
    * สิทธิ์ตัดตอนอนุมัติเท่านั้น ใบที่ยังรออนุมัติจึงไม่เอามาหักตรงนี้ (ไม่งั้นสองจอได้เลขไม่ตรงกัน)
    * แต่ยังบอกแยกอีกบรรทัดว่ามีใบค้างอยู่กี่วัน ผู้ยื่นจะได้ไม่เซอร์ไพรส์ทีหลัง
    */
-  const over = excessDays(records, type, days, period);
-  if (over > 0) {
+  const over = excessDays(records, type, days, askPeriod);
+  /*
+   * กลุ่มที่ไม่มีโควตาวันลา (ทดลองงาน · นักศึกษาฝึกงาน) ไม่ต้องเตือนเรื่องเกินสิทธิ์
+   * และไม่ใช่ "หักจากเงินเดือน" ตามที่เคยเขียนไว้ — การคิดเงินเดือนจริงทำคนละแบบ
+   * (ทดลองงานจ่ายตามวันที่มาทำงาน · ฝึกงานไม่อยู่ในรอบเงินเดือน · รายงานปัญหา ME-P06)
+   */
+  if (!policy.quota) {
+    notesExtra.push(policy.note);
+  } else if (over > 0) {
     problems.push(
       `เกินสิทธิ์คงเหลือ ${fmt(over)} วัน — ยื่นได้ แต่ส่วนที่เกินนับเป็นขาดงาน หักจากเงินเดือน`,
     );
@@ -311,13 +329,16 @@ export function LeaveDialog({
               className="field-control cursor-pointer"
             >
               {types.map((t) => {
-                const q = leaveUsage(records, t, period);
+                const q = leaveUsage(records, t, askPeriod);
                 return (
                   <option key={t} value={t}>
+                    {/* กลุ่มที่ไม่มีโควตาไม่ต้องบอกวันคงเหลือ — ไม่ได้นับโควตาให้ตั้งแต่ต้น (ME-P06) */}
                     {t}{" "}
-                    {q.entitled > 0
-                      ? `(คงเหลือ ${fmt(q.remaining)} วัน${q.pending > 0 ? ` · รออนุมัติ ${fmt(q.pending)} วัน` : ""})`
-                      : "(ไม่มีสิทธิ์)"}
+                    {!policy.quota
+                      ? ""
+                      : q.entitled > 0
+                        ? `(คงเหลือ ${fmt(q.remaining)} วัน${q.pending > 0 ? ` · รออนุมัติ ${fmt(q.pending)} วัน` : ""})`
+                        : "(ไม่มีสิทธิ์)"}
                   </option>
                 );
               })}
@@ -500,6 +521,15 @@ export function LeaveDialog({
             {quota.pending > 0 && ` · รออนุมัติอยู่ ${fmt(quota.pending)} วัน`}
             {" · "}สิทธิ์จะถูกหักเมื่อผู้อนุมัติอนุมัติแล้วเท่านั้น
           </p>
+
+          {notesExtra.map((m) => (
+            <p
+              key={m}
+              className="mt-[9px] rounded-[11px] border border-[var(--info)]/20 bg-[var(--info-soft)] px-[13px] py-2.5 text-[12.5px] leading-relaxed text-[var(--info)]"
+            >
+              {m}
+            </p>
+          ))}
 
           {problems.length === 0 && otClash.length > 0 && (
             <p className="mt-[9px] rounded-[11px] border border-[var(--info)]/20 bg-[var(--info-soft)] px-[13px] py-2.5 text-[12.5px] leading-relaxed text-[var(--info)]">

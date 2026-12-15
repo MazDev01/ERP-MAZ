@@ -642,7 +642,13 @@ function DaySheet({
   const hasReq = new Set(records.filter((r) => r.date.startsWith(prefix)).map((r) => r.date));
   const lead = new Date(y, m, 1).getDay();
   const count = new Date(y, m + 1, 0).getDate();
-  const atLatest = prefix >= today.slice(0, 7);
+  /*
+   * แผ่นนี้ใช้ "ดู" คำขอ ไม่ใช่ยื่น — ปิดเดือนหน้าไว้แปลว่าคำขอที่ยื่นล่วงหน้าไว้
+   * ดูหรือยกเลิกบนมือถือไม่ได้เลย (รายงานปัญหา ME-P14) จอคอมเลื่อนไปได้อยู่แล้ว
+   * เปิดให้เลื่อนไปข้างหน้าได้หนึ่งปี เท่ากับระยะที่ยื่นล่วงหน้าได้
+   */
+  const aheadLimit = `${Number(today.slice(0, 4)) + 1}-${today.slice(5, 7)}`;
+  const atLatest = prefix >= aheadLimit;
 
   return createPortal(
     <div
@@ -689,7 +695,7 @@ function DaySheet({
                 key={iso}
                 type="button"
                 className={cls}
-                disabled={iso > today}
+                /* วันข้างหน้าก็มีคำขอได้ (ยื่นล่วงหน้า) — แตะดูได้ (ME-P14) */
                 aria-label={thaiDate(iso)}
                 aria-pressed={iso === day}
                 onClick={() => onPick(iso)}

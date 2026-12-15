@@ -136,7 +136,11 @@ function useHomeStats(role: Role): { k: string; v: string; u?: string; href: str
   const leaveLeft = policy.quota
     ? onePerPool.reduce((sum, t) => sum + leaveUsage(leaveRecords, t, period).remaining, 0)
     : 0;
-  const mine = { k: "วันลาคงเหลือ", v: String(Math.round(leaveLeft * 10) / 10), u: "วัน", href: "/leave" };
+  /* กลุ่มที่ไม่มีโควตา (ทดลองงาน · ฝึกงาน) ขึ้นเลข 0 แล้วเข้าใจผิดว่าลาไม่ได้ (ME-P06)
+     บอกเป็นคำว่าไม่จำกัดโควตาแทน ให้ตรงกับหน้าการลา */
+  const mine = policy.quota
+    ? { k: "วันลาคงเหลือ", v: String(Math.round(leaveLeft * 10) / 10), u: "วัน", href: "/leave" }
+    : { k: "วันลาคงเหลือ", v: "—", u: "ไม่นับโควตา", href: "/leave" };
 
   const money = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}K` : String(Math.round(n)));
   const open = acc.invoices.filter((v) => v.status !== "cancelled" && v.outstanding > 0);

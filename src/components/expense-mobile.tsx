@@ -110,7 +110,8 @@ export function ExpenseMobile() {
   });
 
   return (
-    <div className="md:hidden">
+    /* รายการแบบมือถือไม่ต้องติดไปกับกระดาษ — ตอนพิมพ์ใช้แบบฟอร์มของจอคอม (ME-P16) */
+    <div className="no-print md:hidden">
       {cards.length === 0 ? (
         <p className={`${CARD} py-10 text-center text-[14px] text-[#9A8E91]`}>ยังไม่มีใบเบิก</p>
       ) : (

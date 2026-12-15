@@ -145,10 +145,15 @@ export async function fetchClaims(): Promise<{
   if (!sb || !(await signedIn())) return { mine: [], byRole: EMPTY_BY_ROLE };
   await loadPeople();
 
+  /*
+   * ใบสถานะ draft ที่ "มีเลขที่แล้ว" คือใบที่เคยยื่นแล้วเจ้าตัวกด "ขอแก้ไข" ดึงกลับมา (ME-P04)
+   * ของเดิมตัดสถานะ draft ทิ้งทั้งหมด เครื่องอื่นของเจ้าของเองจึงไม่เห็นใบนั้นอีกเลย
+   * ส่วนใบ draft ที่ยังไม่มีเลขที่เป็นของเก่าในฐานข้อมูล ไม่ใช่ใบที่ผู้ใช้กำลังกรอก (ร่างอยู่ในเครื่อง)
+   */
   const { data } = await sb
     .from("expense_claims")
     .select(COLS)
-    .neq("status", "draft")
+    .or("status.neq.draft,no.not.is.null")
     .order("month", { ascending: false })
     .limit(2000);
 

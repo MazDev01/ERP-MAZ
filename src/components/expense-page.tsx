@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CLAIM_STATUS,
   VEHICLE_LABEL,
@@ -57,6 +57,7 @@ import {
   TrashIcon,
 } from "./icons";
 import { ApproverNote } from "./approver-note";
+import { fetchApprover } from "@/lib/supabase/approver";
 import { ExpenseMobile } from "./expense-mobile";
 
 import { DateField } from "./thai-date-picker";
@@ -254,7 +255,9 @@ export function ExpensePage() {
         </div>
       )}
 
-      <section className="panel glass flex flex-col max-md:hidden!">
+      {/* print-flex: กระดาษ A4 แนวตั้งแคบกว่าเบรกพอยต์ md แบบฟอร์มทั้งใบ (รวมช่องเซ็น)
+          จึงหายตอนพิมพ์ เหลือแต่การ์ดแบบมือถือ (รายงานปัญหา ME-P16) */}
+      <section className="panel glass print-flex flex flex-col max-md:hidden!">
         <div className="strip no-print">
           <div className="tabs">
             <button type="button" className="on">
@@ -288,7 +291,9 @@ export function ExpensePage() {
             <div className="meta">
               <div className="mrow">
                 <span>เรื่อง</span>
-                <b>ขออนุมัติเบิกค่าน้ำมันรถจักรยานยนต์</b>
+                {/* เรื่องของใบต้องตรงกับประเภทรถที่เลือก — ของเดิมลอกจากแบบกระดาษของมอเตอร์ไซค์
+                    แล้วเขียนตายตัวทุกใบ แม้ใบนั้นเป็นรถยนต์ (รายงานปัญหา ME-P12) */}
+                <b>ขออนุมัติเบิกค่าน้ำมัน{VEHICLE_LABEL[vehicle]}</b>
               </div>
               <div className="mrow">
                 <span>ชื่อ – นามสกุล</span>
@@ -375,9 +380,10 @@ export function ExpensePage() {
               </button>
             )}
             <p className="mt-2.5 text-[11.5px] leading-relaxed text-muted-foreground">
-              จำนวนเงินคำนวณจากระยะทาง × {fuelRate()} บาทต่อกิโลเมตร
+              {/* อัตราตามประเภทรถของใบนี้ ไม่ใช่ค่าตั้งต้น (รถยนต์) เสมอ (ME-P12) */}
+              จำนวนเงินคำนวณจากระยะทาง × {fuelRate(vehicle)} บาทต่อกิโลเมตร
             </p>
-            <SignBlock />
+            <SignBlock month={month} ceo={toCeo} kinds={(claim.other ?? []).map((r) => r.kind)} />
           </div>
 
         <div className="foot no-print flex-col items-stretch gap-3 text-center sm:flex-row sm:items-center sm:text-left">
@@ -395,7 +401,7 @@ export function ExpensePage() {
       </section>
 
       {/* ค่าใช้จ่ายอื่นนอกจากค่าน้ำมัน (Full Proposal · M6) — ประเภทมาจากข้อมูลหลัก */}
-      <div className="max-md:hidden">
+      <div className="print-block max-md:hidden">
         <OtherCard rows={claim.other ?? []} month={month} locked={locked} tried={tried} total={otherSum} />
       </div>
 
@@ -560,8 +566,32 @@ function OtherCard({
 }
 
 /** ช่องเซ็นชื่อ — ขึ้นเฉพาะตอนพิมพ์ เพราะใบเบิกต้องมีลายเซ็นถึงจะเบิกได้ */
-function SignBlock() {
+/*
+ * ช่องเซ็นท้ายใบที่พิมพ์ออกกระดาษ
+ *
+ * ผู้อนุมัติต้องเป็นผู้อนุมัติจริงของใบ คนเดียวกับบรรทัด "ยื่นถึง …" (รายงานปัญหา ME-P12)
+ * ของเดิมใช้ "หัวหน้างาน" จากโปรไฟล์ ซึ่งคนละแหล่งกับสายอนุมัติ และเมื่อบัญชีนั้น
+ * ไม่มีสิทธิ์อ่านข้อมูลของหัวหน้า (กติกาแถว employees_read) ก็ถอยไปใช้ชื่อตัวอย่างในโปรแกรม
+ * ใบที่พิมพ์ออกไปจึงมีชื่อคนที่ไม่เกี่ยวกับใบเลย — ที่นี่จึงเว้นว่างไว้ให้เซ็นแทนที่จะเดา
+ */
+function SignBlock({ month, ceo, kinds }: { month: string; ceo: boolean; kinds: string[] }) {
   const me = useProfile();
+  const [who, setWho] = useState("");
+  const sent = kinds.filter(Boolean);
+  const ask = `${month}|${ceo ? "ceo" : ""}|${sent.join(",")}`;
+  useEffect(() => {
+    let alive = true;
+    void fetchApprover("expense", month, sent)
+      .then((r) => {
+        if (alive) setWho(r?.name ?? "");
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+    /* sent สร้างใหม่ทุกครั้งที่วาด จึงดูที่ ask แทน */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask, month]);
   return (
     <div className="sign-block mt-10 hidden grid-cols-2 gap-10 print:grid">
       <div className="text-center">
@@ -575,7 +605,7 @@ function SignBlock() {
         <span className="mb-[46px] block text-xs font-semibold">ผู้อนุมัติ</span>
         <span className="block h-px bg-[#8a9099]" />
         <span className="mt-1.5 block text-[11px] text-[#5a6069]">
-          ({me.supervisor})
+          {who ? `(${who})` : ""}
         </span>
       </div>
     </div>

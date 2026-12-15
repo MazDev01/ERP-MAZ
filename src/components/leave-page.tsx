@@ -21,6 +21,7 @@ import {
   useLeaveRecords,
 } from "@/lib/leave-store";
 import { formatMinutesOfDay } from "@/lib/work-schedule";
+import { useMyLeavePolicy } from "@/lib/leave-policy";
 import { ApproverNote } from "./approver-note";
 import { LeaveDialog } from "./leave-dialog";
 import { Sheet } from "./lead-dialogs";
@@ -70,6 +71,8 @@ const QUOTA_TONE = [
 
 export function LeavePage() {
   const records = useLeaveRecords();
+  /* กติกาวันลาตามประเภทการจ้าง — ทดลองงานกับฝึกงานไม่มีโควตา (ME-P06) */
+  const policy = useMyLeavePolicy();
   const params = useSearchParams();
   /* ลิงก์จากแจ้งเตือน LINE — /leave?find=LV-2569-0123 เปิดรอบปีของใบนั้นแล้วไฮไลต์ให้ */
   const findId = useSearchParams().get("find") ?? "";
@@ -216,8 +219,16 @@ export function LeavePage() {
         }}
       />
 
-      {/* ── สิทธิ์คงเหลือแต่ละประเภท (จอคอม) ── */}
-      <div className="max-md:hidden">
+      {/* ── สิทธิ์คงเหลือแต่ละประเภท (จอคอม) ──
+          กลุ่มที่ไม่มีโควตาวันลา (ทดลองงาน · นักศึกษาฝึกงาน) ไม่ต้องมีการ์ดโควตา
+          ของเดิมขึ้นการ์ดแบบพนักงานประจำให้ทุกคน และเตือนว่าส่วนเกิน "หักจากเงินเดือน"
+          ทั้งที่การคิดเงินเดือนจริงไม่ได้ทำแบบนั้น (รายงานปัญหา ME-P06) */}
+      {!policy.quota && (
+        <p className="glass rounded-2xl px-4 py-3.5 text-[13px] leading-relaxed text-muted-foreground">
+          {policy.note}
+        </p>
+      )}
+      <div className={policy.quota ? "max-md:hidden" : "hidden"}>
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
         {leaveTypes().filter((t) => entitlementDays(t, period) > 0).map((t, n) => {
           const base = entitlementDays(t, period);
