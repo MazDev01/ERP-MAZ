@@ -665,14 +665,19 @@ function LeaveQuotaTab({ emp }: { emp: Employee }) {
       )}
       <div className="flex flex-col gap-2.5">
         {types.map((t) => {
-          const base = entitlementDays(t, period);
+          /*
+           * ตัวเลขที่ขึ้นจาง ๆ ต้องเป็นสิทธิ์ของ "คนที่เปิดดู" (รายงานปัญหา HRM-P17)
+           * ของเดิมไม่ส่งรหัสพนักงาน จึงคิดจากอายุงานของฝ่ายบุคคลที่ล็อกอินอยู่
+           * ลาพักร้อนเลยขึ้น 8 ทั้งที่ค่ากลางคือ 6 และคนที่ยังไม่ผ่านทดลองงานยังไม่มีสิทธิ์
+           */
+          const base = entitlementDays(t, period, undefined, emp.id);
           return (
             <label key={t} className="flex flex-wrap items-center gap-2.5 text-[13.5px]">
               <span className="min-w-[128px] flex-1 font-medium">{t}</span>
               <input
                 value={draft[t] ?? ""}
                 inputMode="numeric"
-                placeholder={`ค่ากลาง ${base}`}
+                placeholder={`ถ้าเว้นว่าง ${base}`}
                 onChange={(e) => {
                   const v = e.target.value.replace(/[^0-9.]/g, "");
                   setDraft((d) => ({ ...d, [t]: v }));
@@ -723,7 +728,9 @@ export function PastLeave({ emp, types }: { emp: Employee; types: string[] }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const ready = Boolean(type && from && to && Number(days) > 0 && why.trim());
+  /* ไม่ใส่วันที่สิ้นสุด = ลาวันเดียว ตามที่ป้ายช่องบอกไว้ (รายงานปัญหา HRM-P19)
+     ของเดิมบังคับให้ใส่ ปุ่มบันทึกจึงกดไม่ได้ทั้งที่ป้ายบอกว่าเว้นว่างได้ */
+  const ready = Boolean(type && from && Number(days) > 0 && why.trim());
 
   async function add() {
     const uuid = empUuid(emp.id);

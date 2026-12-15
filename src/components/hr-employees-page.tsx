@@ -688,7 +688,13 @@ function EditDialog({ emp, today, onClose }: { emp: Employee; today: string; onC
     setF((v) => ({ ...v, [k]: e.target.value }));
 
   const rawSalary = salary.replace(/,/g, "").trim();
-  const salaryOk = /^\d+(\.\d+)?$/.test(rawSalary) && Number(rawSalary) > 0;
+  /*
+   * นักศึกษาฝึกงานไม่มีค่าจ้าง แบบฟอร์มบันทึกเงินเดือนเป็น 0 ตั้งแต่ต้น (รายงานปัญหา HRM-P08)
+   * ของเดิมบังคับมากกว่าศูนย์ทุกคน คนฝึกงานจึงแก้เบอร์ ที่อยู่ เอกสาร หรือให้พ้นสภาพไม่ได้เลย
+   * จนกว่าจะใส่เงินเดือนซึ่งฝึกงานไม่ควรมี
+   */
+  const salaryOk =
+    /^\d+(\.\d+)?$/.test(rawSalary) && (emp.type === "intern" || Number(rawSalary) > 0);
   const posChanged = pos !== cur.pos || (salaryOk && Number(rawSalary) !== cur.salary);
   const leftChanged =
     left !== (emp.status === "left") ||
@@ -701,7 +707,7 @@ function EditDialog({ emp, today, onClose }: { emp: Employee; today: string; onC
   if (!f.last.trim()) errors.push("ระบุนามสกุล (ไทย)");
   if (!f.phone.trim()) errors.push("ระบุเบอร์โทรศัพท์");
   if (f.email.trim() && !/^\S+@\S+\.\S+$/.test(f.email.trim())) errors.push("อีเมลไม่ถูกรูปแบบ");
-  if (!salaryOk) errors.push("เงินเดือนต้องเป็นตัวเลขมากกว่าศูนย์");
+  if (!salaryOk) errors.push(emp.type === "intern" ? "เงินเดือนต้องเป็นตัวเลข" : "เงินเดือนต้องเป็นตัวเลขมากกว่าศูนย์");
   if (posChanged && !posAt) errors.push("ปรับตำแหน่งหรือเงินเดือนต้องระบุวันที่มีผล");
   if (posChanged && posAt && posAt < minAt) errors.push("วันที่มีผลต้องหลังรอบเงินเดือนที่ปิดแล้ว");
   if (posChanged && !posNote.trim()) errors.push("ระบุเหตุผลของการปรับตำแหน่งหรือเงินเดือน");

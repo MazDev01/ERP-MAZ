@@ -29,7 +29,7 @@ import { resetAccount, setAccountRoles, setAccountStatus, useHr } from "@/lib/hr
 import { rolesOfEmployee } from "@/lib/hr-data";
 import { ROLES, roleLabel, type Role } from "@/lib/role";
 import { Sheet } from "./lead-dialogs";
-import { Field, Input, Select } from "./ui";
+import { Field, Select } from "./ui";
 import { SearchBox } from "./sales-ui";
 import { PhoneCard, PhoneList } from "./acchr-phone";
 
@@ -227,14 +227,7 @@ export function HrAccountsPage() {
       </section>
 
       {target && editing && (
-        <AccountDialog
-          key={target.id}
-          emp={target}
-          taken={hr.emp
-            .filter((x) => x.id !== target.id && x.account)
-            .map((x) => x.account!.user)}
-          onClose={() => setEditing(null)}
-        />
+        <AccountDialog key={target.id} emp={target} onClose={() => setEditing(null)} />
       )}
 
       {roling && hr.emp.find((e) => e.id === roling)?.account && (
@@ -349,27 +342,16 @@ function AccountRow({
 }
 
 /** ตั้งรหัสใหม่ให้บัญชีเดิม — บัญชีสร้างพร้อมพนักงานแล้ว จึงไม่มีการสร้างใหม่ที่นี่ */
-function AccountDialog({
-  emp,
-  taken,
-  onClose,
-}: {
-  emp: Employee;
-  taken: string[];
-  onClose: () => void;
-}) {
-  const [user, setUser] = useState(emp.account?.user ?? "");
+function AccountDialog({ emp, onClose }: { emp: Employee; onClose: () => void }) {
+  const user = emp.account?.user ?? "";
   const [pass, setPass] = useState(tempPass);
   /* เมนูที่ใช้ได้แก้ที่ปุ่ม "เมนูที่ใช้ได้" — ตั้งรหัสใหม่ไม่แตะของเดิม */
   const roles = accountRoles(emp.account);
   const [warn, setWarn] = useState("");
 
   function save() {
-    const name = user.trim();
-    if (name.length < 4) return setWarn("ชื่อผู้ใช้ต้องยาวอย่างน้อย 4 ตัวอักษร");
-    if (taken.includes(name)) return setWarn("ชื่อผู้ใช้นี้มีคนใช้แล้ว");
     /* รหัสชั่วคราวต้องถูกตั้งที่ระบบยืนยันตัวตนจริง ไม่ใช่แค่โชว์บนหน้าจอ */
-    void resetAccount(emp.id, name, roles, pass).then((res) => {
+    void resetAccount(emp.id, user.trim(), roles, pass).then((res) => {
       if (!res.ok) return setWarn(res.message);
       onClose();
     });
@@ -404,17 +386,13 @@ function AccountDialog({
       </Field>
 
       <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
-        <Field label="ชื่อผู้ใช้" required>
-          <Input
-            value={user}
-            onChange={(e) => {
-              setUser(e.target.value);
-              setWarn("");
-            }}
-            aria-label="ชื่อผู้ใช้"
-            placeholder="ระบบเสนอให้จากชื่อ"
-            className="num"
-          />
+        {/* ชื่อผู้ใช้แก้ที่นี่ไม่ได้ — ของเดิมให้พิมพ์ทับได้แต่ระบบส่งไปแค่รหัสใหม่
+            ฝ่ายบุคคลจึงเข้าใจผิดว่าเปลี่ยนชื่อผู้ใช้แล้ว (รายงานปัญหา HRM-P22) */}
+        <Field label="ชื่อผู้ใช้">
+          <p className="num text-[14px] font-semibold">{user || "—"}</p>
+          <p className="mt-1 text-[12.5px] text-muted-foreground">
+            ข้อนี้ตั้งรหัสใหม่อย่างเดียว เปลี่ยนชื่อผู้ใช้ไม่ได้
+          </p>
         </Field>
         <Field label="รหัสผ่านชั่วคราว">
           <span className="flex items-center gap-2">
