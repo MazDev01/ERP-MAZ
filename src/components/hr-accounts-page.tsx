@@ -25,22 +25,24 @@ import {
   type EmpAccount,
   type Employee,
 } from "@/lib/hr-data";
-import { resetAccount, setAccountRoles, setAccountStatus, useHr } from "@/lib/hr-store";
-import { rolesOfEmployee } from "@/lib/hr-data";
+import { createAccount, resetAccount, setAccountRoles, setAccountStatus, useHr } from "@/lib/hr-store";
+import { rolesOfEmployee, suggestUserOf } from "@/lib/hr-data";
 import { ROLES, roleLabel, type Role } from "@/lib/role";
 import { Sheet } from "./lead-dialogs";
-import { Field, Select } from "./ui";
+import { Field, Input, Select } from "./ui";
 import { SearchBox } from "./sales-ui";
 import { PhoneCard, PhoneList } from "./acchr-phone";
 
 /* พนักงานหนึ่งคนมีบัญชีหนึ่งบัญชีเสมอ สร้างพร้อมข้อมูลพนักงาน (ต้นแบบ 6 ต.ค. 2569)
-   จึงไม่มีสถานะ "ยังไม่มีบัญชี" และไม่มีปุ่มสร้าง/ลบบัญชีในหน้านี้อีก */
-type Filter = "all" | "active" | "suspended";
+   แต่ถ้าตอนเพิ่มคนสร้างบัญชีไม่สำเร็จ คนนั้นจะค้างอยู่โดยไม่มีบัญชี และไม่มีทางได้บัญชีอีกเลย
+   หน้านี้จึงมีสถานะ "ยังไม่มีบัญชี" กับปุ่มสร้างบัญชีย้อนหลังไว้ด้วย (รายงานปัญหา APV-P03) */
+type Filter = "all" | "active" | "suspended" | "none";
 
 const FILTER_LABEL: Record<Filter, string> = {
   all: "ทั้งหมด",
   active: "ใช้งานอยู่",
   suspended: "ถูกระงับ",
+  none: "ยังไม่มีบัญชี",
 };
 
 /** รหัสชั่วคราว — ตัดตัวอักษรที่อ่านสลับกันง่าย (O 0 I l 1) ออก จะได้อ่านทางโทรศัพท์ได้ */
@@ -68,6 +70,8 @@ export function HrAccountsPage() {
   /* ระงับบัญชีแล้วคนนั้นเข้าระบบไม่ได้ทันที — ต้องถามก่อน กดพลาดแล้วเพื่อนร่วมงานทำงานไม่ได้
      (พบตอนทดสอบแบบสวมบทบาท 7 ต.ค. 2569) · คืนสิทธิ์ไม่ต้องถาม เพราะเป็นการเปิดให้ใช้งาน */
   const [suspending, setSuspending] = useState<Employee | null>(null);
+  /** พนักงานที่กำลังสร้างบัญชีย้อนหลังให้ (APV-P03) */
+  const [creating, setCreating] = useState<string | null>(null);
   /* เหตุที่ทำไม่สำเร็จ — ปุ่มคืนสิทธิ์/ระงับไม่มีกล่องของตัวเอง จึงบอกไว้ที่หัวหน้าจอ */
   const [failed, setFailed] = useState("");
   const act = (job: Promise<{ ok: boolean; message?: string }>) =>
@@ -76,8 +80,16 @@ export function HrAccountsPage() {
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return hr.emp.filter((e) => {
-      if (e.status !== "active" || !e.account) return false;
-      if (filter !== "all" && e.account.status !== filter) return false;
+      /* พ้นสภาพแล้วแต่บัญชียังเปิดอยู่ ต้องเห็นเพื่อกดระงับได้ (รายงานปัญหา HRM-P01)
+         พ้นสภาพและระงับบัญชีแล้วไม่ต้องอยู่ในรายการนี้ */
+      if (e.status !== "active" && e.account?.status !== "active") return false;
+      /* คนที่ยังไม่มีบัญชีต้องเห็นด้วย ไม่งั้นสร้างบัญชีให้ย้อนหลังไม่ได้ (APV-P03) */
+      if (!e.account) {
+        if (filter !== "all" && filter !== "none") return false;
+      } else {
+        if (filter === "none") return false;
+        if (filter !== "all" && e.account.status !== filter) return false;
+      }
       if (q && !`${e.name} ${e.account?.user ?? ""}`.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -157,6 +169,7 @@ export function HrAccountsPage() {
                       if (e.account?.status === "active") return setSuspending(e);
                       act(setAccountStatus(e.id, "active"));
                     }}
+                    onCreate={() => setCreating(e.id)}
                   />
                 ))
               )}
@@ -175,10 +188,15 @@ export function HrAccountsPage() {
                 title={e.name}
                 sub={e.pos ? hrPos(e.pos).label : "ยังไม่ได้กรอกข้อมูล"}
                 badge={
-                  st && (
+                  st ? (
                     <span className={`tag ${st.cls}`}>
                       <i />
                       {st.label}
+                    </span>
+                  ) : (
+                    <span className="tag">
+                      <i />
+                      ยังไม่มีบัญชี
                     </span>
                   )
                 }
@@ -191,7 +209,15 @@ export function HrAccountsPage() {
                     : undefined
                 }
                 actions={
-                  a && (
+                  !a ? (
+                    <button
+                      type="button"
+                      className="btn solid btn-solid"
+                      onClick={() => setCreating(e.id)}
+                    >
+                      สร้างบัญชี
+                    </button>
+                  ) : (
                     <>
                       <button
                         type="button"
@@ -230,6 +256,15 @@ export function HrAccountsPage() {
         <AccountDialog key={target.id} emp={target} onClose={() => setEditing(null)} />
       )}
 
+      {creating && hr.emp.find((e) => e.id === creating) && (
+        <NewAccountDialog
+          key={creating}
+          emp={hr.emp.find((e) => e.id === creating)!}
+          taken={hr.emp.filter((e) => e.account).map((e) => e.account!.user)}
+          onClose={() => setCreating(null)}
+        />
+      )}
+
       {roling && hr.emp.find((e) => e.id === roling)?.account && (
         <RolesDialog emp={hr.emp.find((e) => e.id === roling)!} onClose={() => setRoling(null)} />
       )}
@@ -257,11 +292,13 @@ function AccountRow({
   onReset,
   onRoles,
   onToggle,
+  onCreate,
 }: {
   emp: Employee;
   onReset: () => void;
   onRoles: () => void;
   onToggle: () => void;
+  onCreate: () => void;
 }) {
   const a = emp.account;
   const st = a ? HR_ACC_STATUS[a.status] : null;
@@ -283,7 +320,16 @@ function AccountRow({
       }}
     >
       <td data-label="พนักงาน">
-        <b className="block text-[13.5px] font-semibold">{emp.name}</b>
+        <b className="block text-[13.5px] font-semibold">
+          {emp.name}
+          {/* พ้นสภาพแล้วแต่บัญชียังเปิด — ต้องสะดุดตา ฝ่ายบุคคลจะได้กดระงับ (HRM-P01) */}
+          {emp.status !== "active" && (
+            <span className="tag t-late ml-2 align-middle">
+              <i />
+              พ้นสภาพแล้ว · บัญชียังเปิดอยู่
+            </span>
+          )}
+        </b>
         {/* ใต้ชื่อบอกตำแหน่งอย่างเดียวตามต้นแบบ — ประเภทการจ้างดูที่หน้าข้อมูลพนักงาน */}
         <span className="why">
           {emp.pos ? posOf(emp).map((v) => hrPos(v).label).join(" · ") : "ยังไม่ได้กรอกข้อมูล"}
@@ -316,7 +362,7 @@ function AccountRow({
             {st.label}
           </span>
         ) : (
-          <span className="muted">—</span>
+          <span className="muted">ยังไม่มีบัญชี</span>
         )}
       </td>
       <td data-label="สร้างเมื่อ" className="num muted">
@@ -335,7 +381,13 @@ function AccountRow({
               {a.status === "active" ? "ระงับบัญชี" : "คืนสิทธิ์"}
             </button>
           </span>
-        ) : null}
+        ) : (
+          <span className="flex flex-wrap justify-end gap-2">
+            <button type="button" className="btn solid btn-solid btn-mini" onClick={onCreate}>
+              สร้างบัญชี
+            </button>
+          </span>
+        )}
       </td>
     </tr>
   );
@@ -410,6 +462,111 @@ function AccountDialog({ emp, onClose }: { emp: Employee; onClose: () => void })
         </Field>
       </div>
 
+
+      {warn && (
+        <p className="mt-3 rounded-[11px] border border-[rgba(192,18,31,.2)] bg-[var(--destructive-soft)] px-3.5 py-2.5 text-[12.5px] text-destructive">
+          {warn}
+        </p>
+      )}
+    </Sheet>
+  );
+}
+
+/**
+ * สร้างบัญชีย้อนหลังให้พนักงานที่ยังไม่มีบัญชี (รายงานปัญหา APV-P03)
+ * ปกติบัญชีสร้างพร้อมพนักงาน แต่ถ้าตอนนั้นสร้างไม่สำเร็จ ต้องมีทางสร้างให้ทีหลัง
+ */
+function NewAccountDialog({
+  emp,
+  taken,
+  onClose,
+}: {
+  emp: Employee;
+  taken: string[];
+  onClose: () => void;
+}) {
+  const roles = rolesOfEmployee({ pos: emp.pos, posMore: emp.posMore, type: emp.type });
+  const [user, setUser] = useState(() =>
+    suggestUserOf({ name: emp.name, firstEn: emp.firstEn, lastEn: emp.lastEn }, taken),
+  );
+  const [pass, setPass] = useState(tempPass);
+  const [warn, setWarn] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  function save() {
+    const u = user.trim();
+    /* กติกาเดียวกับฝั่งเซิร์ฟเวอร์ (createAccount ใน supabase/accounts.ts) */
+    if (u.length < 4) return setWarn("ชื่อผู้ใช้ต้องยาวอย่างน้อย 4 ตัวอักษร");
+    if (/[\s@]/.test(u)) return setWarn("ชื่อผู้ใช้ต้องไม่มีเว้นวรรคและเครื่องหมาย @");
+    if (u.length > 40) return setWarn("ชื่อผู้ใช้ยาวเกิน 40 ตัวอักษร");
+    if (taken.includes(u)) return setWarn("ชื่อผู้ใช้นี้มีคนใช้แล้ว");
+    if (!roles.length) return setWarn("ตำแหน่งนี้ยังไม่ได้กำหนดเมนู — แก้ตำแหน่งที่หน้าข้อมูลพนักงานก่อน");
+    setBusy(true);
+    void createAccount(emp.id, u, new Date().toISOString().slice(0, 10), roles, pass).then((res) => {
+      setBusy(false);
+      if (!res.ok) return setWarn(res.message);
+      onClose();
+    });
+  }
+
+  return (
+    <Sheet
+      title="สร้างบัญชีเข้าระบบ"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn glass-thin" onClick={onClose}>
+            ยกเลิก
+          </button>
+          <button type="button" className="btn solid btn-solid" onClick={save} disabled={busy}>
+            {busy ? "กำลังสร้าง…" : "สร้างบัญชี"}
+          </button>
+        </>
+      }
+    >
+      <Field label="พนักงาน">
+        <p className="text-[14px] font-semibold">
+          {emp.name}
+          <span className="ml-2 text-[12.5px] font-normal text-muted-foreground">
+            {posOf(emp).map((v) => hrPos(v).label).join(" · ")} · {HR_EMPTYPE[emp.type].label}
+          </span>
+        </p>
+        <p className="mt-1 text-[12.5px] text-muted-foreground">
+          ได้เมนู {roles.map(roleLabel).join(" + ") || "—"}
+        </p>
+      </Field>
+
+      <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
+        <Field label="ชื่อผู้ใช้" required>
+          <Input
+            value={user}
+            onChange={(e) => setUser(e.target.value)}
+            aria-label="ชื่อผู้ใช้"
+            autoCapitalize="none"
+            spellCheck={false}
+          />
+          <p className="mt-1 text-[12.5px] text-muted-foreground">
+            ห้ามเว้นวรรคและเครื่องหมาย @ · ห้ามซ้ำกับคนอื่น
+          </p>
+        </Field>
+        <Field label="รหัสผ่านชั่วคราว">
+          <span className="flex items-center gap-2">
+            <span className="num flex h-9 flex-1 items-center rounded-[10px] border border-border bg-muted/60 px-3 text-[14px] font-bold tracking-wide">
+              {pass}
+            </span>
+            <button
+              type="button"
+              className="btn glass-thin btn-mini"
+              onClick={() => setPass(tempPass())}
+            >
+              สุ่มใหม่
+            </button>
+          </span>
+          <p className="mt-1 text-[12.5px] text-muted-foreground">
+            จดไว้ส่งต่อให้พนักงาน · เข้าระบบครั้งแรกต้องตั้งรหัสใหม่เอง
+          </p>
+        </Field>
+      </div>
 
       {warn && (
         <p className="mt-3 rounded-[11px] border border-[rgba(192,18,31,.2)] bg-[var(--destructive-soft)] px-3.5 py-2.5 text-[12.5px] text-destructive">

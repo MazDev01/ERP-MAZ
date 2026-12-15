@@ -29,7 +29,7 @@ import {
 } from "@/lib/hr-data";
 import { currentPeriod, leaveTypes } from "@/lib/leave-data";
 import { entitlementDays, refreshLeave } from "@/lib/leave-store";
-import { recordPastLeave } from "@/lib/supabase/leave";
+import { LEAVE_REASON, recordPastLeave } from "@/lib/supabase/leave";
 import { empUuid } from "@/lib/hr-link";
 import { setEmpLeaveDays } from "@/lib/hr-store";
 import { logChange } from "@/lib/admin-log";
@@ -745,7 +745,7 @@ export function PastLeave({ emp, types }: { emp: Employee; types: string[] }) {
       why: why.trim(),
     });
     setBusy(false);
-    if (!res.ok) return setMsg({ ok: false, text: SAY[res.reason] ?? res.reason });
+    if (!res.ok) return setMsg({ ok: false, text: say(res.reason) });
     logChange("การลา", `ยกวันลาเดิมของ ${emp.name}: ${type} ${days} วัน (${thaiDate(from)}) — ${why.trim()}`);
     refreshLeave();
     setFrom("");
@@ -847,7 +847,20 @@ export function PastLeave({ emp, types }: { emp: Employee; types: string[] }) {
   );
 }
 
-/** เหตุที่ฐานข้อมูลไม่รับ — แปลให้อ่านรู้เรื่อง */
+/*
+ * เหตุที่ฐานข้อมูลไม่รับ — แปลให้อ่านรู้เรื่อง
+ *
+ * รหัสที่ไม่มีคำแปลที่นี่ ไปหาต่อในคำแปลกลางของใบลา แล้วค่อยถอยไปข้อความรวม
+ * ของเดิมโชว์รหัสดิบอย่าง "no_workday" ให้ฝ่ายบุคคลอ่านเอง (รายงานปัญหา HRM-P20)
+ */
+function say(reason: string) {
+  return (
+    SAY[reason] ??
+    LEAVE_REASON[reason] ??
+    `บันทึกไม่สำเร็จ — ระบบไม่รับรายการนี้ (${reason})`
+  );
+}
+
 const SAY: Record<string, string> = {
   not_hr: "ต้องเป็นฝ่ายบุคคลจึงบันทึกได้",
   need_reason: "ต้องระบุเหตุผล",

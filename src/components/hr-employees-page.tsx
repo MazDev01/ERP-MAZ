@@ -1344,6 +1344,10 @@ function AddDialog({
     /* ชื่อซ้ำตรวจเป็นข้อสุดท้าย — ช่องที่ยังว่างต้องบอกก่อน (ลำดับตามต้นแบบ) */
     if (hr.emp.some((e) => e.name === name)) return setWarn("มีพนักงานชื่อนี้ในระบบแล้ว ตรวจสอบก่อนบันทึก");
     if (user.trim().length < 4) return setWarn("ชื่อผู้ใช้ต้องยาวอย่างน้อย 4 ตัวอักษร");
+    /* ฝั่งเซิร์ฟเวอร์ไม่รับช่องว่างกับ @ (createAccount ใน supabase/accounts.ts)
+       ของเดิมรับไว้แล้วค่อยพังตอนสร้างบัญชี ได้พนักงานที่ไม่มีบัญชีค้างไว้ (รายงานปัญหา APV-P03) */
+    if (/[\s@]/.test(user.trim())) return setWarn("ชื่อผู้ใช้ต้องไม่มีเว้นวรรคและเครื่องหมาย @");
+    if (user.trim().length > 40) return setWarn("ชื่อผู้ใช้ยาวเกิน 40 ตัวอักษร");
     if (taken.includes(user.trim())) return setWarn("ชื่อผู้ใช้นี้มีคนใช้แล้ว");
 
     void add(first, last, name);

@@ -1132,6 +1132,8 @@ export type PayApproval = {
   by?: string;
   at?: string;
   reason?: string;
+  /** เหตุที่ระบบยกเลิกการส่งเอง (ยอดเปลี่ยนหลังส่ง หรือเปิดรอบกลับ) — ต้องบอกฝ่ายบุคคล (HRM-P12) */
+  voidWhy?: string;
 };
 
 export const payApproveKey = (month: string, group: PayGroup) => `${month}|${group}`;
