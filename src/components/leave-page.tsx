@@ -640,6 +640,12 @@ function MobileLeaveCard({ row, hit, onCancel }: { row: LeaveRecord; hit?: boole
       <span className="dy num">{round1(row.days)} วัน</span>
       <div className="rs">
         {row.comment || "—"}
+        {/* ใบที่ตัดสินแล้วต้องเห็นว่าใครอนุมัติ เหมือนแถวบนจอคอม (รายงานปัญหา APV-P20) */}
+        {row.decidedBy && (row.status === "อนุมัติแล้ว" || row.status === "ไม่อนุมัติ") ? (
+          <span className="why">
+            {row.status === "อนุมัติแล้ว" ? "อนุมัติโดย" : "ไม่อนุมัติโดย"} {row.decidedBy}
+          </span>
+        ) : null}
         {/* ใบที่ยกเลิกแล้ว — เหตุผลและผู้ยกเลิกต้องตามรอยย้อนหลังได้ */}
         {row.status === "ยกเลิก" ? (
           <span className="why">

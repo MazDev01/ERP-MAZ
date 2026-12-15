@@ -30,10 +30,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { decideEmpRequest, empFuelKm, undoEmpDecision, useEmpRequests, type EmpRequest } from "@/lib/emp-requests";
 import { claimParts, fuelRate, type ExpenseClaim } from "@/lib/expense-data";
-import { hrPos } from "@/lib/hr-data";
-import { lockedUntil, timesheetLockedUntil, useHr } from "@/lib/hr-store";
+import { hrPos, isDaily, type PayGroup } from "@/lib/hr-data";
+import { lockedUntilIn, timesheetLockedUntilIn, useHr } from "@/lib/hr-store";
 import { logChange } from "@/lib/admin-log";
-import { fileUrl, listAttachments, type Attachment } from "@/lib/supabase/files";
+import { listAttachments, openFileInTab, type Attachment } from "@/lib/supabase/files";
 import { leaveIdOf } from "@/lib/supabase/leave";
 import { otIdOf } from "@/lib/supabase/ot";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -122,6 +122,15 @@ type Request = {
    */
   claimId?: string;
 };
+
+/*
+ * รหัสแถวบนหน้าจอ — ใบเบิกต้องใช้รหัสใบจริง ไม่ใช่เดือน (รายงานปัญหา APV-P23)
+ * ใบเบิกสองใบของคนในบทบาทเดียวกันเดือนเดียวกัน (เห็นพร้อมกันเมื่อเลือก "ทุกสถานะ")
+ * เคยได้รหัสซ้ำ React จึงแยกสองแถวไม่ออก แถวหนึ่งค้างอยู่บนสุดทุกคำค้น
+ */
+function rowKey(item: Request) {
+  return `${item.kind}-${item.src}-${item.role ?? ""}-${item.claimId ?? (item.no || item.key)}`;
+}
 
 /** โอทีที่อนุมัติไม่เท่าที่ขอ — คืนชั่วโมงที่อนุมัติ · เท่ากันหรือยังไม่อนุมัติคืน null */
 function cutHours(r: Request) {
@@ -319,7 +328,16 @@ export function ApprovalsBoard({
   const hr = useHr();
   /* ล็อกถึงวันหลังสุดของสองเส้น — รอบเงินเดือนที่ปิดแล้ว และรอบเวลาทำงานที่ปิดแล้ว
      ฝ่ายบุคคลปิดตารางเวลาก่อนปิดเงินเดือนเสมอ ถ้าดูแค่เส้นเงินเดือนจะมีช่องให้ย้อนของที่ปิดไปแล้ว */
-  const lock = [lockedUntil(hr), timesheetLockedUntil(hr)].filter(Boolean).sort().pop();
+  /*
+   * ล็อกแยกตามกลุ่มจ่ายของเจ้าของใบ เหมือนฐานข้อมูล (รายงานปัญหา APV-P17)
+   * ของเดิมใช้รอบล่าสุดของกลุ่มใดก็ได้ ปิดกลุ่มเดียวแล้วปุ่มของอีกกลุ่มจางทั้งที่ย้อนได้
+   */
+  const lockIn = (group: PayGroup) =>
+    [lockedUntilIn(hr, group), timesheetLockedUntilIn(hr, group)].filter(Boolean).sort().pop();
+  const groupOfName = (name: string) => {
+    const e = hr.emp.find((x) => x.name.trim() === name.trim());
+    return e && isDaily(e) ? ("day" as const) : ("month" as const);
+  };
   const [undoing, setUndoing] = useState<Request | null>(null);
   const [undoWhy, setUndoWhy] = useState("");
   const [undoErr, setUndoErr] = useState(false);
@@ -330,6 +348,7 @@ export function ApprovalsBoard({
   /** เหตุผลที่ย้อนไม่ได้ — ว่างคือย้อนได้ */
   const frozen = (item: Request) => {
     if (item.paid) return "ใบนี้จ่ายคืนไปแล้วในรอบเงินเดือน ต้องเปิดรอบก่อน";
+    const lock = lockIn(groupOfName(item.name));
     if (lock && item.when && item.when <= lock)
       return `อยู่ในรอบเวลาที่ปิดแล้วถึง ${thaiDate(lock)} ต้องเปิดรอบก่อน`;
     return "";
@@ -490,7 +509,7 @@ export function ApprovalsBoard({
               const hot = wait >= WAIT_HOT && item.status === "pending";
               const hit = sameId(item, findId);
               return (
-                <li key={`${item.kind}-${item.src}-${item.role ?? ""}-${item.key}`}>
+                <li key={rowKey(item)}>
                   <button
                     type="button"
                     aria-label={`เปิดคำขอของ ${item.name}`}
@@ -583,7 +602,7 @@ export function ApprovalsBoard({
                   const hit = sameId(item, findId);
                   return (
                     <tr
-                      key={`${item.kind}-${item.src}-${item.role ?? ""}-${item.key}`}
+                      key={rowKey(item)}
                       tabIndex={0}
                       style={{ cursor: "pointer" }}
                       aria-label={`เปิดคำขอของ ${item.name}`}
@@ -790,6 +809,8 @@ function Head() {
  */
 function Attachments({ item }: { item: Request }) {
   const [files, setFiles] = useState<Attachment[]>([]);
+  /* เปิดไฟล์ไม่ได้ต้องบอก ไม่ใช่เงียบ (รายงานปัญหา APV-P15) */
+  const [openFail, setOpenFail] = useState("");
   const { kind, no, role, key, claimId } = item;
 
   useEffect(() => {
@@ -822,15 +843,21 @@ function Attachments({ item }: { item: Request }) {
               key={f.id}
               type="button"
               className="btn glass-thin btn-mini"
+              /*
+               * เปิดแท็บไว้ก่อนแล้วค่อยใส่ลิงก์ — รอ await แล้วค่อย window.open
+               * เบราว์เซอร์ที่เข้มเรื่องหน้าต่างเด้ง (Safari) บล็อกทิ้งเงียบ ๆ (รายงานปัญหา APV-P15)
+               */
               onClick={() => {
-                void fileUrl(f.path).then((url) => {
-                  if (url) window.open(url, "_blank", "noopener");
+                setOpenFail("");
+                void openFileInTab(f.path).then((ok) => {
+                  if (!ok) setOpenFail(`เปิดไฟล์ ${f.name} ไม่ได้ — ลองใหม่อีกครั้ง`);
                 });
               }}
             >
               {f.name}
             </button>
           ))}
+          {openFail && <span className="text-[12px] text-destructive">{openFail}</span>}
         </span>
       }
     />
@@ -911,7 +938,8 @@ function RequestDialog({
             ) : (
             <button
               type="button"
-              className="btn solid h-12 w-full justify-center rounded-[12px] !bg-[#14875A] text-[15px] !text-white hover:!bg-[#0F7049]"
+              /* ปุ่มที่กดไม่ได้ต้องดูจางเหมือนปุ่มในแถว — คลาสสี important ทับสไตล์ปิดใช้งาน (รายงานปัญหา APV-P21) */
+              className="btn solid h-12 w-full justify-center rounded-[12px] !bg-[#14875A] text-[15px] !text-white hover:!bg-[#0F7049] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:!bg-[#14875A]"
               onClick={approve}
               disabled={item.kind === "ot" && Boolean(item.ot) && (fixedOt ? ot.tooSmall : !ot.ready)}
             >
@@ -1127,7 +1155,7 @@ function who(role: Role, owner?: string) {
 
 /** คำขอของทีมงานตามรหัสพนักงาน (emp-requests) — รูปเดียวกับใบของบทบาท */
 /** แปลงช่วงที่ไม่อยู่เป็นบรรทัดอ่านง่าย — ใช้ทั้งใบลาของบทบาทและคำขอลาของทีมงาน */
-function awayList(spans: AwaySpan[], me: { id: string; who: string; date: string; toDate: string }) {
+export function awayList(spans: AwaySpan[], me: { id: string; who: string; date: string; toDate: string }) {
   return othersAway(spans, me).map((x) => ({
     name: x.who,
     text: `${x.type} ${x.date === x.toDate ? thaiDate(x.date) : `${thaiDate(x.date)} – ${thaiDate(x.toDate)}`}${
@@ -1213,7 +1241,8 @@ function fromLeave(
     /* ไม่อนุมัติแล้ว comment ของใบลาถูกแทนด้วยเหตุผลของผู้อนุมัติ */
     why: status === "rejected" ? v.comment : "",
     ...(v.decidedBy ? { by: v.decidedBy } : {}),
-    when: v.toDate || v.date,
+    /* ฐานข้อมูลเทียบรอบที่ปิดด้วย "วันแรก" ของใบลา (รอบที่ 302) ปุ่มย้อนต้องใช้วันเดียวกัน (APV-P17) */
+    when: v.date || v.toDate,
   };
 }
 
@@ -1235,7 +1264,10 @@ function fromOt(role: Role, v: OtRecord, as: Role): Request {
     lines,
     hours: v.hours,
     approvedHours: v.approvedHours,
-    ot: { date: v.date, startMin: v.startMin, endMin: v.endMin, hours: v.hours, role },
+    /* ชื่อเจ้าของใบไปด้วย — บัตรตอกที่เอามาเทียบต้องเป็นของคนที่ยื่นจริง (รายงานปัญหา APV-P01) */
+    ot: { date: v.date, startMin: v.startMin, endMin: v.endMin, hours: v.hours, role, ...(v.employee ? { owner: v.employee } : {}) },
+    /* "งานที่ปฏิบัติ" ที่ผู้ยื่นเขียน — ตัดสินโดยไม่อ่านไม่ได้ (รายงานปัญหา APV-P06) */
+    ...(v.reason ? { note: v.reason } : {}),
     why: v.comment,
     ...(v.decidedBy ? { by: v.decidedBy } : {}),
     when: v.date,
@@ -1267,6 +1299,8 @@ function fromClaim(role: Role, v: ExpenseClaim, as: Role): Request {
     why: v.comment,
     ...(v.decidedBy ? { by: v.decidedBy } : {}),
     ...(v.id ? { claimId: v.id } : {}),
+    /* ฐานข้อมูลเทียบรอบที่ปิดด้วยวันที่ 1 ของเดือนของใบเบิก (APV-P17) */
+    when: `${v.month}-01`,
     paid: Boolean(v.paidIn),
   };
 }

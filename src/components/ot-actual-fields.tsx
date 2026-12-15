@@ -28,6 +28,12 @@ export type OtReq = {
   role?: Role;
   /** รหัสพนักงาน — ทีมงานที่ยังไม่มีบัญชี */
   emp?: string;
+  /**
+   * ชื่อเจ้าของใบตามที่ใบจดไว้ (รายงานปัญหา APV-P01 · ส่วนที่เหลือของ ATT-P03)
+   * ใบของบทบาทส่งมาแค่บทบาท ซึ่งตอนนี้มีพนักงานหลายคน การเดาด้วย ROLE_EMPLOYEE
+   * ทำให้เทียบกับบัตรตอกของคนอื่น ชื่อจึงเป็นทางชี้ตัวคนที่ถูกต้องกว่า
+   */
+  owner?: string;
 };
 
 export type OtDecision = ReturnType<typeof useOtDecision>;
@@ -45,13 +51,16 @@ export function useOtDecision(req: OtReq | null) {
   const actual: OtActual | null = useMemo(() => {
     if (!req) return null;
     const role = req.role ?? (req.emp ? EMPLOYEE_ROLE[req.emp] : undefined);
-    const emp = req.emp ?? (req.role ? ROLE_EMPLOYEE[req.role] : undefined);
+    const named = req.owner?.trim()
+      ? hr.emp.find((x) => x.name.trim() === req.owner?.trim())?.id
+      : undefined;
+    const emp = req.emp ?? named ?? (req.role ? ROLE_EMPLOYEE[req.role] : undefined);
     const issue = emp ? hr.time[emp]?.issues.find((x) => x.d === req.date) : undefined;
     const mine = (emp ? byEmp[emp] : undefined) ?? (role ? punches[role] : []);
     return actualOt(req, mine, {
       missing: issue ? issue.note || HR_ISSUE_LABEL[issue.kind] : undefined,
     });
-  }, [req, punches, byEmp, hr.time]);
+  }, [req, punches, byEmp, hr.time, hr.emp]);
 
   /* null = ยังไม่แตะ ใช้ข้อเสนอของระบบ — บัตรตอกโหลดตามมาทีหลังก็ยังได้ค่าล่าสุด */
   const [edited, setEdited] = useState<string | null>(null);

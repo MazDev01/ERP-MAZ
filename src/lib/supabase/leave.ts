@@ -268,12 +268,19 @@ export async function cancelLeave(no: string, why: string): Promise<Decided> {
   const id = await idOf(no);
   if (!id) return { ok: false, reason: "not_found" };
 
-  const { error } = await sb
+  /*
+   * ต้องรู้ว่าแก้ได้จริงกี่แถว (รายงานปัญหา APV-P08)
+   * ของเดิมใบที่ผู้อนุมัติตัดสินไประหว่างที่หน้าเปิดค้าง จะไม่ตรงเงื่อนไข status = pending
+   * แต่ไม่มี error หน้าจอจึงปิดกล่องเหมือนยกเลิกสำเร็จ ทั้งที่ใบยังอนุมัติอยู่
+   */
+  const { data, error } = await sb
     .from("leave_requests")
     .update({ status: "cancelled", cancel_why: why.trim(), cancelled_at: new Date().toISOString() })
     .eq("id", id)
-    .eq("status", "pending");
-  return error ? { ok: false, reason: error.message } : { ok: true };
+    .eq("status", "pending")
+    .select("id");
+  if (error) return { ok: false, reason: error.message };
+  return Array.isArray(data) && data.length ? { ok: true } : { ok: false, reason: "not_pending" };
 }
 
 /** ดึงใบที่ตัดสินแล้วกลับมารออนุมัติใหม่ — ฐานข้อมูลกันไว้ว่ารอบเงินเดือนปิดแล้วห้ามย้อน */

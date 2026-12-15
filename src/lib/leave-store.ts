@@ -514,8 +514,35 @@ export function leavesOnDate(records: LeaveRecord[], day: string) {
  * ติดลบ = ใบนี้ทำให้ลาเกินสิทธิ์ หน้าอนุมัติแสดงเป็น "เกินสิทธิ์ x วัน"
  */
 export function quotaAfterLeave(records: LeaveRecord[], v: LeaveRecord) {
+  /*
+   * ต้องคิดจากสิทธิ์และใบลาของ "เจ้าของใบ" เท่านั้น (รายงานปัญหา APV-P04)
+   *
+   * ของเดิมหน้าอนุมัติส่งใบลาของทั้งบทบาทมา และไม่ส่งรหัสพนักงานของผู้ยื่น
+   * สิทธิ์จึงเป็นของคนที่ล็อกอินอยู่ (ผู้อนุมัติ) ลบด้วยวันลาของทุกคนในบทบาทนั้น
+   * ตัวเลขไม่ตรงกับหน้าการลาของผู้ยื่น และใบที่ลาเกินสิทธิ์ไม่ขึ้นเตือน
+   *
+   * ปีสิทธิ์ใช้ปีของวันเริ่มลา ไม่ใช่ปีปัจจุบัน — ใบของปีหน้าตัดสินล่วงหน้าได้
+   */
+  const mine = records.filter((r) => sameFiler(r.employee, v.employee));
   /* ติดลบเท่ากับ excessDays() ของใบเดียวกันเสมอ — สองจอจึงพูดเลขเดียวกัน */
-  return remainingDays(records, v.type, currentPeriod()) - v.days;
+  return (
+    leaveUsage(mine, v.type, leavePeriodOf(leaveYearOf(v.date)), empIdOfName(v.employee)).remaining -
+    v.days
+  );
+}
+
+/** ใบใบนี้เป็นของคนเดียวกับใบที่กำลังตัดสินไหม — ไม่รู้ชื่อเจ้าของใบก็นับว่าใช่ (ของเดิม) */
+function sameFiler(a: string | undefined, b: string | undefined) {
+  const x = (a ?? "").trim();
+  const y = (b ?? "").trim();
+  return !x || !y ? true : x === y;
+}
+
+/** รหัสพนักงานของชื่อนี้ในทะเบียน — ไม่เจอคืนว่าง (ใช้สิทธิ์กลางของบริษัท) */
+function empIdOfName(name?: string) {
+  const want = (name ?? "").trim();
+  if (!want) return undefined;
+  return hrSnapshot().emp.find((e) => e.name.trim() === want)?.id;
 }
 
 /**

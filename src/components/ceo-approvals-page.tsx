@@ -20,18 +20,18 @@
 
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { claimTotal } from "@/lib/expense-data";
+import { claimParts, claimTotal } from "@/lib/expense-data";
 import { useAllClaims } from "@/lib/expense-store";
 import { baht, bkkStamp, thaiDate, thaiMonth, thaiStamp } from "@/lib/format";
 import { GROUP_LABEL, ROLE_EMPLOYEE, empOf, hrPos, type PayGroup } from "@/lib/hr-data";
 import { useEmpRequests } from "@/lib/emp-requests";
 import { decidePayroll, useHr } from "@/lib/hr-store";
 import { usePayrollSumFn, usePayrollVoidWatch } from "@/lib/hr-link";
-import { quotaAfterLeave, quotaAfterUsed, useAllLeave } from "@/lib/leave-store";
+import { awaySpans, quotaAfterLeave, quotaAfterUsed, useAllLeave } from "@/lib/leave-store";
 import { useAllOt } from "@/lib/ot-store";
 import { NO_REQUESTS, ROLES, approvesFor, useApprovalRoute, type Role } from "@/lib/role";
 import { formatMinutesOfDay, minutesOfDay } from "@/lib/work-schedule";
-import { ApprovalsBoard, TABS, type ApprovalRequest } from "./approvals-page";
+import { ApprovalsBoard, TABS, awayList, type ApprovalRequest } from "./approvals-page";
 import { ConfirmDialog } from "./confirm-dialog";
 import { type OtReq } from "./ot-actual-fields";
 
@@ -45,6 +45,11 @@ type Item = {
   kind: Kind;
   /** รหัสพนักงานผู้ขอ */
   emp: string;
+  /**
+   * ชื่อเจ้าของใบจริงตามที่ใบจดไว้ (รายงานปัญหา APV-P01)
+   * emp เป็นรหัสคนตัวอย่างที่ผูกกับบทบาท หนึ่งบทบาทมีหลายคนแล้ว ใช้ชี้คนไม่ได้
+   */
+  owner?: string;
   /** role = ใบของผู้ใช้ที่ล็อกอินได้ (ตัดสินผ่านสโตร์ของบทบาท) · emp = คำขอของทีมงานที่ยังไม่มีบัญชี */
   src: "role" | "emp";
   role?: Role;
@@ -69,6 +74,15 @@ type Item = {
   quota?: number;
   note: string;
   reason: string;
+  /*
+   * ข้อมูลที่กล่องรายละเอียด (ของ GM) ต้องใช้ แต่หน้านี้ไม่เคยส่งไป (รายงานปัญหา APV-P07 · APV-P17)
+   *   by    = ชื่อคนที่ตัดสิน · when = วันของใบที่เอาไปเทียบกับรอบที่ปิด
+   *   paid  = ใบเบิกที่จ่ายคืนแล้ว · away = คนอื่นที่ไม่อยู่ช่วงวันเดียวกัน
+   */
+  by?: string;
+  when?: string;
+  paid?: boolean;
+  away?: { name: string; text: string }[];
   hours?: number;
   /** ชั่วโมงโอทีที่อนุมัติจริง — ไม่มี = เท่าที่ขอ */
   approvedHours?: number | null;
@@ -97,6 +111,8 @@ export function useCeoRequests(): Item[] {
 
   return useMemo(() => {
     const out: Item[] = [];
+    /* คนอื่นที่ไม่อยู่ช่วงวันเดียวกัน — ชุดเดียวกับหน้าของ GM (รายงานปัญหา APV-P07) */
+    const spans = awaySpans(leaves);
     for (const { kind, from } of approvesFor("ceo", route)) {
       const emp = ROLE_EMPLOYEE[from] ?? from;
       if (kind === "leave") {
@@ -107,6 +123,7 @@ export function useCeoRequests(): Item[] {
           out.push({
             kind,
             emp,
+            ...(v.employee ? { owner: v.employee } : {}),
             src: "role",
             role: from,
             id: v.id,
@@ -124,6 +141,10 @@ export function useCeoRequests(): Item[] {
             note: statusOf(v.status) === "rejected" ? "" : v.comment,
             reason: statusOf(v.status) === "rejected" ? v.comment : "",
             decidedAt: v.decidedAt,
+            ...(v.decidedBy ? { by: v.decidedBy } : {}),
+            /* ฐานข้อมูลเทียบรอบที่ปิดด้วยวันแรกของใบลา ปุ่มย้อนจึงต้องใช้วันเดียวกัน (APV-P17) */
+            when: v.date,
+            away: awayList(spans, { id: v.id, who: v.employee, date: v.date, toDate: v.toDate }),
           });
         }
       }
@@ -133,6 +154,7 @@ export function useCeoRequests(): Item[] {
           out.push({
             kind,
             emp,
+            ...(v.employee ? { owner: v.employee } : {}),
             src: "role",
             role: from,
             id: v.id,
@@ -149,6 +171,8 @@ export function useCeoRequests(): Item[] {
             reason: v.comment,
             hours: v.hours,
             decidedAt: v.decidedAt,
+            ...(v.decidedBy ? { by: v.decidedBy } : {}),
+            when: v.date,
             approvedHours: v.approvedHours,
             ot: {
               date: v.date,
@@ -156,6 +180,8 @@ export function useCeoRequests(): Item[] {
               endMin: v.endMin,
               hours: v.hours,
               role: from,
+              /* บัตรตอกที่เอามาเทียบต้องเป็นของเจ้าของใบ (รายงานปัญหา APV-P01) */
+              ...(v.employee ? { owner: v.employee } : {}),
             },
           });
         }
@@ -181,6 +207,7 @@ export function useCeoRequests(): Item[] {
         out.push({
           kind: "expense",
           emp: ROLE_EMPLOYEE[r.key] ?? r.key,
+          ...(v.employee ? { owner: v.employee } : {}),
           src: "role",
           role: r.key,
           /* ?req= ต้องชี้ใบให้ตรงใบ — บทบาทหนึ่งมีพนักงานหลายคน เดือนเดียวกันมีหลายใบ */
@@ -194,13 +221,23 @@ export function useCeoRequests(): Item[] {
           title: `เบิกค่าใช้จ่าย ${baht(total)} บาท`,
           label: "เบิกค่าใช้จ่าย",
           big: `${baht(total)} บาท`,
+          /* แยกยอดทีละก้อนเหมือนกล่องของ GM — ใบที่มีค่าใช้จ่ายอื่นมาถึงผู้บริหารเสมอ (APV-P07) */
           lines: [
             `รอบ ${thaiMonth(v.month)}`,
-            `${v.fuel.length} เที่ยว${v.plate ? ` · ทะเบียน ${v.plate}` : ""}`,
+            ...(v.fuel.length
+              ? [`ค่าน้ำมัน ${v.fuel.length} เที่ยว${v.plate ? ` · ทะเบียน ${v.plate}` : ""} · ${baht(claimParts(v).fuel)} บาท`]
+              : []),
+            ...(claimParts(v).travel ? [`ค่าเดินทาง ${baht(claimParts(v).travel)} บาท`] : []),
+            ...(claimParts(v).other ? [`ค่าใช้จ่ายอื่น ${baht(claimParts(v).other)} บาท`] : []),
+            `รวม ${baht(claimParts(v).total)} บาท`,
           ],
           note: "",
           reason: v.comment,
           decidedAt: v.decidedAt,
+          ...(v.decidedBy ? { by: v.decidedBy } : {}),
+          /* ฐานข้อมูลเทียบรอบที่ปิดด้วยวันที่ 1 ของเดือนของใบ (APV-P17) */
+          when: `${v.month}-01`,
+          paid: Boolean(v.paidIn),
         });
       }
     }
@@ -287,6 +324,10 @@ function toRequest(it: Item, name: string, sub: string): ApprovalRequest {
     ot: it.ot,
     quota: it.quota,
     note: it.note,
+    ...(it.by ? { by: it.by } : {}),
+    ...(it.when ? { when: it.when } : {}),
+    ...(it.paid !== undefined ? { paid: it.paid } : {}),
+    ...(it.away ? { away: it.away } : {}),
     /* รหัสใบเบิก — ตัดสินใบด้วยรหัสจริง ไม่ใช่เดาจากบทบาทกับเดือน */
     ...(it.claimId ? { claimId: it.claimId } : {}),
   };
@@ -319,8 +360,16 @@ function TimeRequests({ openId }: { openId: string }) {
   const all = useMemo(
     () =>
       items.map((it) => {
-        const e = empOf(hr.emp, it.emp);
-        return toRequest(it, e?.name ?? it.emp, e ? hrPos(e.pos).label : "");
+        /*
+         * ชื่อและตำแหน่งต้องเป็นของเจ้าของใบจริง ไม่ใช่คนที่ผูกกับบทบาท (รายงานปัญหา APV-P01)
+         * ตัดสินผิดคนเคยเกิดจริงบนหน้าของ GM จึงแก้แบบเดียวกันที่นี่
+         */
+        const owned = it.owner?.trim()
+          ? hr.emp.find((x) => x.name.trim() === it.owner?.trim())
+          : undefined;
+        const e = owned ?? empOf(hr.emp, it.emp);
+        const name = it.owner?.trim() || e?.name || it.emp;
+        return toRequest(it, name, e ? hrPos(e.pos).label : "");
       }),
     [items, hr.emp],
   );

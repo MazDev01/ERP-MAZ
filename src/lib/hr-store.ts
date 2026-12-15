@@ -976,6 +976,27 @@ export function lockedUntil(s: HrState) {
 }
 
 /*
+ * วันปิดของ "กลุ่มจ่ายเดียว" — ฐานข้อมูลล็อกแยกตามกลุ่มจ่ายของเจ้าของใบ (รอบที่ 257)
+ * ตัวที่ไม่ระบุกลุ่มด้านบนรวมทุกกลุ่ม ปุ่มบนหน้าจอจึงจางผิดกลุ่ม (รายงานปัญหา APV-P17)
+ */
+export function lockedUntilIn(s: HrState, group: PayGroup) {
+  return s.payruns
+    .filter((p) => closedIn(p, group))
+    .map((p) => hrCycle(p.month).to)
+    .sort()
+    .pop();
+}
+
+/** วันปิดรอบเวลาทำงานของกลุ่มจ่ายเดียว — คู่กับ lockedUntilIn */
+export function timesheetLockedUntilIn(s: HrState, group: PayGroup) {
+  return s.periods
+    .filter((p) => (group === "day" ? p.dayClosed : p.closed))
+    .map((p) => hrCycle(p.month).to)
+    .sort()
+    .pop();
+}
+
+/*
  * วันสุดท้ายของรอบ "เวลาทำงาน" ล่าสุดที่ปิดแล้ว — คนละอย่างกับ lockedUntil ที่ดูรอบเงินเดือน
  * (พบตอนไล่หาบั๊ก 12 ต.ค. 2569) ฝ่ายบุคคลปิดตารางเวลาก่อน แล้วค่อยคำนวณและปิดเงินเดือน
  * ช่วงคั่นกลางนั้นรอบเงินเดือนยังไม่ปิด lockedUntil จึงยังว่าง ถ้าผู้อนุมัติย้อนใบในช่วงนี้

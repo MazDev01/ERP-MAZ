@@ -162,7 +162,14 @@ export function ExpenseMobile() {
                         <span className="num text-right text-[15px] font-bold whitespace-nowrap">
                           {baht(totalOf(claim, kind))} ฿
                         </span>
-                        <span className="text-[12.5px] text-[#8A7E81]">{rows.length} รายการ</span>
+                        <span className="text-[12.5px] text-[#8A7E81]">
+                          {rows.length} รายการ
+                          {/* ใบที่ตัดสินแล้วต้องเห็นว่าใครตัดสิน (รายงานปัญหา APV-P20) */}
+                          {claim.decidedBy &&
+                          (claim.status === "อนุมัติแล้ว" || claim.status === "ไม่อนุมัติ")
+                            ? ` · ${claim.status === "อนุมัติแล้ว" ? "อนุมัติ" : "ไม่อนุมัติ"}โดย ${claim.decidedBy}`
+                            : ""}
+                        </span>
                         <span className={`tag justify-self-end ${CLAIM_STATUS[claim.status]}`}>
                           <i />
                           {claim.status}
