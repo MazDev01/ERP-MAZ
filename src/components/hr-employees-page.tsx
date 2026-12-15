@@ -33,7 +33,6 @@ import {
   holdsPos,
   posOf,
   rolesOfEmployee,
-  rolesOfPosition,
   suggestUserOf,
   probDaysLeft,
   probLine,
@@ -1297,6 +1296,8 @@ function AddDialog({
 
   const addPos = useAddOption({ catalog: "positions" }, (v) => setF((x) => ({ ...x, pos: v })));
   const addSex = useAddOption({ list: "sex" }, (v) => setF((x) => ({ ...x, sex: v })));
+  /* บทบาทที่จะได้ตอนสร้างบัญชี — ฝึกงานคิดจากประเภทการจ้าง ไม่ใช่ตำแหน่ง (รายงานปัญหา HRM-P09) */
+  const loginRoles = f.pos ? rolesOfEmployee({ pos: f.pos as PosKey, type: f.type as EmpType }) : [];
   const salary = Number(f.salary.replace(/[^\d.]/g, ""));
   const bosses = hr.emp.filter((e) => e.status === "active");
   /*
@@ -1373,7 +1374,14 @@ function AddDialog({
     const id = added.id;
     /* บัญชีสร้างพร้อมพนักงานเสมอ — เมนูที่ใช้ได้ตั้งตามตำแหน่งให้เลย แก้ทีหลังที่หน้าจัดการบัญชีผู้ใช้
        พนักงานลงทะเบียนไปแล้ว ถ้าบัญชีพลาดจึงไม่ถอนคนออก แต่บอกให้ไปสร้างบัญชีที่หน้าจัดการบัญชี */
-    const acc = await createAccount(id, user.trim(), today, rolesOfEmployee({ pos: f.pos as PosKey }), pass);
+    const acc = await createAccount(
+      id,
+      user.trim(),
+      today,
+      /* ฝึกงานได้บทบาท "นักศึกษาฝึกงาน" ไม่ใช่บทบาทของตำแหน่งงาน (รายงานปัญหา HRM-P09) */
+      rolesOfEmployee({ pos: f.pos as PosKey, type: f.type as EmpType }),
+      pass,
+    );
     if (!acc.ok) {
       setWarn(`เพิ่มพนักงานแล้ว แต่สร้างบัญชีเข้าระบบไม่สำเร็จ · ${acc.message} — สร้างบัญชีให้ภายหลังที่หน้าจัดการบัญชีผู้ใช้`);
       return;
@@ -1458,8 +1466,8 @@ function AddDialog({
               required
               /* ยังไม่เลือกก็ไม่ต้องมีข้อความอะไร เลือกแล้วค่อยบอกว่าได้เมนูของตำแหน่งไหน */
               hint={
-                f.pos && rolesOfPosition(f.pos).length
-                  ? `เข้าระบบเป็น ${rolesOfPosition(f.pos).map(roleLabel).join(" + ")}`
+                f.pos && loginRoles.length
+                  ? `เข้าระบบเป็น ${loginRoles.map(roleLabel).join(" + ")}`
                   : undefined
               }
             >
