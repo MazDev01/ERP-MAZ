@@ -187,9 +187,14 @@ export async function resetPassword(input: {
   });
   if (error) return { ok: false, reason: error.message };
 
+  /*
+   * ห้ามคืนสถานะบัญชี — ของเดิมตั้ง status เป็น active ทุกครั้ง (รายงานปัญหา HRM-P07)
+   * บัญชีที่ฝ่ายบุคคลระงับไว้ (เช่นพักงาน) จึงกลับมาเข้าระบบได้ทันทีเพียงเพราะมีคนกดรีเซ็ตรหัส
+   * การปลดล็อกจากการเดารหัสอยู่ที่ locked_until ซึ่งมีหน้าปลดล็อกของตัวเองอยู่แล้ว
+   */
   await admin
     .from("user_accounts")
-    .update({ must_change_password: true, failed_attempts: 0, status: "active" })
+    .update({ must_change_password: true, failed_attempts: 0 })
     .eq("user_id", found.acc.user_id);
 
   await audit(admin, actor, "reset_password", found.emp.id);

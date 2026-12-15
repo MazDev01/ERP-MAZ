@@ -308,8 +308,15 @@ function isRoleKey(v: string): v is Role {
   return ROLES.some((r) => r.key === v);
 }
 
-/** บทบาทของคนนี้ตามตำแหน่งทั้งหมดที่ถืออยู่ (รวมตำแหน่งควบ) — ไม่เกินจำนวนที่ควบได้ */
-export function rolesOfEmployee(e: { pos: PosKey; posMore?: PosKey[] }): Role[] {
+/**
+ * บทบาทของคนนี้ตามตำแหน่งทั้งหมดที่ถืออยู่ (รวมตำแหน่งควบ) — ไม่เกินจำนวนที่ควบได้
+ *
+ * นักศึกษาฝึกงานเป็นบทบาทของตัวเอง ไม่ใช่บทบาทตามตำแหน่งงาน (รายงานปัญหา HRM-P09)
+ * ของเดิมคิดจากตำแหน่งอย่างเดียว คนที่เพิ่มเป็น "ฝึกงาน" จึงได้เมนูของทีมงาน
+ * แล้วเห็นเมนูโอที เบิกค่าใช้จ่าย และสลิปเงินเดือน ทั้งที่ฝึกงานไม่มีค่าจ้างและไม่มีสลิป
+ */
+export function rolesOfEmployee(e: { pos: PosKey; posMore?: PosKey[]; type?: EmpType }): Role[] {
+  if (e.type === "intern") return ["intern"];
   const out: Role[] = [];
   for (const p of posOf(e)) for (const r of rolesOfPosition(p)) if (!out.includes(r)) out.push(r);
   return out.slice(0, HR_MAX_ROLES);
@@ -1125,6 +1132,8 @@ export type PayApproval = {
   by?: string;
   at?: string;
   reason?: string;
+  /** เหตุที่ระบบยกเลิกการส่งเอง (ยอดเปลี่ยนหลังส่ง หรือเปิดรอบกลับ) — ต้องบอกฝ่ายบุคคล (HRM-P12) */
+  voidWhy?: string;
 };
 
 export const payApproveKey = (month: string, group: PayGroup) => `${month}|${group}`;

@@ -22,6 +22,7 @@ import { useRouter } from "next/navigation";
  */
 
 import { settings } from "@/lib/system-settings";
+import { hasBackend } from "@/lib/supabase/env";
 import { CycleSheet, GroupBack, GroupTiles, PayHead, PaySummary, cycleTitle, useGroupBack, useGroupUrl } from "./hr-pay-mobile";
 import Link from "next/link";
 import { useState } from "react";
@@ -62,7 +63,7 @@ import {
   GROUP_LABEL,
   ssBaseOf,
 } from "@/lib/hr-data";
-import { reopenPayrunWithReason, sendPayrollToCeo, useHr } from "@/lib/hr-store";
+import { reopenPayrunWithReason, sendPayrollToCeo, useHr, useHrReady } from "@/lib/hr-store";
 import { closePayrunFlow } from "@/lib/flow";
 import { HrSteps, useUrlGroup, useUrlMonth } from "./hr-steps";
 import {
@@ -191,8 +192,12 @@ export function HrPayrollPage() {
   const drifted =
     ap.status === "approved" && ap.net !== undefined && Math.abs(ap.net - groupSum.net) > 0.005;
   const approved = ap.status === "approved" && !drifted;
+  /* ตัวเลขยังมาไม่ครบ ห้ามให้กดส่ง — ของเดิมกดได้ตั้งแต่ยังโหลด แล้วขึ้น "ทำรายการไม่สำเร็จ"
+     โดยไม่บอกเหตุผล (รายงานปัญหา HRM-P25) */
+  const hrReady = useHrReady();
+  const numbersReady = hrReady && groupLines.length > 0 && (payClosed || !hasBackend || dbRows !== null);
   const canSend =
-    Boolean(month) && timeClosed && !payClosed &&
+    Boolean(month) && timeClosed && !payClosed && numbersReady &&
     (ap.status === "draft" || ap.status === "rejected" || drifted);
 
   /*
@@ -1408,6 +1413,9 @@ function ReopenDialog({
 }) {
   const [why, setWhy] = useState("");
   const [warn, setWarn] = useState(false);
+  /* รอผลจากระบบก่อนปิดกล่อง — ของเดิมปิดทันที ถ้าระบบไม่รับก็ไม่มีอะไรบอก (รายงานปัญหา HRM-P24) */
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState("");
   const c = hrCycle(month);
 
   return (
@@ -1416,19 +1424,25 @@ function ReopenDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn glass-thin" onClick={onClose}>
+          <button type="button" className="btn glass-thin" onClick={onClose} disabled={busy}>
             ยกเลิก
           </button>
           <button
             type="button"
-            className="btn solid btn-solid"
+            className="btn solid btn-solid disabled:opacity-45"
+            disabled={busy}
             onClick={() => {
               if (!why.trim()) return setWarn(true);
-              void reopenPayrunWithReason(month, today, why.trim(), group);
-              onClose();
+              setFailed("");
+              setBusy(true);
+              void reopenPayrunWithReason(month, today, why.trim(), group).then((res) => {
+                setBusy(false);
+                if (!res.ok) return setFailed(res.message);
+                onClose();
+              });
             }}
           >
-            ยืนยันเปิดรอบกลับ
+            {busy ? "กำลังเปิดรอบกลับ…" : "ยืนยันเปิดรอบกลับ"}
           </button>
         </>
       }
@@ -1468,6 +1482,14 @@ function ReopenDialog({
         {warn && (
           <p className="mt-2.5 rounded-[11px] border border-[rgba(192,18,31,.2)] bg-[var(--destructive-soft)] px-3.5 py-2.5 text-[12.5px] text-destructive">
             เปิดรอบกลับต้องระบุเหตุผล
+          </p>
+        )}
+        {failed && (
+          <p
+            role="alert"
+            className="mt-2.5 rounded-[11px] border border-[rgba(192,18,31,.2)] bg-[var(--destructive-soft)] px-3.5 py-2.5 text-[12.5px] text-destructive"
+          >
+            เปิดรอบกลับไม่สำเร็จ · {failed}
           </p>
         )}
       </div>
@@ -1526,12 +1548,13 @@ function CeoTag({ ap, drifted }: { ap: ReturnType<typeof payApproval>; drifted: 
       </span>
     );
   }
-  /* กลับมาเป็นร่างทั้งที่เคยส่งไปแล้ว — ต้องบอกเหตุผลไว้ ไม่งั้นฝ่ายบุคคลไม่รู้ว่าทำไมต้องส่งใหม่ */
-  if (ap.status === "draft" && ap.reason) {
+  /* กลับมาเป็นร่างทั้งที่เคยส่งไปแล้ว — ต้องบอกเหตุผลไว้ ไม่งั้นฝ่ายบุคคลไม่รู้ว่าทำไมต้องส่งใหม่
+     เหตุที่ระบบยกเลิกการส่งเองเก็บไว้ที่ void_why ของฐานข้อมูล ของเดิมไม่เคยเอามาแสดง (HRM-P12) */
+  if (ap.status === "draft" && (ap.reason || ap.voidWhy)) {
     return (
       <span className="tag t-late">
         <i />
-        {ap.reason}
+        {ap.reason || `ยกเลิกการส่งให้ CEO · ${ap.voidWhy}`}
       </span>
     );
   }

@@ -83,6 +83,16 @@ export function targetWorkMs(role?: string) {
   );
 }
 
+/**
+ * ชั่วโมงที่ลา → จำนวนวันลา (ชั่วโมง ÷ ชั่วโมงทำงานต่อวัน) ปัดสองตำแหน่ง
+ * สูตรเดียวกับกล่องยื่นใบลา — รายงานฝ่ายบุคคลต้องนับเท่ากับที่หักสิทธิ์ (รายงานปัญหา HRM-P15)
+ */
+export function hoursToLeaveDays(h: number) {
+  const full = targetWorkMs() / 60_000;
+  if (full <= 0) return 0;
+  return Math.round(((Math.max(0, h) * 60) / full) * 100) / 100;
+}
+
 export function minutesOfDay(hhmm: string) {
   const [h, m] = hhmm.split(":").map(Number);
   return h * 60 + m;

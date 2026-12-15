@@ -740,7 +740,15 @@ const ACC_REASON: Record<string, string> = {
   own_account: "แก้บัญชีของตัวเองไม่ได้ ให้ฝ่ายบุคคลคนอื่นหรือผู้บริหารทำให้",
   ceo_only: "ให้หรือถอดบทบาทผู้บริหารได้เฉพาะผู้บริหาร",
   guard_failed: "ตรวจสิทธิ์ไม่สำเร็จ ลองใหม่อีกครั้ง",
+  /* ด่านกันยิงรีเซ็ตรหัสรัว ๆ ตอบรหัสนี้มา ของเดิมโชว์คำว่า too_many ดิบ ๆ (รายงานปัญหา HRM-P29) */
+  too_many: "รีเซ็ตรหัสผ่านถี่เกินไป (ทั้งบริษัทรวมกันได้ 20 ครั้งต่อชั่วโมง) รอสักครู่แล้วลองใหม่",
+  rate_limited: "รีเซ็ตรหัสผ่านถี่เกินไป รอสักครู่แล้วลองใหม่",
 };
+
+/** คำอธิบายของเหตุที่ระบบไม่รับ — ไม่มีคำแปลก็ยังต้องเป็นประโยคไทย ไม่ใช่รหัสดิบ (HRM-P20/P29) */
+function accWhy(reason: string) {
+  return ACC_REASON[reason] ?? `ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง (${reason})`;
+}
 
 async function callAccounts(
   method: "POST" | "PATCH" | "DELETE",
@@ -755,7 +763,7 @@ async function callAccounts(
     const out = (await res.json()) as { ok?: boolean; reason?: string };
     if (out.ok) return { ok: true };
     const reason = out.reason ?? "unknown";
-    return { ok: false, message: ACC_REASON[reason] ?? reason };
+    return { ok: false, message: accWhy(reason) };
   } catch {
     return { ok: false, message: "ติดต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง" };
   }
@@ -810,7 +818,7 @@ export async function resetAccount(
       .catch(() => ({ ok: false, reason: "network" }));
     if (!pass.ok) {
       const reason = pass.reason ?? "unknown";
-      return { ok: false, message: ACC_REASON[reason] ?? reason };
+      return { ok: false, message: accWhy(reason) };
     }
     /* บทบาทเก็บคนละที่กับรหัสผ่าน ถ้าเปลี่ยนด้วยก็ส่งอีกคำขอ */
     const res = roles.length ? await callAccounts("PATCH", { employeeId: id, roles }) : { ok: true as const };
@@ -1068,10 +1076,17 @@ export async function setEmpLeft(
     });
     refreshEmployees();
     if (!res.ok) return { ok: false, message: empSay(res.reason) };
-    /* พ้นสภาพแล้วต้องเข้าระบบไม่ได้ — ระงับบัญชีเมื่อวันพ้นสภาพมาถึงแล้ว */
+    /* พ้นสภาพแล้วต้องเข้าระบบไม่ได้ — ระงับบัญชีเมื่อวันพ้นสภาพมาถึงแล้ว
+       รอผลจริงแล้วบอกด้วยถ้าระงับไม่สำเร็จ ของเดิมยิงทิ้งไว้เฉย ๆ ฝ่ายบุคคลจึงไม่รู้ว่าบัญชียังเปิดอยู่
+       (ด่านที่ฝั่งเซิร์ฟเวอร์กันไว้อีกชั้นแล้ว — ดู api/login · รายงานปัญหา HRM-P01) */
     const who = snapshot().emp.find((x) => x.id === id);
     if (leftAt && leftAt <= todayIso() && who?.account?.status === "active") {
-      setAccountStatus(id, "suspended", bkkStamp());
+      const off = await setAccountStatus(id, "suspended", bkkStamp());
+      if (!off.ok)
+        return {
+          ok: false,
+          message: `บันทึกพ้นสภาพแล้ว แต่ระงับบัญชีไม่สำเร็จ · ${off.message ?? ""} — ไปกดระงับที่หน้าจัดการบัญชีผู้ใช้`,
+        };
     }
     return { ok: true };
   }

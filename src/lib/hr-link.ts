@@ -1084,9 +1084,12 @@ export function useComSource(): ComSource {
         })
         .filter((x) => x.total > 0),
     );
-    /* ใบเบิกของพนักงานที่ยังไม่มีบัญชีเข้าระบบ (ต้นแบบ HR_REIMB) */
+    /* ใบเบิกของพนักงานที่ยังไม่มีบัญชีเข้าระบบ (ต้นแบบ HR_REIMB)
+       พอคนนั้นมีบัญชีแล้ว ใบจริงจะมาจากคิวใบเบิกแทน — ถ้ายังนับใบต้นแบบอยู่
+       ตัวเลข "ค่าใช้จ่ายคืน" ในกล่องที่มาของตัวเลข จะไม่ตรงกับยอดจ่ายจริง (รายงานปัญหา HRM-P13) */
     for (const x of HR_REIMB)
-      reimb.push({ emp: x.emp, date: x.decidedAt, total: x.amount, paidIn: closedAt(x.decidedAt), no: x.no, label: x.label });
+      if (!hr.emp.find((e) => e.id === x.emp)?.account)
+        reimb.push({ emp: x.emp, date: x.decidedAt, total: x.amount, paidIn: closedAt(x.decidedAt), no: x.no, label: x.label });
     /* ใบเบิกที่อนุมัติแล้วในคิวรายรหัส — ผูกด้วยรหัสพนักงาน ไม่ใช่บัญชีผู้ใช้ (ผู้ใช้กำหนด 23 ก.ย. 2569)
        ไม่งั้นใบที่ผู้อนุมัติกดอนุมัติไปแล้วของคนที่มีบัญชีจะไม่มีวันถึงเงินเดือนของเขาเลย
        กันซ้ำที่ตัวใบแทน — เลขที่เอกสารก่อน ไม่ตรงค่อยดูรหัสพนักงาน + รอบเดือน + ยอด */

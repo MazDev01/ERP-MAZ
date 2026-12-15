@@ -33,7 +33,6 @@ import {
   holdsPos,
   posOf,
   rolesOfEmployee,
-  rolesOfPosition,
   suggestUserOf,
   probDaysLeft,
   probLine,
@@ -689,7 +688,13 @@ function EditDialog({ emp, today, onClose }: { emp: Employee; today: string; onC
     setF((v) => ({ ...v, [k]: e.target.value }));
 
   const rawSalary = salary.replace(/,/g, "").trim();
-  const salaryOk = /^\d+(\.\d+)?$/.test(rawSalary) && Number(rawSalary) > 0;
+  /*
+   * นักศึกษาฝึกงานไม่มีค่าจ้าง แบบฟอร์มบันทึกเงินเดือนเป็น 0 ตั้งแต่ต้น (รายงานปัญหา HRM-P08)
+   * ของเดิมบังคับมากกว่าศูนย์ทุกคน คนฝึกงานจึงแก้เบอร์ ที่อยู่ เอกสาร หรือให้พ้นสภาพไม่ได้เลย
+   * จนกว่าจะใส่เงินเดือนซึ่งฝึกงานไม่ควรมี
+   */
+  const salaryOk =
+    /^\d+(\.\d+)?$/.test(rawSalary) && (emp.type === "intern" || Number(rawSalary) > 0);
   const posChanged = pos !== cur.pos || (salaryOk && Number(rawSalary) !== cur.salary);
   const leftChanged =
     left !== (emp.status === "left") ||
@@ -702,7 +707,7 @@ function EditDialog({ emp, today, onClose }: { emp: Employee; today: string; onC
   if (!f.last.trim()) errors.push("ระบุนามสกุล (ไทย)");
   if (!f.phone.trim()) errors.push("ระบุเบอร์โทรศัพท์");
   if (f.email.trim() && !/^\S+@\S+\.\S+$/.test(f.email.trim())) errors.push("อีเมลไม่ถูกรูปแบบ");
-  if (!salaryOk) errors.push("เงินเดือนต้องเป็นตัวเลขมากกว่าศูนย์");
+  if (!salaryOk) errors.push(emp.type === "intern" ? "เงินเดือนต้องเป็นตัวเลข" : "เงินเดือนต้องเป็นตัวเลขมากกว่าศูนย์");
   if (posChanged && !posAt) errors.push("ปรับตำแหน่งหรือเงินเดือนต้องระบุวันที่มีผล");
   if (posChanged && posAt && posAt < minAt) errors.push("วันที่มีผลต้องหลังรอบเงินเดือนที่ปิดแล้ว");
   if (posChanged && !posNote.trim()) errors.push("ระบุเหตุผลของการปรับตำแหน่งหรือเงินเดือน");
@@ -1297,6 +1302,8 @@ function AddDialog({
 
   const addPos = useAddOption({ catalog: "positions" }, (v) => setF((x) => ({ ...x, pos: v })));
   const addSex = useAddOption({ list: "sex" }, (v) => setF((x) => ({ ...x, sex: v })));
+  /* บทบาทที่จะได้ตอนสร้างบัญชี — ฝึกงานคิดจากประเภทการจ้าง ไม่ใช่ตำแหน่ง (รายงานปัญหา HRM-P09) */
+  const loginRoles = f.pos ? rolesOfEmployee({ pos: f.pos as PosKey, type: f.type as EmpType }) : [];
   const salary = Number(f.salary.replace(/[^\d.]/g, ""));
   const bosses = hr.emp.filter((e) => e.status === "active");
   /*
@@ -1337,6 +1344,10 @@ function AddDialog({
     /* ชื่อซ้ำตรวจเป็นข้อสุดท้าย — ช่องที่ยังว่างต้องบอกก่อน (ลำดับตามต้นแบบ) */
     if (hr.emp.some((e) => e.name === name)) return setWarn("มีพนักงานชื่อนี้ในระบบแล้ว ตรวจสอบก่อนบันทึก");
     if (user.trim().length < 4) return setWarn("ชื่อผู้ใช้ต้องยาวอย่างน้อย 4 ตัวอักษร");
+    /* ฝั่งเซิร์ฟเวอร์ไม่รับช่องว่างกับ @ (createAccount ใน supabase/accounts.ts)
+       ของเดิมรับไว้แล้วค่อยพังตอนสร้างบัญชี ได้พนักงานที่ไม่มีบัญชีค้างไว้ (รายงานปัญหา APV-P03) */
+    if (/[\s@]/.test(user.trim())) return setWarn("ชื่อผู้ใช้ต้องไม่มีเว้นวรรคและเครื่องหมาย @");
+    if (user.trim().length > 40) return setWarn("ชื่อผู้ใช้ยาวเกิน 40 ตัวอักษร");
     if (taken.includes(user.trim())) return setWarn("ชื่อผู้ใช้นี้มีคนใช้แล้ว");
 
     void add(first, last, name);
@@ -1373,7 +1384,14 @@ function AddDialog({
     const id = added.id;
     /* บัญชีสร้างพร้อมพนักงานเสมอ — เมนูที่ใช้ได้ตั้งตามตำแหน่งให้เลย แก้ทีหลังที่หน้าจัดการบัญชีผู้ใช้
        พนักงานลงทะเบียนไปแล้ว ถ้าบัญชีพลาดจึงไม่ถอนคนออก แต่บอกให้ไปสร้างบัญชีที่หน้าจัดการบัญชี */
-    const acc = await createAccount(id, user.trim(), today, rolesOfEmployee({ pos: f.pos as PosKey }), pass);
+    const acc = await createAccount(
+      id,
+      user.trim(),
+      today,
+      /* ฝึกงานได้บทบาท "นักศึกษาฝึกงาน" ไม่ใช่บทบาทของตำแหน่งงาน (รายงานปัญหา HRM-P09) */
+      rolesOfEmployee({ pos: f.pos as PosKey, type: f.type as EmpType }),
+      pass,
+    );
     if (!acc.ok) {
       setWarn(`เพิ่มพนักงานแล้ว แต่สร้างบัญชีเข้าระบบไม่สำเร็จ · ${acc.message} — สร้างบัญชีให้ภายหลังที่หน้าจัดการบัญชีผู้ใช้`);
       return;
@@ -1458,8 +1476,8 @@ function AddDialog({
               required
               /* ยังไม่เลือกก็ไม่ต้องมีข้อความอะไร เลือกแล้วค่อยบอกว่าได้เมนูของตำแหน่งไหน */
               hint={
-                f.pos && rolesOfPosition(f.pos).length
-                  ? `เข้าระบบเป็น ${rolesOfPosition(f.pos).map(roleLabel).join(" + ")}`
+                f.pos && loginRoles.length
+                  ? `เข้าระบบเป็น ${loginRoles.map(roleLabel).join(" + ")}`
                   : undefined
               }
             >

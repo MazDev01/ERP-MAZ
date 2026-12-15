@@ -133,7 +133,7 @@ export async function fetchPayApprovals(): Promise<Record<string, PayApproval>> 
       at: day(r.decided_at),
       reason: r.reason,
       voidWhy: r.void_why,
-    } as PayApproval;
+    };
   }
   return out;
 }

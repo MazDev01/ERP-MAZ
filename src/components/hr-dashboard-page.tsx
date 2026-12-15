@@ -73,7 +73,15 @@ export function HrDashboardPage() {
    */
   const internWait = (allLeave.intern ?? []).filter((r) => r.status === "รอการอนุมัติ");
 
-  const payClosed = hr.payruns.some((p) => p.month === lastMonth && p.closed);
+  /*
+   * เงินเดือนรอบนี้ — นับเฉพาะคนที่อยู่ในรอบจ่ายจริง
+   * นักศึกษาฝึกงานไม่มีเงินเดือนและไม่อยู่ในรอบจ่าย จึงไม่ใช่คน "รอดำเนินการ"
+   * และต้องปิดครบทั้งกลุ่มรายเดือนกับกลุ่มทดลองงาน (รายวัน) ถึงจะเรียกว่าปิดรอบแล้ว
+   * (รายงานปัญหา HRM-P21)
+   */
+  const onPayroll = useMemo(() => active.filter((e) => e.type !== "intern"), [active]);
+  const payRun = hr.payruns.find((p) => p.month === lastMonth);
+  const payClosed = Boolean(payRun?.closed) && Boolean(payRun?.dayClosed);
   /* ช่วงวันจริงของรอบ — 26 ของเดือนก่อน ถึง 25 ของเดือนรอบ ไม่ใช่ 1–30 ของเดือนปฏิทิน */
   const payCycle = hrCycle(lastMonth);
   const span = rangeSpan(today, range);
@@ -130,7 +138,7 @@ export function HrDashboardPage() {
           rows={[
             {
               key: "pay",
-              title: payClosed ? "ปิดรอบเงินเดือนแล้ว" : `รอดำเนินการ ${active.length} คน`,
+              title: payClosed ? "ปิดรอบเงินเดือนแล้ว" : `รอดำเนินการ ${onPayroll.length} คน`,
               meta: `รอบ ${thaiDate(payCycle.from)} – ${thaiDate(payCycle.to)}`,
               metaTint: (payClosed ? "mint" : "peach") as "mint" | "peach",
               href: "/hr/payroll",
@@ -232,7 +240,7 @@ export function HrDashboardPage() {
             {payClosed ? 0 : active.length}
           </p>
           <p className="mt-1 text-[12.5px] text-muted-foreground">
-            {payClosed ? "ดำเนินการครบแล้ว" : `คนที่รอดำเนินการ จากคนที่ยังอยู่ ${active.length} คน`}
+            {payClosed ? "ดำเนินการครบแล้ว" : `คนที่รอดำเนินการ จากคนที่อยู่ในรอบจ่าย ${onPayroll.length} คน`}
           </p>
           {/* ต้นแบบเป็นรายการคั่นเส้น รอบใช้เดือนย่อ
               รอบเงินเดือนตัดวันที่ 25 ไม่ใช่เดือนปฏิทิน — บอกช่วงวันจริงไว้ด้วย (ตรงกับหน้าสลิปและหน้าคำนวณ) */}
@@ -244,7 +252,7 @@ export function HrDashboardPage() {
               </em>
             </li>
             <li className="py-2.5">ดำเนินการแล้ว {payClosed ? active.length : 0} คน</li>
-            <li className="py-2.5">รอดำเนินการ {payClosed ? 0 : active.length} คน</li>
+            <li className="py-2.5">รอดำเนินการ {payClosed ? 0 : onPayroll.length} คน</li>
           </ul>
           <Link href="/hr/payroll" className="btn solid btn-solid mt-4 w-full justify-center" data-ceo-hide>
             จัดการเงินเดือน
@@ -690,7 +698,9 @@ function TodoTable({
     }
 
     /* รอบเงินเดือนล่าสุดที่ยังไม่ปิด — อ่านรอบเงินเดือนชุดเดียวกับการ์ด "เงินเดือนรอบนี้" */
-    const closed = hr.payruns.some((p) => p.month === lastMonth && p.closed);
+    /* ปิดครบทั้งสองกลุ่มถึงจะหายจากตารางงานค้าง (HRM-P21) */
+    const run = hr.payruns.find((p) => p.month === lastMonth);
+    const closed = Boolean(run?.closed) && Boolean(run?.dayClosed);
     if (!closed) {
       out.push({
         key: "pay",

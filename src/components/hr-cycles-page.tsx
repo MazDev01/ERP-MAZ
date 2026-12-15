@@ -296,6 +296,11 @@ function SumDialog({
 }) {
   const day = group === "day";
   const c = hrCycle(month);
+  /* ยอดหักขาดงานและลาไม่รับค่าจ้างของทั้งกลุ่ม — รวมจากยอดรายคน (HRM-P14) */
+  const cut = {
+    absent: (sum?.lines ?? []).reduce((a, l) => a + (l.absent ?? 0), 0),
+    unpaid: (sum?.lines ?? []).reduce((a, l) => a + (l.unpaid ?? 0), 0),
+  };
 
   return (
     <Sheet
@@ -363,11 +368,16 @@ function SumDialog({
           <Part head="รายการหัก" bar="var(--info)">
             <Line k="ประกันสังคมหัก" v={`-${baht(sum.ss)}`} />
             <Line k="หักมาสาย" v={sum.late ? `-${baht(sum.late)}` : "—"} />
+            {/* ขาดงานและลาไม่รับค่าจ้างต้องขึ้นด้วย (รายงานปัญหา HRM-P14)
+                ยอดรวมของกลุ่มไม่ได้เก็บสองช่องนี้ไว้ จึงรวมจากยอดรายคนที่บันทึกตอนปิดรอบ
+                ของเดิมขาดทั้งบรรทัดและขาดในยอดรวม กล่องจึงบวกลบแล้วไม่เท่ายอดจ่ายสุทธิ */}
+            <Line k="หักขาดงาน" v={cut.absent ? `-${baht(cut.absent)}` : "—"} />
+            <Line k="หักลาไม่รับค่าจ้าง" v={cut.unpaid ? `-${baht(cut.unpaid)}` : "—"} />
             <Line
               k="รายการปรับปรุงอื่น"
               v={sum.adj ? (sum.adj < 0 ? `-${baht(-sum.adj)}` : `+${baht(sum.adj)}`) : "—"}
             />
-            <Line k="รวมรายการหัก" v={`-${baht(cutOf(sum))}`} />
+            <Line k="รวมรายการหัก" v={`-${baht(cutOf({ ...sum, ...cut }))}`} />
             <Line k="นำส่งประกันสังคม (รวมส่วนบริษัท)" v={baht(sum.ss * 2)} />
           </Part>
 

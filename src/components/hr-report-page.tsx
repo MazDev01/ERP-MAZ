@@ -24,6 +24,8 @@ import { hrCutDay, hrCycle, hrDept, hrPos, type Cycle, type TimeRec } from "@/li
 import { useHr } from "@/lib/hr-store";
 import { useHrTime } from "@/lib/hr-link";
 import { downloadCsv, toCsv } from "@/lib/report-export";
+import { isWorkday } from "@/lib/holidays";
+import { hoursToLeaveDays } from "@/lib/work-schedule";
 import { PhoneCard, PhoneList } from "./acchr-phone";
 
 type By = "emp" | "dept" | "pos";
@@ -57,7 +59,15 @@ function rangeOf(v: string): Cycle {
 function sumFor(t: TimeRec | undefined, r: Cycle) {
   const o = { personal: 0, vacation: 0, sick: 0, lateN: 0, lateMin: 0, ot: 0 };
   const inR = (d: string) => d >= r.from && d <= r.to;
-  for (const x of t?.leave ?? []) if (inR(x.d)) o[x.type] += x.span === "half" ? 0.5 : 1;
+  /*
+   * วันลาต้องนับเท่ากับที่หักสิทธิ์จริง (รายงานปัญหา HRM-P15)
+   *   ของเดิมนับทุกวันในช่วงใบลา เสาร์-อาทิตย์และวันหยุดบริษัทจึงถูกนับด้วย
+   *   (ใบศุกร์ถึงจันทร์ = 4 วัน ทั้งที่หักสิทธิ์ 2 วัน) และลาด่วนรายชั่วโมงถูกนับเป็นวันเต็ม
+   */
+  for (const x of t?.leave ?? []) {
+    if (!inR(x.d) || !isWorkday(new Date(`${x.d}T00:00:00`), x.d)) continue;
+    o[x.type] += x.hours != null ? hoursToLeaveDays(x.hours) : x.span === "half" ? 0.5 : 1;
+  }
   for (const x of t?.late ?? [])
     /* นับเป็น "ครั้งที่สาย" เฉพาะวันที่ยังเหลือนาทีสายจริง — วันที่ฝ่ายบุคคลแก้เป็น 0 ไม่ใช่วันสาย (ATT-P12) */
     if (inR(x.d) && (x.min || 0) > 0) {

@@ -211,7 +211,9 @@ export function buildNotices(input: {
         group: "ยอดเงินเดือนรออนุมัติ",
         title: `รอบ ${thaiMonth(month)} · ${GROUP_LABEL[group]}`,
         detail: `${a.people ?? 0} คน · ยอดจ่ายสุทธิ ${baht(a.net ?? 0)} บาท`,
-        href: "/ceo/approvals",
+        /* เมนูย่อย "ยอดเงินเดือน" ของหน้าคำขออนุมัติ — ของเดิมพาไปแท็บใบลา/โอที
+           ผู้บริหารต้องกดเมนูย่อยเองอีกที (รายงานปัญหา HRM-P26) */
+        href: "/ceo/approvals?k=pay",
         date: (a.sentAt ?? today).slice(0, 10),
       });
     }

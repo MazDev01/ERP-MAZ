@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, hasBackend } from "@/lib/supabase/env";
 import { serverSupabase } from "@/lib/supabase/server";
 import { LIMITS, clientIp, rateHit, tooMany } from "@/lib/rate-limit";
+import { todayIso } from "@/lib/format";
 
 /*
  * ล็อกอินด้วยชื่อผู้ใช้ — ต้องผ่านฝั่งเซิร์ฟเวอร์ ทำบนเบราว์เซอร์ตรง ๆ ไม่ได้
@@ -85,6 +86,9 @@ export async function POST(request: Request) {
     roles: string[];
     status: string;
     must_change_password: boolean;
+    /* สถานะในทะเบียนพนักงาน — บัญชีผู้บริหารไม่มีแถวในทะเบียน ค่าจะเป็น null */
+    emp_status: string | null;
+    left_at: string | null;
   } | null;
   /* ตัวนับรหัสผิดใช้ชื่อบัญชีจริงเป็นคีย์เสมอ ชื่อที่ไม่มีจริงจึงนับตามที่ส่งมา */
   const key = acc?.username ?? username;
@@ -114,6 +118,13 @@ export async function POST(request: Request) {
   /* บัญชีที่ฝ่ายบุคคลระงับด้วยมือ — บอกตรง ๆ ได้ เพราะเจ้าตัวต้องรู้ว่าต้องไปหาใคร
      การใส่รหัสผิดไม่ทำให้มาถึงตรงนี้อีกแล้ว (เปลี่ยนเป็นล็อกชั่วคราวใน SEC-05) */
   if (acc.status === "suspended") {
+    return Response.json({ ok: false, reason: "suspended" }, { status: 403 });
+  }
+  /*
+   * พ้นสภาพแล้วเข้าระบบไม่ได้ ถึงบัญชีจะยังไม่ถูกระงับ (รายงานปัญหา HRM-P01)
+   * วันพ้นสภาพล่วงหน้ายังเข้าได้จนถึงวันนั้น — ด่านนี้จึงดูวันที่ ไม่ใช่สถานะอย่างเดียว
+   */
+  if (acc.emp_status === "left" && (acc.left_at ?? "").slice(0, 10) <= todayIso()) {
     return Response.json({ ok: false, reason: "suspended" }, { status: 403 });
   }
 
