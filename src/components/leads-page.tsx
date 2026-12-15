@@ -70,11 +70,12 @@ export function LeadsPage() {
     daysBetween(lastContact[c.code] ?? "2000-01-01", today) > STALE_DAYS;
 
   const scoped = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    /* ตัดช่องว่างและขีดทั้งคำค้นและข้อมูล — พิมพ์เบอร์ติดกันจึงเจอเบอร์ที่เก็บแบบมีขีด (SAL-P25) */
+    const q = query.trim().toLowerCase().replace(/[\s-]/g, "");
     return crm.customers.filter((c) => {
       if (staleOnly && !isStale(c)) return false;
       if (!q) return true;
-      return `${c.name} ${c.contact} ${c.phone} ${c.code}`.toLowerCase().includes(q);
+      return `${c.name} ${c.contact} ${c.phone} ${c.code}`.toLowerCase().replace(/[\s-]/g, "").includes(q);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [crm.customers, query, staleOnly, lastContact, today]);
