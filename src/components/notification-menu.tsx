@@ -11,6 +11,7 @@ import {
 } from "@/lib/attendance-store";
 import { useCrm } from "@/lib/crm-store";
 import { useExpenseClaims } from "@/lib/expense-store";
+import { type ExpenseClaim } from "@/lib/expense-data";
 import { useLeaveRecords } from "@/lib/leave-store";
 import { markAllRead, markRead, useReadNotices } from "@/lib/notification-store";
 import { buildNotices, LEVEL_STYLE, type Notice } from "@/lib/notifications";
@@ -21,7 +22,7 @@ import { useSchedule } from "@/lib/pm-schedule-store";
 import { useHr } from "@/lib/hr-store";
 import { useAdminLog } from "@/lib/admin-log";
 import { useProfile } from "@/lib/profile-data";
-import { approvesFor, useApprovalRoute, useRole } from "@/lib/role";
+import { approvesFor, useApprovalRoute, useRole, type Role } from "@/lib/role";
 import { useMyRoles } from "@/lib/hr-link";
 import { useEmpRequests } from "@/lib/emp-requests";
 import { useAnnounces } from "@/lib/announce-store";
@@ -78,8 +79,25 @@ export function useNotices(): Notice[] {
         seen.add(`${kind}|${from}`);
         if (kind === "leave") sum += allLeaves[from].filter((v) => v.status === "รอการอนุมัติ").length;
         else if (kind === "ot") sum += allOt[from].filter((v) => v.status === "รออนุมัติ").length;
-        else sum += allClaims[from].filter((v) => v.status === "รออนุมัติ").length;
+        /* ใบเบิกนับทีหลังตามสายที่ประทับบนใบ ไม่ใช่ตารางสายรายบทบาท (รายงานปัญหา APV-P10) */
       }
+    /*
+     * ใบเบิกที่ประเภทค่าใช้จ่ายส่งขึ้นผู้บริหาร (claim_route) ไม่อยู่ในตารางสายรายบทบาท
+     * กระดิ่งจึงเคยนับไม่ครบ ไม่ตรงกับคิวในหน้าคำขออนุมัติ (รายงานปัญหา APV-P10)
+     * ยึดสายที่ใบจดไว้เป็นหลัก ใบเก่าที่ยังไม่มีค่าค่อยถอยไปใช้ตารางสาย
+     */
+    const claimRoute = new Set(
+      myRoles.flatMap((r) => approvesFor(r, route).filter((d) => d.kind === "expense").map((d) => d.from)),
+    );
+    for (const [from, list] of Object.entries(allClaims) as [Role, ExpenseClaim[]][]) {
+      for (const v of list) {
+        if (v.status !== "รออนุมัติ") continue;
+        const to = (v.approverRole ?? (claimRoute.has(from) ? myRoles[0] : undefined)) as
+          | Role
+          | undefined;
+        if (to && myRoles.includes(to)) sum += 1;
+      }
+    }
     /* คิวของพนักงานที่ยังไม่มีบัญชีเข้าระบบมีเฉพาะสองบทบาทนี้ (emp-requests.to) */
     const queues = myRoles.filter((r): r is "pm" | "gm" => r === "pm" || r === "gm");
     return sum + extra.filter((r) => r.to !== "exec" && queues.includes(r.to) && r.status === "pending").length;

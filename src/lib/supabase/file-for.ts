@@ -11,6 +11,8 @@
  */
 
 import { signedIn, supabase } from "./client";
+import { thaiDate } from "../format";
+import { stamp } from "./stamp";
 import { loadPeople, myId, nameById, peopleNow, type Person } from "./people";
 
 /*
@@ -46,6 +48,8 @@ export type FiledDoc = {
   what: string;
   status: string;
   at: string;
+  /** เหตุผลที่ผู้อนุมัติเขียน — ฝ่ายบุคคลต้องแจ้งเจ้าตัวได้ว่าต้องแก้อะไร (รายงานปัญหา APV-P22) */
+  why?: string;
 };
 
 const STATUS: Record<string, string> = {
@@ -72,13 +76,13 @@ export async function fetchFiledByMe(): Promise<FiledDoc[]> {
   const [lv, ot] = await Promise.all([
     sb
       .from("leave_requests")
-      .select("no, employee_id, leave_type, from_date, to_date, days, status, submitted_at")
+      .select("no, employee_id, leave_type, from_date, to_date, days, status, submitted_at, decision_note")
       .eq("filed_by", me)
       .neq("employee_id", me)
       .order("submitted_at", { ascending: false }),
     sb
       .from("ot_requests")
-      .select("no, employee_id, work_date, hours, status, submitted_at")
+      .select("no, employee_id, work_date, hours, status, submitted_at, decision_note")
       .eq("filed_by", me)
       .neq("employee_id", me)
       .order("submitted_at", { ascending: false }),
@@ -87,10 +91,12 @@ export async function fetchFiledByMe(): Promise<FiledDoc[]> {
   type LvRow = {
     no: string; employee_id: string; leave_type: string;
     from_date: string; to_date: string; days: number; status: string; submitted_at: string;
+    decision_note: string | null;
   };
   type OtRow = {
     no: string; employee_id: string; work_date: string;
     hours: number; status: string; submitted_at: string;
+    decision_note: string | null;
   };
 
   const rows: FiledDoc[] = [
@@ -98,17 +104,21 @@ export async function fetchFiledByMe(): Promise<FiledDoc[]> {
       kind: "leave" as const,
       no: r.no,
       who: nameById(r.employee_id),
-      what: `${r.leave_type} ${r.from_date === r.to_date ? r.from_date : `${r.from_date} – ${r.to_date}`} · ${r.days} วัน`,
+      /* วันแบบไทยเหมือนที่อื่นในระบบ ไม่ใช่ 2026-12-18 (รายงานปัญหา APV-P22) */
+      what: `${r.leave_type} ${r.from_date === r.to_date ? thaiDate(r.from_date) : `${thaiDate(r.from_date)} – ${thaiDate(r.to_date)}`} · ${r.days} วัน`,
       status: STATUS[r.status] ?? r.status,
-      at: r.submitted_at,
+      /* เวลาไทย — ใบที่ยื่นตีหนึ่งเคยขึ้นเป็นวันก่อนหน้า (รายงานปัญหา APV-P22) */
+      at: stamp(r.submitted_at) ?? r.submitted_at,
+      ...(r.decision_note ? { why: r.decision_note } : {}),
     }))),
     ...(((ot.data ?? []) as unknown as OtRow[]).map((r) => ({
       kind: "ot" as const,
       no: r.no,
       who: nameById(r.employee_id),
-      what: `${r.work_date} · ${r.hours} ชั่วโมง`,
+      what: `${thaiDate(r.work_date)} · ${r.hours} ชั่วโมง`,
       status: STATUS[r.status] ?? r.status,
-      at: r.submitted_at,
+      at: stamp(r.submitted_at) ?? r.submitted_at,
+      ...(r.decision_note ? { why: r.decision_note } : {}),
     }))),
   ];
   return rows.sort((a, b) => b.at.localeCompare(a.at));

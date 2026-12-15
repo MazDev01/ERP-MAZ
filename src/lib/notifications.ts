@@ -186,7 +186,9 @@ export function buildNotices(input: {
      ไม่งั้นสลับบทบาทแล้วกระดิ่งเงียบทั้งที่มีคนรออยู่ */
   if (input.approvals && input.approvals > 0 && myRoles.some((r) => approvesFor(r).length > 0)) {
     out.push({
-      id: "approvals-pending",
+      /* จำนวนต้องอยู่ในรหัสรายการด้วย ไม่งั้นกดอ่านครั้งเดียวแล้วคำขอใหม่ไม่ทำให้แดงอีก
+         (รายงานปัญหา APV-P09) */
+      id: `approvals-pending-${input.approvals}`,
       level: "soon",
       group: "รออนุมัติ",
       title: `มีคำขอรอคุณอนุมัติ ${input.approvals} รายการ`,
@@ -864,7 +866,8 @@ export function buildNotices(input: {
     const range = l.date === l.toDate ? thaiDate(l.date) : `${thaiDate(l.date)} – ${thaiDate(l.toDate)}`;
     if (l.status === "ไม่อนุมัติ")
       out.push({
-        id: `leave-rej-${l.id}`,
+        /* รอบการตัดสินใหม่ต้องนับเป็นเรื่องใหม่ ไม่ใช่รายการเดิมที่เคยกดอ่าน (APV-P13) */
+        id: `leave-rej-${l.id}-${l.decidedAt}`,
         level: "late",
         group: "ใบลาไม่ผ่าน",
         title: `ใบลา${l.type} ${l.id}`,
@@ -875,7 +878,7 @@ export function buildNotices(input: {
       });
     else if (l.status === "อนุมัติแล้ว")
       out.push({
-        id: `leave-ok-${l.id}`,
+        id: `leave-ok-${l.id}-${l.decidedAt}`,
         level: "info",
         group: "ใบลาอนุมัติแล้ว",
         title: `ใบลา${l.type} ${l.id}`,
@@ -888,7 +891,7 @@ export function buildNotices(input: {
     if (!o.decidedAt || daysBetween(o.decidedAt.slice(0, 10), today) > DECIDED_DAYS) continue;
     if (o.status === "ไม่อนุมัติ")
       out.push({
-        id: `ot-rej-${o.id}`,
+        id: `ot-rej-${o.id}-${o.decidedAt ?? ""}`,
         level: "late",
         group: "คำขอโอทีไม่ผ่าน",
         title: `คำขอโอที ${o.id}`,
@@ -900,7 +903,7 @@ export function buildNotices(input: {
       /* อนุมัติไม่เท่าที่ขอต้องบอกด้วย ไม่งั้นพนักงานคิดเงินโอทีผิด */
       const paid = o.approvedHours ?? o.hours;
       out.push({
-        id: `ot-ok-${o.id}`,
+        id: `ot-ok-${o.id}-${o.decidedAt ?? ""}`,
         level: "info",
         group: "คำขอโอทีอนุมัติแล้ว",
         title: `คำขอโอที ${o.id}`,
@@ -994,6 +997,8 @@ export function buildNotices(input: {
      นับจากเวลาที่ย้อน ใบที่ย้อนนานแล้วจึงไม่ค้างอยู่ในกระดิ่ง */
   for (const l of leaves) {
     if (!l.undoneAt || daysBetween(l.undoneAt.slice(0, 10), today) > DECIDED_DAYS) continue;
+    /* ตัดสินใหม่หรือยกเลิกไปแล้วต้องหาย ไม่ค้างแดงอยู่ 7 วัน (รายงานปัญหา APV-P13) */
+    if (l.status !== "รอการอนุมัติ") continue;
     const range = l.date === l.toDate ? thaiDate(l.date) : `${thaiDate(l.date)} – ${thaiDate(l.toDate)}`;
     out.push({
       id: `leave-undo-${l.id}`,
@@ -1007,6 +1012,8 @@ export function buildNotices(input: {
   }
   for (const o of ot) {
     if (!o.undoneAt || daysBetween(o.undoneAt.slice(0, 10), today) > DECIDED_DAYS) continue;
+    /* ตัดสินใหม่หรือยกเลิกไปแล้วต้องหาย (รายงานปัญหา APV-P13) */
+    if (o.status !== "รออนุมัติ") continue;
     out.push({
       id: `ot-undo-${o.id}`,
       level: "late",
@@ -1019,6 +1026,8 @@ export function buildNotices(input: {
   }
   for (const c of claims) {
     if (!c.undoneAt || daysBetween(c.undoneAt.slice(0, 10), today) > DECIDED_DAYS) continue;
+    /* ตัดสินใหม่ไปแล้วต้องหาย (รายงานปัญหา APV-P13) */
+    if (c.status !== "รออนุมัติ") continue;
     out.push({
       id: `claim-undo-${c.month}`,
       level: "late",
@@ -1047,7 +1056,7 @@ export function buildNotices(input: {
       });
     } else if (c.status === "ไม่อนุมัติ") {
       out.push({
-        id: `claim-rej-${c.month}`,
+        id: `claim-rej-${c.month}-${c.decidedAt ?? ""}`,
         level: "late",
         group: "ใบเบิกไม่ผ่าน",
         title: `ใบเบิกค่าใช้จ่าย ${thaiMonth(c.month)}`,
@@ -1063,7 +1072,7 @@ export function buildNotices(input: {
       daysBetween(c.decidedAt.slice(0, 10), today) <= DECIDED_DAYS
     ) {
       out.push({
-        id: `claim-ok-${c.month}`,
+        id: `claim-ok-${c.month}-${c.decidedAt ?? ""}`,
         level: "info",
         group: "ใบเบิกอนุมัติแล้ว",
         title: `ใบเบิกค่าใช้จ่าย ${thaiMonth(c.month)}`,

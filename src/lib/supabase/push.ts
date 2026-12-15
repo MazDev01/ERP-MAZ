@@ -391,11 +391,20 @@ export async function notifyDoc(kind: Kind, id: string, asSystem = false): Promi
 
   const { data, error } = await sb
     .from(TABLE[kind])
-    .select("id, no, employee_id, status, approver_role")
+    /* เวลาตัดสินและเวลาที่ถูกย้อน — ใช้แยก "รอบ" ของการตัดสิน (รายงานปัญหา APV-P18) */
+    .select("id, no, employee_id, status, approver_role, decided_at, undone_at")
     .eq("id", id)
     .maybeSingle();
   const doc = data as
-    | { id: string; no: string | null; employee_id: string; status: string; approver_role: string }
+    | {
+        id: string;
+        no: string | null;
+        employee_id: string;
+        status: string;
+        approver_role: string;
+        decided_at: string | null;
+        undone_at: string | null;
+      }
     | null;
   if (!doc) {
     /*
@@ -411,9 +420,14 @@ export async function notifyDoc(kind: Kind, id: string, asSystem = false): Promi
 
   /*
    * กันส่งซ้ำ — เรื่องเดียวกันมาได้สองทาง (หน้าจอบอกหลังกด และทริกเกอร์ของฐานข้อมูล)
-   * ใครจองคู่ (ใบ, สถานะ) นี้ได้ก่อนเป็นคนส่ง อีกทางเงียบไป เครื่องปลายทางจึงไม่สั่นสองรอบ
+   * ใครจองคู่ (ใบ, รอบ) นี้ได้ก่อนเป็นคนส่ง อีกทางเงียบไป เครื่องปลายทางจึงไม่สั่นสองรอบ
+   *
+   * "รอบ" = สถานะ + เวลาที่ตัดสิน/ถูกย้อน (รายงานปัญหา APV-P18)
+   * ของเดิมจองคู่ (ใบ, สถานะ) ไว้ถาวร พอผู้อนุมัติย้อนแล้วตัดสินใหม่เป็นผลเดิม
+   * กุญแจเดิมกันการส่งของรอบใหม่ทั้งหมด ผู้ยื่นจึงไม่ได้รับแจ้งเตือนอีกเลย
    */
-  if (!(await claimSend(doc.id, doc.status))) {
+  const round = `${doc.status}@${doc.decided_at ?? doc.undone_at ?? ""}`;
+  if (!(await claimSend(doc.id, round))) {
     /* อีกทางส่งไปแล้ว งานนี้จบแล้วเหมือนกัน ไม่ต้องให้ฐานข้อมูลยิงซ้ำ */
     await markDone(doc.id, doc.status);
     return { ok: true, sent: 0 };
@@ -437,7 +451,7 @@ export async function notifyDoc(kind: Kind, id: string, asSystem = false): Promi
     const recv = await accountsWithRole(doc.approver_role);
     to = recv.employees;
     toUsers = recv.users;
-    title = `${label}รออนุมัติ`;
+    title = doc.undone_at ? `${label}ถูกดึงกลับมารออนุมัติ` : `${label}รออนุมัติ`;
     body = `${who} ยื่น${label} ${no}`.trim();
     url = `/approvals?kind=${kind}&find=${encodeURIComponent(no)}`;
   } else if (doc.status === "approved" || doc.status === "rejected") {
@@ -464,7 +478,7 @@ export async function notifyDoc(kind: Kind, id: string, asSystem = false): Promi
   void sayOnLine(title, body, url, list).catch(() => {});
 
   const res = await pushTo({ employees: list, users }, {
-    id: `${kind}-${doc.id}-${doc.status}`,
+    id: `${kind}-${doc.id}-${round}`,
     title,
     body,
     url,
@@ -476,6 +490,22 @@ export async function notifyDoc(kind: Kind, id: string, asSystem = false): Promi
     event: kind === "leave" && doc.status !== "pending" ? "leave" : undefined,
     vibrate: [80, 40, 80],
   });
+
+  /*
+   * ถูกดึงกลับมารออนุมัติ — ผู้ยื่นต้องรู้ด้วย (รายงานปัญหา APV-P18)
+   * ส่งแยกใบเพราะลิงก์คนละหน้า ผู้อนุมัติไปคิวงาน ผู้ยื่นไปใบของตัวเอง
+   */
+  if (doc.undone_at && doc.employee_id !== me) {
+    void pushTo({ employees: [doc.employee_id], users: [] }, {
+      id: `${kind}-${doc.id}-undone-${doc.undone_at}`,
+      title: `${label}ถูกดึงกลับมารออนุมัติ`,
+      body: no ? `${label} ${no} — ผู้อนุมัติยกเลิกการอนุมัติ` : label,
+      url: `${MINE[kind]}?find=${encodeURIComponent(no)}`,
+      tag: `maz-${kind}-${doc.id}-undone`,
+      level: "late",
+      vibrate: [80, 40, 80],
+    }).catch(() => {});
+  }
 
   /* ปลายทางยังไม่ได้เปิดรับแจ้งเตือนบนเครื่องไหนเลย — เป็นเรื่องปกติ ไม่ใช่ความผิดพลาด
      (ถ้าตอบเป็นข้อผิดพลาด จะมีบรรทัดแดงใน console ทุกครั้งที่มีคนยื่นใบ) */
