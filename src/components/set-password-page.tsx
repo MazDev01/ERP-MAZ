@@ -12,7 +12,11 @@ const SAY: Record<string, string> = {
   weak_password: "รหัสผ่านยังไม่ตรงตามกติกาด้านล่าง",
   not_signed_in: "เซสชันหมดอายุ เข้าสู่ระบบใหม่แล้วตั้งรหัสอีกครั้ง",
   no_backend: "ยังไม่ได้ต่อฐานข้อมูล",
-  need_current: "บัญชีนี้ไม่ได้ถูกให้ตั้งรหัสใหม่ เปลี่ยนรหัสผ่านได้ที่หน้าโปรไฟล์",
+  need_current: "บัญชีนี้ไม่ได้ถูกให้ตั้งรหัสใหม่ เปลี่ยนรหัสผ่านได้ที่หน้าโปรไฟล์ หรือแจ้งฝ่ายบุคคลให้ตั้งรหัสใหม่ให้",
+  /* ของเดิมไม่มีคำแปล จึงตกไปที่ข้อความกลางที่ไม่บอกว่าต้องรอ (รายงานปัญหา ACT-P14 ข้อ 5) */
+  too_many: "ลองตั้งรหัสใหม่บ่อยเกินไป รอสักครู่แล้วลองอีกครั้ง",
+  cross_site: "คำขอไม่ได้มาจากหน้าจอของระบบ ลองโหลดหน้านี้ใหม่",
+  bad_json: "ส่งข้อมูลไม่ครบ ลองใหม่อีกครั้ง",
 };
 
 /**
@@ -31,6 +35,8 @@ export function SetPasswordPage() {
   const [busy, setBusy] = useState(false);
   /** ข้อความผิดพลาดจากฝั่งเซิร์ฟเวอร์ */
   const [failed, setFailed] = useState("");
+  /** ตั้งสำเร็จแล้ว — บอกก่อนพากลับหน้าเข้าสู่ระบบ ของเดิมเด้งกลับเงียบ ๆ (ACT-P14 ข้อ 4) */
+  const [done, setDone] = useState(false);
 
   const checks = checkPassword(pw);
   const strong = passwordOk(pw);
@@ -67,7 +73,8 @@ export function SetPasswordPage() {
     }
     /* ตั้งรหัสใหม่แล้ว ผู้ดูแลระบบไม่ต้องบังคับอีก (ฝั่งฐานข้อมูลล้างธงให้แล้ว) */
     requirePasswordReset(currentRole(), false);
-    router.push("/login");
+    setDone(true);
+    window.setTimeout(() => router.push("/login"), 1200);
   }
 
   function submit(e: React.FormEvent) {
@@ -133,13 +140,18 @@ export function SetPasswordPage() {
               {error}
             </p>
           )}
+          {done && (
+            <p role="status" className="mt-3 rounded-xl bg-accent px-3.5 py-3 text-[12.5px] font-semibold text-primary">
+              ตั้งรหัสผ่านใหม่เรียบร้อย — กำลังพาไปหน้าเข้าสู่ระบบ
+            </p>
+          )}
 
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || done}
             className="btn-solid mt-[18px] flex h-[46px] w-full items-center justify-center rounded-[23px] text-[14.5px] font-semibold disabled:saturate-50"
           >
-            {busy ? "กำลังบันทึก…" : "ยืนยัน"}
+            {done ? "เรียบร้อย" : busy ? "กำลังบันทึก…" : "ยืนยัน"}
           </button>
         </form>
       </div>

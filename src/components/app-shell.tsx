@@ -14,6 +14,7 @@ import { lockScroll } from "@/lib/scroll-lock";
 import { clearStorageTrouble, troubleText, useStorageTrouble } from "@/lib/storage-health";
 import { runMobileBack } from "@/lib/mobile-back";
 import { clearSession, isSignedIn, sessionExpired, touchSession } from "@/lib/local-data";
+import { signOut } from "@/lib/supabase/client";
 
 /* หน้าที่เปิดได้โดยไม่ต้องล็อกอิน — หน้าเข้าสู่ระบบ ตั้งรหัสผ่านใหม่ หน้าแนะนำติดตั้ง หน้าออฟไลน์
    และลิงก์ตรวจงานที่ส่งให้ลูกค้า (/review/<โทเคน>) ซึ่งลูกค้าไม่มีบัญชีในระบบ */
@@ -183,10 +184,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
    */
   useEffect(() => {
     if (!hydrated || !signedIn) return;
+    /*
+     * ตัดเมื่อไม่ได้ใช้งานต้องออกจริงเหมือนกดปุ่มออกจากระบบเอง — ตัด session ที่ฐานข้อมูล
+     * ล้างธงในเครื่อง แล้วโหลดหน้าใหม่ทั้งหน้า ไม่ใช่แค่พาไปหน้าเข้าสู่ระบบ
+     * ของเดิมล้างแค่ธงของแท็บ การเข้าระบบยังค้างในเบราว์เซอร์ คนถัดไปที่มาใช้เครื่องต่อ
+     * จึงยังทำงานในนามคนก่อนได้ (รายงานปัญหา ACT-P03)
+     */
+    let kicking = false;
     const kick = () => {
-      if (!sessionExpired()) return;
-      clearSession();
-      router.replace("/login?idle=1");
+      if (!sessionExpired() || kicking) return;
+      kicking = true;
+      void signOut().finally(() => {
+        clearSession();
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- ตั้งใจโหลดใหม่ทั้งหน้า เพื่อล้างข้อมูลของคนก่อน (ACT-P03)
+        window.location.assign("/login?idle=1");
+      });
     };
     const moves = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
     for (const m of moves) window.addEventListener(m, touchSession, { passive: true });

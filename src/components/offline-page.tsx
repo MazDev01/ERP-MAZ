@@ -8,7 +8,9 @@ import { WifiOffIcon } from "./icons";
  * ต้องพึ่งพาอะไรจากเครือข่ายให้น้อยที่สุด — ทั้งหน้าอยู่ในแคชอยู่แล้ว
  */
 export function OfflinePage() {
-  const [online, setOnline] = useState(true);
+  /* ยังไม่รู้สถานะจนกว่าสคริปต์ของหน้าจะทำงาน — ของเดิมเริ่มเป็น "ออนไลน์แล้ว"
+     หน้าแจ้งเน็ตหลุดจึงขึ้นว่าออนไลน์แล้วตั้งแต่วินาทีแรก (รายงานปัญหา ACT-P13) */
+  const [online, setOnline] = useState<boolean | null>(null);
 
   useEffect(() => {
     const sync = () => setOnline(navigator.onLine);
@@ -36,9 +38,12 @@ export function OfflinePage() {
         </span>
 
         <h1 className="mt-5 text-xl font-bold">ตอนนี้ยังเชื่อมต่ออินเทอร์เน็ตไม่ได้</h1>
+        {/* บอกตามที่ระบบทำจริง (รายงานปัญหา ACT-P13)
+            ตัวช่วยในเครื่องเก็บไว้แค่หน้านี้หน้าเดียว ไม่ได้เก็บหน้าที่เคยเปิด
+            ข้อความเดิมบอกว่าหน้าเก่ายังดูได้ ผู้ใช้จึงคิดว่าแอปเสีย */}
         <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
-          หน้าที่เคยเปิดไว้แล้วยังดูได้ตามปกติ
-          ส่วนหน้าที่ยังไม่เคยเปิดต้องรอสัญญาณกลับมาก่อน
+          ตอนนี้ยังเปิดหน้าอื่นไม่ได้ ต้องรอสัญญาณกลับมาก่อน
+          หน้าที่ยังเปิดค้างอยู่ในแอปใช้ดูต่อได้ แต่กดบันทึกไม่ได้
         </p>
 
         <button
@@ -50,7 +55,7 @@ export function OfflinePage() {
         </button>
 
         <p className="mt-3.5 text-[12.5px] text-muted-foreground">
-          {online ? "ออนไลน์แล้ว กดลองอีกครั้งได้เลย" : "กำลังรอสัญญาณ"}
+          {online === null ? "กำลังตรวจสัญญาณ" : online ? "ออนไลน์แล้ว กดลองอีกครั้งได้เลย" : "กำลังรอสัญญาณ"}
         </p>
       </div>
     </main>

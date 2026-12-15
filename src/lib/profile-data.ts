@@ -16,6 +16,7 @@ import { loadMe, meNow, subscribeMe, type Me } from "./supabase/me";
 import { myEmpNo, staffEmployeeId, subscribeStaffEmployee } from "./staff-identity";
 import { psEmployeeId, subscribePsEmployee } from "./ps-identity";
 import { createPersistedStore } from "./persisted-store";
+import { hasBackend } from "./supabase/env";
 import { currentRole, subscribeRole, type Role } from "./role";
 import { useSyncExternalStore } from "react";
 
@@ -38,8 +39,24 @@ export type EmployeeProfile = {
 
 type ProfileByRole = Record<Role, EmployeeProfile>;
 
+/*
+ * ต่อฐานข้อมูลแล้ว ช่องที่เป็นของตัวบุคคลต้องมาจากทะเบียนจริงเท่านั้น (ดู withDb)
+ *
+ * ของเดิมเติมวันเกิด อีเมล เบอร์ และชื่อหัวหน้าจากข้อมูลจำลองให้ทุกบทบาท ช่องที่ทะเบียน
+ * ยังว่างจึงโชว์ค่าสมมุติเหมือนเป็นของจริง พนักงานกดบันทึกทีเดียววันเกิดสมมุตินั้น
+ * ก็เข้าทะเบียนพนักงานจริง (รายงานปัญหา ACT-P01) และใบเบิกพิมพ์ชื่อหัวหน้าผิดคน (ME-P12)
+ * ว่างต้องเห็นว่าว่าง จะได้รู้ว่าต้องกรอก
+ */
+const DEMO_PERSON = !hasBackend;
+
 function seed(role: Role): EmployeeProfile {
-  return { ...USERS[role], officePhone: "", emergencyPhone: "", birth: "1996-11-24" };
+  return {
+    ...USERS[role],
+    ...(DEMO_PERSON ? {} : { email: "", phone: "", supervisor: "" }),
+    officePhone: "",
+    emergencyPhone: "",
+    birth: DEMO_PERSON ? "1996-11-24" : "",
+  };
 }
 
 /** ค่าตั้งต้นก่อนพนักงานแก้อะไร — มาจากข้อมูลจำลองชุดเดียวกับที่ใช้ทั้งระบบ */
@@ -162,7 +179,9 @@ function hrOwned(role: Role) {
     employeeId: u.employeeId,
     position: u.position,
     department: u.department,
-    supervisor: u.supervisor,
+    /* หัวหน้าของจริงมาจากทะเบียน (withDb) — ไม่มีก็ต้องว่าง ไม่ใช่ชื่อในข้อมูลจำลอง
+       ของเดิมใบเบิกจึงพิมพ์ชื่อหัวหน้าสมมุติใต้ "ผู้อนุมัติ" (ME-P12 · ACT-P01) */
+    supervisor: DEMO_PERSON ? u.supervisor : "",
     startDate: u.startDate,
     employmentType: u.employmentType,
     workSchedule: u.workSchedule,
@@ -189,8 +208,9 @@ function pick(all: ProfileByRole, role: Role): EmployeeProfile {
     merged = {
       ...DEFAULT_PROFILE[role],
       ...all[role],
-      /* สลับคนแล้วชื่อและช่องทางติดต่อต้องเป็นของคนนั้น ไม่ใช่ของคนก่อนหน้าที่ค้างอยู่ในเครื่อง */
-      ...(e ? { name: e.name, email: e.email, phone: e.phone, birth: e.birth } : {}),
+      /* สลับคนแล้วชื่อและช่องทางติดต่อต้องเป็นของคนนั้น ไม่ใช่ของคนก่อนหน้าที่ค้างอยู่ในเครื่อง
+         ชุดนี้มาจากข้อมูลจำลอง (HR_EMP) จึงใช้ได้เฉพาะโหมดไม่มีหลังบ้าน (ACT-P01) */
+      ...(e && DEMO_PERSON ? { name: e.name, email: e.email, phone: e.phone, birth: e.birth } : {}),
       ...hrOwned(role),
     };
   }

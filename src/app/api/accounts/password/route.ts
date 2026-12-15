@@ -1,5 +1,5 @@
 import { csrfGuard } from "@/lib/csrf";
-import { setOwnPassword } from "@/lib/supabase/accounts";
+import { callerAuthId, setOwnPassword } from "@/lib/supabase/accounts";
 import { LIMITS, rateGate, tooMany } from "@/lib/rate-limit";
 
 /* เจ้าตัวตั้งรหัสใหม่ — ครั้งแรกที่เข้าระบบ หรือเปลี่ยนเองภายหลัง */
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
    * จึงเป็นช่องเดารหัสอีกช่องหนึ่งที่ไม่ผ่านด่านของ /api/login เลย
    * ถ้าไม่จำกัด คนที่ยืมเครื่องที่เปิด session ไว้จะเดารหัสเดิมได้ไม่จำกัดครั้ง
    */
-  const quota = await rateGate(request, "account-pass", LIMITS.account);
+  const quota = await rateGate(request, "account-pass", LIMITS.account, await callerAuthId());
   if (!quota.ok) return tooMany(quota.retryAfter);
 
   let body: Record<string, unknown>;

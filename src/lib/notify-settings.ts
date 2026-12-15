@@ -150,9 +150,15 @@ export function useNotifySettings() {
   return useSyncExternalStore(subscribe, snapshot, store.getServer);
 }
 
-export function saveNotifySettings(next: NotifySettings) {
+/*
+ * บันทึกค่าแจ้งเตือน — คืนผลจริงจากฝั่งระบบ (รายงานปัญหา ACT-P15)
+ * ของเดิมยิงขึ้นระบบแบบไม่รอผล หน้าโปรไฟล์จึงขึ้นแถบเขียวทุกครั้ง
+ * แม้บันทึกไม่ผ่าน (เน็ตหลุด/บัญชียังไม่ผูกทะเบียน) แล้วค่าก็หายตอนเปิดใหม่
+ */
+export async function saveNotifySettings(next: NotifySettings): Promise<boolean> {
   store.set(next);
-  if (live) void saveNotifySettingsRemote(next);
+  if (!live) return true;
+  return await saveNotifySettingsRemote(next);
 }
 
 export function resetNotifySettings() {

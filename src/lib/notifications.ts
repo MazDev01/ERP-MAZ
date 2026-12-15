@@ -150,8 +150,23 @@ export function buildNotices(input: {
   const today = toIsoDate(now);
   const out: Notice[] = [];
 
-  /* ประกาศขึ้นก่อนเรื่องที่ระบบคำนวณเอง — คนประกาศตั้งใจให้ทุกคนเห็น */
+  /*
+   * ใครถือบทบาทอะไรบ้าง — ใช้ทั้งการคัดประกาศและการนับใบรออนุมัติ
+   * (ประกาศต้องใช้ก่อน จึงย้ายมาประกาศตัวแปรไว้ตรงนี้)
+   */
+  const myRoles = input.myRoles?.length ? input.myRoles : [role];
+
+  /*
+   * ประกาศขึ้นก่อนเรื่องที่ระบบคำนวณเอง — คนประกาศตั้งใจให้ทุกคนเห็น
+   *
+   * คัดบทบาทและวันหมดอายุซ้ำตรงนี้ (รายงานปัญหา ACT-P08)
+   * ฐานข้อมูลคัดให้เฉพาะนโยบายอ่าน (announce_read) แต่ฝ่ายบุคคลถือนโยบายจัดการแบบ for all
+   * จึงอ่านได้ทุกใบ กระดิ่งของฝ่ายบุคคลเลยขึ้นประกาศที่ส่งถึงฝ่ายขายด้วย
+   * และใบที่หมดอายุแล้วก็ยังค้างอยู่ในกระดิ่ง
+   */
   for (const a of input.announces ?? []) {
+    if (a.roles.length > 0 && !myRoles.some((r) => a.roles.includes(r))) continue;
+    if (a.until && toIsoDate(new Date(a.until)) < today) continue;
     out.push({
       id: `announce-${a.id}`,
       level: a.level,
@@ -169,7 +184,6 @@ export function buildNotices(input: {
      (กติกาอยู่ที่นี่ ไม่ฝากไว้กับหน้าจอที่เรียก)
      คนหนึ่งถือได้หลายบทบาท (เช่น บัญชีกับบุคคลเป็นคนเดียวกัน) — ใบที่รอเขาในอีกบทบาทก็ต้องนับ
      ไม่งั้นสลับบทบาทแล้วกระดิ่งเงียบทั้งที่มีคนรออยู่ */
-  const myRoles = input.myRoles?.length ? input.myRoles : [role];
   if (input.approvals && input.approvals > 0 && myRoles.some((r) => approvesFor(r).length > 0)) {
     out.push({
       id: "approvals-pending",

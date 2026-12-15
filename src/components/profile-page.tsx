@@ -23,7 +23,8 @@ import {
   type NotifySettings,
   eventDetail,
 } from "@/lib/notify-settings";
-import { dataUrlToBlob, saveProfilePhoto, useProfilePhoto } from "@/lib/profile-store";
+import { PASSWORD_SYMBOLS } from "@/lib/password-rule";
+import { clearProfilePhoto, dataUrlToBlob, saveProfilePhoto, useProfilePhoto } from "@/lib/profile-store";
 import {
   BOTNAV_SLOTS,
   botnavChoices,
@@ -64,6 +65,7 @@ import {
 import { loadPeople, myId } from "@/lib/supabase/people";
 import { fetchMyProfile, MY_PROFILE_REASON, saveMyProfile } from "@/lib/supabase/my-profile";
 import { PhotoCropper } from "./photo-cropper";
+import { ConfirmDialog } from "./confirm-dialog";
 
 import { DateField } from "./thai-date-picker";
 import { ADD_VALUE, useAddOption } from "./add-option";
@@ -224,6 +226,16 @@ function ProfileCard({
   /* ข้อความผิดพลาดตอนอัปรูป — รูปเก็บที่ระบบแล้ว (รอบที่ 153) จึงพลาดได้ */
   const [photoErr, setPhotoErr] = useState("");
   const [saving, setSaving] = useState(false);
+  /*
+   * ถามก่อนออกจากระบบ (รายงานปัญหา ACT-P15)
+   * ของเดิมลิงก์ "ออกจากระบบ" ที่หน้านี้ออกทันทีที่กดโดน — พลาดง่ายเพราะอยู่ติดเมนูอื่น
+   * เมนูชื่อมุมขวาบนถามก่อนอยู่แล้ว (user-menu.tsx) ที่นี่จึงถามแบบเดียวกัน
+   */
+  const [askLogout, setAskLogout] = useState(false);
+  const askOut = (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    setAskLogout(true);
+  };
 
   async function pick(file: File | undefined) {
     if (!file) return;
@@ -231,6 +243,18 @@ function ProfileCard({
     reader.onload = () => setCropping(String(reader.result));
     reader.readAsDataURL(file);
     if (fileRef.current) fileRef.current.value = "";
+  }
+
+  async function removePhoto() {
+    setSaving(true);
+    setPhotoErr("");
+    try {
+      await clearProfilePhoto();
+    } catch {
+      setPhotoErr("ลบรูปไม่สำเร็จ ลองใหม่อีกครั้ง");
+    } finally {
+      setSaving(false);
+    }
   }
 
   const me = useProfile();
@@ -260,6 +284,15 @@ function ProfileCard({
             <CameraIcon className="size-[15px]" strokeWidth={2.2} />
           </button>
         </span>
+        {/* ข้อความผลบันทึกรูปของเดิมอยู่ในการ์ดจอคอม (.pf-desk) ซึ่งมือถือซ่อนไว้
+            มือถือจึงกดเปลี่ยนรูปแล้วเงียบ ไม่รู้ว่าสำเร็จหรือพลาด (ACT-P15) */}
+        {saving && <p className="pf-photomsg">กำลังบันทึกรูป…</p>}
+        {photoErr && <p className="pf-photomsg pf-photomsg-bad">{photoErr}</p>}
+        {photo && !saving && (
+          <button type="button" className="pf-rmphoto" onClick={() => void removePhoto()}>
+            ลบรูปโปรไฟล์
+          </button>
+        )}
         <h2>{me.name}</h2>
         {me.position && (
           <p>
@@ -295,7 +328,7 @@ function ProfileCard({
       </div>
       <div className="pf-rows">
         {/* ลืมว่าใครล็อกอินอยู่ก่อนออก — เครื่องที่ใช้ร่วมกันจะได้ไม่เปิดเจอข้อมูลของคนก่อน */}
-        <a href="/login" className="pf-row pf-row-out" onClick={logout}>
+        <a href="/login" className="pf-row pf-row-out" onClick={askOut}>
           <span className="pf-row-ico">
             <LogoutIcon className="size-4" />
           </span>
@@ -368,7 +401,7 @@ function ProfileCard({
         <hr className="mx-1 my-1.5 hidden border-border lg:block" />
         <a
           href="/login"
-          onClick={logout}
+          onClick={askOut}
           className="col-span-3 flex items-center justify-center gap-2 rounded-[14px] bg-secondary px-3.5 py-2.5 text-[13px] font-medium text-primary transition-colors lg:w-full lg:justify-start lg:gap-[11px] lg:rounded-xl lg:bg-transparent lg:py-[11px] lg:hover:bg-accent/60"
         >
           <LogoutIcon className="size-4" />
@@ -378,6 +411,16 @@ function ProfileCard({
       {/* รูปเก็บที่ระบบแล้ว (รอบที่ 153) — บอกให้รู้ว่ากำลังบันทึก หรือบันทึกไม่สำเร็จเพราะอะไร */}
       {saving && <p className="mt-2 text-[12px] text-muted-foreground">กำลังบันทึกรูป…</p>}
       {photoErr && <p className="mt-2 text-[12px] font-semibold text-destructive">{photoErr}</p>}
+      {/* เอารูปออกได้ ไม่ใช่เปลี่ยนได้อย่างเดียว — clearProfilePhoto() เดิมไม่มีที่เรียกใช้ (ACT-P15) */}
+      {photo && !saving && (
+        <button
+          type="button"
+          onClick={() => void removePhoto()}
+          className="mt-2 text-[12px] font-medium text-muted-foreground underline-offset-2 hover:underline"
+        >
+          ลบรูปโปรไฟล์
+        </button>
+      )}
     </aside>
 
     {/* ช่องเลือกไฟล์กับกล่องครอปอยู่นอกการ์ด — การ์ดจอคอมถูกซ่อนบนมือถือ ปุ่มกล้องทั้งสองที่จึงใช้ช่องเดียวกัน
@@ -408,6 +451,18 @@ function ProfileCard({
         }}
       />
     )}
+    <ConfirmDialog
+      open={askLogout}
+      title="ออกจากระบบ"
+      description="คุณต้องการออกจากระบบใช่หรือไม่"
+      confirmLabel="ยืนยัน"
+      cancelLabel="ยกเลิก"
+      onCancel={() => setAskLogout(false)}
+      onConfirm={() => {
+        setAskLogout(false);
+        logout({ preventDefault: () => {} });
+      }}
+    />
     </>
   );
 }
@@ -555,6 +610,37 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
   const [edu, setEdu] = useState<Record<string, Record<string, string>>>({});
   const [sos, setSos] = useState({ name: "", rel: "" });
   const put = (k: string) => (v: string) => setEx((o) => ({ ...o, [k]: v }));
+  /*
+   * ค่าตั้งต้นสำหรับปุ่ม "ยกเลิกการแก้ไข" (รายงานปัญหา ACT-P15)
+   * ของเดิมปุ่มนี้ล้างแค่กรอบแดง ค่าที่พิมพ์ทิ้งไว้ยังอยู่ครบ กดแล้วเหมือนไม่มีอะไรเกิดขึ้น
+   * จึงจำค่าที่โหลดมาจากทะเบียนไว้ แล้วคืนกลับทั้งชุดเมื่อกดยกเลิก
+   */
+  /* ค่าจากสโตร์กลางตอนเปิดหน้า — เอฟเฟกต์ด้านล่างทำครั้งเดียวตอน mount จึงใช้ชุดนี้เป็นค่าสำรองได้ */
+  const meRef = useRef(me);
+  const base = useRef({
+    name: me.name,
+    phone: me.phone,
+    officePhone: me.officePhone,
+    emPhone: me.emergencyPhone,
+    birth: me.birth,
+    ex: {} as Record<string, string>,
+    edu: {} as Record<string, Record<string, string>>,
+    sos: { name: "", rel: "" },
+  });
+  function reset() {
+    const b = base.current;
+    setName(b.name);
+    setPhone(b.phone);
+    setOfficePhone(b.officePhone);
+    setEmPhone(b.emPhone);
+    setBirth(b.birth);
+    setEx(b.ex);
+    setEdu(b.edu);
+    setSos(b.sos);
+    setFiles([]);
+    setBad({});
+    setFailed("");
+  }
   const eduPut = (lv: string, k: string) => (v: string) =>
     setEdu((o) => ({ ...o, [lv]: { ...(o[lv] ?? {}), [k]: v } }));
 
@@ -577,6 +663,17 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
         const list = p.education as Record<string, Record<string, string>> | undefined;
         if (list && typeof list === "object") setEdu(list);
         if (typeof text.officePhone === "string") setOfficePhone(text.officePhone);
+        const was = meRef.current;
+        base.current = {
+          name: row.name || was.name,
+          phone: row.phone || was.phone,
+          officePhone: typeof text.officePhone === "string" ? text.officePhone : was.officePhone,
+          emPhone: row.sos.phone || was.emergencyPhone,
+          birth: row.birth || was.birth,
+          ex: { ...text, firstEn: row.firstEn, lastEn: row.lastEn, nick: row.nick, sex: row.sex, email: text.email ?? "", address: row.address },
+          edu: list && typeof list === "object" ? list : {},
+          sos: { name: row.sos.name, rel: row.sos.rel },
+        };
       })
       .catch(() => {});
     return () => {
@@ -641,6 +738,9 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
       emergencyPhone: emPhone,
       birth,
     });
+    /* บันทึกผ่านแล้วค่าชุดนี้กลายเป็นค่าตั้งต้น — กดยกเลิกทีหลังต้องไม่ย้อนไปก่อนบันทึก (ACT-P15) */
+    base.current = { name: name.trim(), phone, officePhone, emPhone, birth, ex, edu, sos };
+    setFiles([]);
     onSaved("บันทึกข้อมูลส่วนตัวเข้าทะเบียนพนักงานแล้ว");
   }
 
@@ -697,10 +797,14 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
                 key={g}
                 className="flex cursor-pointer items-center gap-2.5 text-[13.5px] font-medium"
               >
+                {/* ผูกกับค่าในทะเบียนจริง — ของเดิมใช้ defaultChecked ตัวเลือกแรกเสมอ
+                    เปิดหน้ามาจึงเห็น "ชาย" ติ๊กไว้ทุกคน และกดเลือกใหม่ก็ไม่ถูกบันทึก (ACT-P15) */}
                 <input
                   type="radio"
                   name="sex"
-                  defaultChecked={g === optionsOf("sex")[0]}
+                  value={g}
+                  checked={(ex.sex ?? "") === g}
+                  onChange={() => put("sex")(g)}
                   className="size-[19px] accent-[var(--primary)]"
                 />
                 {g}
@@ -959,7 +1063,7 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
         <button
           type="button"
           className="h-12 rounded-[14px] border-[1.5px] border-primary bg-white text-[14.5px] font-semibold text-primary transition-colors hover:bg-accent max-sm:h-11 max-sm:text-[13.5px]"
-          onClick={() => setBad({})}
+          onClick={reset}
         >
           <CancelLabel />
         </button>
@@ -1056,6 +1160,9 @@ function NotifyPane({ onSaved }: { onSaved: (m: string) => void }) {
   /* สวิตช์สั่นกดได้ทุกเครื่อง (ผู้ใช้สั่ง 29 ก.ย. 2569) — iPhone ไม่ให้เว็บสั่งสั่น เครื่องสั่นตามการตั้งค่าของ iPhone เอง
      จึงบอกไว้ใต้ตาราง ไม่ล็อกสวิตช์ · อ่านชนิดเครื่องหลัง hydrate เท่านั้น */
   const ios = useHydrated() && isIOS();
+  /* รอผลบันทึกจริงก่อนขึ้นแถบเขียว (รายงานปัญหา ACT-P15) */
+  const [savingNotify, setSavingNotify] = useState(false);
+  const [notifyFailed, setNotifyFailed] = useState("");
 
   return (
     <section className="pf-sheet glass rounded-[20px] px-4 py-5 sm:px-7 sm:py-[26px]">
@@ -1160,21 +1267,39 @@ function NotifyPane({ onSaved }: { onSaved: (m: string) => void }) {
         <button
           type="button"
           className="h-12 rounded-[14px] border-[1.5px] border-primary bg-white text-[14.5px] font-semibold text-primary transition-colors hover:bg-accent"
-          onClick={() => setDraft(stored)}
+          onClick={() => {
+            setDraft(stored);
+            setNotifyFailed("");
+          }}
         >
           <CancelLabel />
         </button>
         <button
           type="button"
           className="btn-solid h-12 rounded-[14px] text-[14.5px] font-semibold"
+          disabled={savingNotify}
           onClick={() => {
-            saveNotifySettings(draft);
-            onSaved("บันทึกการตั้งค่าแจ้งเตือนเรียบร้อย");
+            if (savingNotify) return;
+            setSavingNotify(true);
+            setNotifyFailed("");
+            void saveNotifySettings(draft)
+              .then((ok) => {
+                if (ok) onSaved("บันทึกการตั้งค่าแจ้งเตือนเรียบร้อย");
+                else setNotifyFailed("บันทึกการตั้งค่าแจ้งเตือนไม่สำเร็จ ลองใหม่อีกครั้ง");
+              })
+              .catch(() => setNotifyFailed("บันทึกการตั้งค่าแจ้งเตือนไม่สำเร็จ ลองใหม่อีกครั้ง"))
+              .finally(() => setSavingNotify(false));
           }}
         >
-          บันทึกการเปลี่ยนแปลง
+          {savingNotify ? "กำลังบันทึก…" : "บันทึกการเปลี่ยนแปลง"}
         </button>
       </div>
+
+      {notifyFailed && (
+        <p role="alert" className="mt-3 text-[13px] font-semibold text-destructive">
+          {notifyFailed}
+        </p>
+      )}
     </section>
   );
 }
@@ -1480,7 +1605,9 @@ const PW_RULES: { label: string; test: (v: string) => boolean }[] = [
   { label: "ตัวพิมพ์ใหญ่", test: (v) => /[A-Z]/.test(v) },
   { label: "ตัวพิมพ์เล็ก", test: (v) => /[a-z]/.test(v) },
   { label: "ตัวเลข", test: (v) => /[0-9]/.test(v) },
-  { label: "อักขระพิเศษ เช่น # @ !", test: (v) => /[^A-Za-z0-9]/.test(v) },
+  /* ใช้ชุดเดียวกับ password-rule.ts — ของเดิม /[^A-Za-z0-9]/ นับภาษาไทยและช่องว่างเป็นอักขระพิเศษด้วย
+     หน้านี้จึงบอกว่าผ่าน แต่ฝั่งระบบตีกลับว่ารหัสผ่านไม่ผ่านกติกา (ACT-P15) */
+  { label: "อักขระพิเศษ เช่น # @ !", test: (v) => PASSWORD_SYMBOLS.test(v) },
 ];
 
 /** ปุ่มยกเลิก — มือถือคำสั้น "ยกเลิก" ตามต้นแบบ จอคอมคงคำเดิม */
@@ -1499,7 +1626,7 @@ function passwordProblem(v: string) {
   if (!/[A-Z]/.test(v)) return "ต้องมีตัวพิมพ์ใหญ่อย่างน้อย 1 ตัว";
   if (!/[a-z]/.test(v)) return "ต้องมีตัวพิมพ์เล็กอย่างน้อย 1 ตัว";
   if (!/[0-9]/.test(v)) return "ต้องมีตัวเลขอย่างน้อย 1 ตัว";
-  if (!/[^A-Za-z0-9]/.test(v)) return "ต้องมีอักขระพิเศษอย่างน้อย 1 ตัว เช่น . # / @ !";
+  if (!PASSWORD_SYMBOLS.test(v)) return "ต้องมีอักขระพิเศษอย่างน้อย 1 ตัว เช่น . # / @ !";
   return "";
 }
 

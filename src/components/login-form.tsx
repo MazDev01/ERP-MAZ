@@ -17,6 +17,7 @@ import { bkkStamp } from "@/lib/format";
 import { ROLES, setRole, useRole, type Role } from "@/lib/role";
 import { signIn } from "@/lib/local-data";
 import { hasBackend } from "@/lib/supabase/env";
+import { settings } from "@/lib/system-settings";
 import { useHydrated } from "@/lib/pwa";
 
 /** ผิดครบกี่ครั้งจึงระงับบัญชี — ยืนยันกับฝ่ายบุคคล (ต้นแบบ login.html MAX_TRIES) */
@@ -62,7 +63,11 @@ export function LoginForm() {
   const [typedUser, setTypedUser] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
+  /* กล่องช่วยเหลือ "ลืมรหัสผ่าน?" — ระบบไม่มีการตั้งรหัสเอง ฝ่ายบุคคลตั้งให้ (ACT-P04) */
+  const [askReset, setAskReset] = useState(false);
   const [busy, setBusy] = useState(false);
+  /* เบอร์ติดต่อมาจากค่าตั้งค่าบริษัท ไม่เขียนตายตัวในโค้ด (ACT-P04 · ACT-P14 ข้อ 3) */
+  const hrPhone = settings().company.phone.split(",")[0]?.trim() ?? "";
   /* ช่วงก่อน hydrate ปุ่มยังไม่มีใครรับคลิก — ฉากสามมิติทำให้ช่วงนี้ยาวขึ้น
      เจอจริง 30 พ.ย. 2569: กดเข้าสู่ระบบแล้วเงียบ ไม่มีอะไรเกิดขึ้น ไม่มีข้อความบอก
      จึงให้ปุ่มขึ้นว่ากำลังเตรียมไว้ก่อน แล้วกดได้เมื่อพร้อมจริง */
@@ -196,8 +201,12 @@ export function LoginForm() {
       (noUser ? userRef : passRef).current?.focus();
       return;
     }
-    const demo = DEMO_LOCK[user.toLowerCase()];
-    if (demo) return setLocked(demo);
+    /* ชื่อทดสอบของหน้าจอบัญชีถูกระงับ ใช้ได้เฉพาะโหมดไม่มีหลังบ้าน
+       ต่อฐานข้อมูลแล้วสถานะบัญชีต้องมาจากเซิร์ฟเวอร์ (รายงานปัญหา ACT-P14 ข้อ 2) */
+    if (!hasBackend) {
+      const demo = DEMO_LOCK[user.toLowerCase()];
+      if (demo) return setLocked(demo);
+    }
 
     /*
      * ต่อฐานข้อมูลแล้ว — ล็อกอินของจริง ให้ฝั่งเซิร์ฟเวอร์เป็นคนตรวจรหัสและนับครั้งที่ผิด
@@ -387,8 +396,12 @@ export function LoginForm() {
           {/*
             บทบาท "พนักงาน" มีหลายตำแหน่ง (SA · Dev · Graphic · Content · Website · Media · BD)
             เลือกได้ว่าเข้าเป็นใคร งานที่ได้รับกับตารางงานจะเป็นของคนนั้น (เจ้าของสั่ง 29 ก.ย. 2569)
+
+            มีเฉพาะโหมดไม่มีหลังบ้าน — รายชื่อมาจากข้อมูลตัวอย่าง (HR_EMP) ต่อฐานข้อมูลแล้ว
+            ระบบรู้เองว่าใครเข้าระบบจากชื่อผู้ใช้ ช่องนี้จึงเป็นของปลอมที่ทำให้เข้าใจผิด
+            (รายงานปัญหา ACT-P14 ข้อ 1)
           */}
-          {role === "staff" && (
+          {!hasBackend && role === "staff" && (
             <div className="mb-5">
               <label htmlFor="staff-who" className="mb-1.5 block text-[13px] font-medium text-muted-foreground">
                 เข้าเป็นใครในทีม
@@ -478,13 +491,34 @@ export function LoginForm() {
                 />
                 จดจำอุปกรณ์นี้
               </label>
-              <Link
-                href="/set-password"
+              {/*
+                * ระบบนี้ไม่มีการตั้งรหัสใหม่ด้วยตัวเอง (ไม่มีอีเมลยืนยัน) ฝ่ายบุคคลเป็นคนตั้งให้
+                * ของเดิมลิงก์ไป /set-password ซึ่งใช้ได้เฉพาะคนที่ยังเข้าระบบอยู่
+                * คนที่ลืมรหัสจริงจึงเจอ "เซสชันหมดอายุ" แล้วไปต่อไม่ได้ (รายงานปัญหา ACT-P04)
+                */}
+              <button
+                type="button"
+                onClick={() => setAskReset((v) => !v)}
+                aria-expanded={askReset}
                 className="-mr-2 inline-flex min-h-[44px] items-center px-2 text-[13px] text-muted-foreground hover:text-primary"
               >
                 ลืมรหัสผ่าน?
-              </Link>
+              </button>
             </div>
+            {askReset && (
+              <p role="status" className="-mt-1 rounded-xl bg-accent px-3.5 py-3 text-[12.5px] leading-[1.7] text-primary">
+                ฝ่ายบุคคลเป็นคนตั้งรหัสผ่านใหม่ให้ — แจ้งชื่อผู้ใช้ของคุณกับฝ่ายบุคคล
+                แล้วเข้าสู่ระบบด้วยรหัสชั่วคราวที่ได้มา ระบบจะให้ตั้งรหัสใหม่เองทันที
+                {hrPhone ? (
+                  <>
+                    {" · โทร "}
+                    <a href={`tel:${hrPhone.replace(/[^0-9+]/g, "")}`} className="font-semibold underline">
+                      {hrPhone}
+                    </a>
+                  </>
+                ) : null}
+              </p>
+            )}
 
             <button
               type="submit"

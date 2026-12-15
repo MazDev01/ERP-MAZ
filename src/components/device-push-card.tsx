@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { enableNotify, isIOS, isStandalone, notifyState, useHydrated, type PwaResult } from "@/lib/pwa";
 import { pushServiceOf } from "@/lib/push-scenarios";
+import { canVisitAny, useMenuAccess } from "@/lib/nav";
+import { useMyRoles } from "@/lib/hr-link";
+import { useApprovalRoute } from "@/lib/role";
 import {
   deviceLabel,
   deviceReady,
@@ -26,6 +29,9 @@ type View =
  * เครื่องที่ลงทะเบียนแล้วรับแจ้งเตือนได้ทั้งที่ปิดจอและปิดแอป (ตาราง push_devices)
  */
 export function DevicePushCard() {
+  const roles = useMyRoles();
+  const access = useMenuAccess();
+  const route = useApprovalRoute();
   const [view, setView] = useState<View>({ kind: "loading" });
   const [label, setLabel] = useState("");
   const [msg, setMsg] = useState<PwaResult | null>(null);
@@ -164,9 +170,13 @@ export function DevicePushCard() {
           : "การตั้งค่า › การแจ้งเตือน › การแจ้งเตือนบนหน้าจอล็อก › แสดงเนื้อหาทั้งหมด"}
       </p>
 
-      <Link href="/notify-test" className="mt-2 inline-block text-[13px] text-primary underline">
-        หน้าทดสอบแบบละเอียด
-      </Link>
+      {/* หน้าทดสอบแบบละเอียดเปิดได้เฉพาะฝ่ายบุคคล/ผู้บริหาร — บทบาทอื่นกดแล้วเด้งกลับ
+          จึงซ่อนลิงก์ไปเลย ไม่ให้มีคลิกที่พาออกนอกหน้าของบทบาทตัวเอง (ACT-P15) */}
+      {canVisitAny("/notify-test", roles, access, route) && (
+        <Link href="/notify-test" className="mt-2 inline-block text-[13px] text-primary underline">
+          หน้าทดสอบแบบละเอียด
+        </Link>
+      )}
     </div>
   );
 }

@@ -1285,8 +1285,10 @@ function AddDialog({
   const [picker, setPicker] = useState<"" | "birth" | "start">("");
   const [warn, setWarn] = useState("");
   /* บัญชีเข้าระบบสร้างพร้อมพนักงาน ไม่มีที่สร้างที่สอง (ต้นแบบ hr-employees-grid 6 ต.ค. 2569)
-     ชื่อผู้ใช้ระบบเสนอให้จากชื่อที่พิมพ์ จนกว่าฝ่ายบุคคลจะแก้ช่องนี้เอง */
-  const [userRaw, setUserRaw] = useState("");
+     ชื่อผู้ใช้ระบบเสนอให้จากชื่อที่พิมพ์ จนกว่าฝ่ายบุคคลจะแก้ช่องนี้เอง
+     null = ยังไม่เคยแตะช่องนี้ · "" = ลบจนว่างเอง ต้องปล่อยให้ว่าง ไม่ใช่เด้งชื่อที่เสนอกลับมา
+     (ของเดิมใช้ userRaw || ชื่อที่เสนอ ลบตัวสุดท้ายแล้วชื่อเดิมโผล่กลับ · รายงานปัญหา ACT-P18) */
+  const [userRaw, setUserRaw] = useState<string | null>(null);
   const [pass, setPass] = useState(tempPass);
 
   const set =
@@ -1310,7 +1312,7 @@ function AddDialog({
     { name: `${f.first} ${f.last}`.trim(), firstEn: f.firstEn.trim(), lastEn: f.lastEn.trim() },
     taken,
   );
-  const user = userRaw || (f.first.trim() || f.firstEn.trim() ? suggested : "");
+  const user = userRaw ?? (f.first.trim() || f.firstEn.trim() ? suggested : "");
 
   function save() {
     const first = f.first.trim();
