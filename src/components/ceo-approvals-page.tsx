@@ -432,6 +432,16 @@ function PayrollStrip() {
   if (waiting.length === 0)
     return (
       <>
+        {/* ระบบไม่รับการอนุมัติแล้วแถวหายไปพร้อมกัน ของเดิมข้อความจึงหายไปด้วย
+            ผู้บริหารเห็นแค่กล่องปิด นึกว่าอนุมัติสำเร็จ (รายงานปัญหา HRM-P11) */}
+        {failed && (
+          <p
+            role="alert"
+            className="rounded-[11px] border border-[rgba(192,18,31,.2)] bg-[var(--destructive-soft)] px-4 py-3 text-[13px] text-destructive"
+          >
+            ทำรายการไม่สำเร็จ · {failed} — ให้ฝ่ายบุคคลส่งยอดมาใหม่อีกครั้ง
+          </p>
+        )}
         <section className="glass rounded-[14px] px-5 py-10 text-center text-[13px] text-muted-foreground">
           ไม่มียอดเงินเดือนรออนุมัติ
         </section>

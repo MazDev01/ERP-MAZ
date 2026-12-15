@@ -41,6 +41,7 @@ import {
   prorate,
   workedDaysIn,
   extraOf,
+  closedIn,
   lineIn,
   type Adjust,
   type Employee,
@@ -85,6 +86,13 @@ const STATE: Record<SlipState, { label: string; cls: string }> = {
   made: { label: "สร้างแล้ว รอเผยแพร่", cls: "t-early" },
   pub: { label: "เผยแพร่แล้ว", cls: "t-ok" },
 };
+
+/** ป้ายสถานะสลิปของกลุ่ม — รอบที่เปิดกลับต้องออกสลิปใหม่ ไม่ใช่ "ออกสลิปแล้ว" (HRM-P23) */
+function slipNote(published: boolean | undefined, madeAt: string | undefined, closed: boolean) {
+  if (!closed) return madeAt ? "รอบเปิดกลับ ต้องออกสลิปใหม่" : "ยังไม่ปิดรอบจ่าย";
+  if (published) return "เผยแพร่แล้ว";
+  return madeAt ? "ออกสลิปแล้ว" : "ยังไม่ออกสลิป";
+}
 
 export function HrPayslipPage() {
   const hr = useHr();
@@ -200,8 +208,10 @@ export function HrPayslipPage() {
             const q = [month ? `m=${month}` : "", `g=${g === "month" ? "month" : "day"}`].filter(Boolean).join("&");
             router.replace(`/hr/timesheet?${q}`);
           }}
-          month={{ n: monthlyCount, note: slip?.published ? "เผยแพร่แล้ว" : slip?.madeAt ? "ออกสลิปแล้ว" : "ยังไม่ออกสลิป" }}
-          daily={{ n: dailyCount, note: slip?.dayPublished ? "เผยแพร่แล้ว" : slip?.dayMadeAt ? "ออกสลิปแล้ว" : "ยังไม่ออกสลิป" }}
+          /* รอบที่เปิดกลับมาแก้ สลิปเก่าถูกถอนไปแล้ว ต้องออกใหม่ทั้งรอบ
+             ของเดิมยังขึ้น "ออกสลิปแล้ว" เพราะดูแค่ว่าเคยออกไหม (รายงานปัญหา HRM-P23) */
+          month={{ n: monthlyCount, note: slipNote(slip?.published, slip?.madeAt, closedIn(payrun, "month")) }}
+          daily={{ n: dailyCount, note: slipNote(slip?.dayPublished, slip?.dayMadeAt, closedIn(payrun, "day")) }}
         />
       )}
 

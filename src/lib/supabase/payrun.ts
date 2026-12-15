@@ -147,6 +147,15 @@ type SlipRow = {
   published_by: string | null;
 };
 
+type ReadRow = { month: string; employee_id: string; views: number; downloads: number };
+
+/** นับว่าพนักงานเปิดดูหรือดาวน์โหลดสลิปของตัวเอง (HRM-P16) — ฐานข้อมูลนับให้เฉพาะรอบที่เผยแพร่แล้ว */
+export async function countSlipRead(month: string, kind: "view" | "download"): Promise<void> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return;
+  await sb.rpc("count_payslip_read", { p_month: month, p_kind: kind });
+}
+
 /**
  * สลิปของแต่ละรอบ — ฐานข้อมูลเก็บแยกแถวต่อกลุ่ม ส่วนหน้าจอใช้แถวเดียวต่อเดือน
  * จึงยุบสองกลุ่มเข้าด้วยกันตรงนี้ (รูปเดียวกับรอบเวลาทำงานและรอบจ่าย)
@@ -155,12 +164,24 @@ export async function fetchSlips(): Promise<Slip[]> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return [];
 
-  const [slips, backs] = await Promise.all([
+  const [slips, backs, reads] = await Promise.all([
     sb.from("payslips").select("month, pay_group, made_at, published, published_at, published_by"),
     sb.from("pay_reopens").select("month, pay_group, why, at, by").eq("kind", "slip"),
+    /* ตัวนับเปิดดู/ดาวน์โหลดของพนักงาน — ของเดิมไม่เคยอ่านมาใช้ เลขบนหน้าจอจึงเป็น 0 เสมอ
+       (รายงานปัญหา HRM-P16) · ฝ่ายบุคคลเห็นทุกคน คนอื่นเห็นเฉพาะของตัวเอง (RLS reads_own) */
+    sb.from("payslip_reads").select("month, employee_id, views, downloads"),
   ]);
   const rows = (slips.data ?? []) as SlipRow[];
   const back = (backs.data ?? []) as ReopenRow[];
+  const readRows = (reads.data ?? []) as ReadRow[];
+  const countsOf = (month: string, key: "views" | "downloads") => {
+    const out: Record<string, number> = {};
+    for (const r of readRows) {
+      if (r.month !== month || !r[key]) continue;
+      out[code(r.employee_id)] = r[key];
+    }
+    return out;
+  };
   const history = (month: string, group: PayGroup): Reopen[] =>
     back
       .filter((r) => r.month === month && r.pay_group === group)
@@ -183,9 +204,9 @@ export async function fetchSlips(): Promise<Slip[]> {
       dayBy: code(d?.published_by ?? null),
       dayUnpublished: history(month, "day"),
       unpublished: history(month, "month"),
-      /* จำนวนครั้งที่เปิดดู/ดาวน์โหลดเก็บคนละตาราง (payslip_reads) ยังไม่ได้ย้ายมา */
-      views: {},
-      downloads: {},
+      /* จำนวนครั้งที่เปิดดู/ดาวน์โหลด เก็บคนละตาราง (payslip_reads) คีย์ด้วยรหัสพนักงานเหมือนหน้าจอ */
+      views: countsOf(month, "views"),
+      downloads: countsOf(month, "downloads"),
     };
   });
 }

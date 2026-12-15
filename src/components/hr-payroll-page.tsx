@@ -359,13 +359,16 @@ export function HrPayrollPage() {
               ))}
             </Select>
           </Field>
-          {/* ใบสรุปเงินเดือนของรอบ — ผู้บริหารใช้ใบนี้โอนเงิน (รอบที่ 144) */}
+          {/* ใบสรุปเงินเดือนของรอบ — ผู้บริหารใช้ใบนี้โอนเงิน (รอบที่ 144)
+              ใบนี้ออกได้เฉพาะช่วงที่ตรงกับรอบพอดี ของเดิมกดได้ในช่วงกำหนดเองแล้วไม่มีอะไรเกิดขึ้น
+              แล้วกล่องไปเด้งเองตอนเลือกรอบทีหลัง (รายงานปัญหา HRM-P30) */}
           <Field label=" " className="max-sm:w-full">
             <button
               type="button"
               className="btn glass-thin max-sm:w-full"
-              disabled={groupLines.length === 0}
-              onClick={() => setSumSheet(true)}
+              disabled={!month || groupLines.length === 0}
+              title={!month ? "ใบสรุปเงินเดือนออกได้เฉพาะช่วงที่ตรงกับรอบจ่ายพอดี — เลือกรอบจากดรอปดาวน์" : undefined}
+              onClick={() => month && setSumSheet(true)}
             >
               ใบสรุปเงินเดือน
             </button>
@@ -1311,14 +1314,18 @@ function CloseDialog({
 
   /* เหตุที่ปิดไม่สำเร็จ — ค้างกล่องไว้พร้อมเหตุผล ไม่ปิดทิ้งให้เข้าใจผิดว่าปิดรอบแล้ว */
   const [failed, setFailed] = useState("");
+  /* ระหว่างรอผลห้ามกดซ้ำ และกล่องยังไม่ปิด — ป้ายบนหน้าจอจะได้ไม่เด้งไปมา (HRM-P32) */
+  const [busy, setBusy] = useState(false);
 
   function confirm() {
     /* กันอีกชั้น รอบเวลาทำงานต้องปิดและ CEO ต้องอนุมัติยอดแล้ว */
-    if (blocked) return;
+    if (blocked || busy) return;
     setFailed("");
+    setBusy(true);
     /* เก็บยอดที่ปิดไว้ในตัวรอบ หน้าประวัติรอบอ่านตัวเลขชุดนี้ ไม่คำนวณใหม่
        และส่งบรรทัดรายคนไปให้ฐานข้อมูลตรวจกับข้อมูลดิบก่อนยอมให้ปิด */
     void closePayrunFlow(month, today, group, sum, reimbursed, dbLines(lines), basis).then((res) => {
+      setBusy(false);
       if (!res.ok) return setFailed(res.message);
       onClose();
     });
@@ -1330,16 +1337,16 @@ function CloseDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn glass-thin" onClick={onClose}>
+          <button type="button" className="btn glass-thin" onClick={onClose} disabled={busy}>
             ยกเลิก
           </button>
           <button
             type="button"
             className="btn solid btn-solid disabled:opacity-45"
-            disabled={blocked}
+            disabled={blocked || busy}
             onClick={confirm}
           >
-            ยืนยัน
+            {busy ? "กำลังปิดรอบ…" : "ยืนยัน"}
           </button>
         </>
       }

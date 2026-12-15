@@ -35,13 +35,27 @@ type Row = {
   personal: number;
   vacation: number;
   sick: number;
+  /* ลาคลอดกับลาไม่รับค่าจ้างอยู่กลุ่ม "ลากิจ" ในตารางเวลาทำงาน แต่รายงานต้องแยกให้เห็น
+     เพราะเป็นเรื่องเงินคนละแบบ (รายงานปัญหา HRM-P15) */
+  maternity: number;
+  unpaidLv: number;
   lateN: number;
   lateMin: number;
   ot: number;
 };
 
 const HEAD: Record<By, string> = { emp: "พนักงาน", dept: "แผนก", pos: "ตำแหน่ง" };
-const COLS = ["คน", "ลากิจ (วัน)", "ลาพักร้อน (วัน)", "ลาป่วย (วัน)", "มาสาย (ครั้ง)", "มาสาย (นาที)", "OT (ชม.)"];
+const COLS = [
+  "คน",
+  "ลากิจ (วัน)",
+  "ลาพักร้อน (วัน)",
+  "ลาป่วย (วัน)",
+  "ลาคลอด (วัน)",
+  "ลาไม่รับค่าจ้าง (วัน)",
+  "มาสาย (ครั้ง)",
+  "มาสาย (นาที)",
+  "OT (ชม.)",
+];
 
 const pad = (n: number) => (n < 10 ? "0" : "") + n;
 /** ทศนิยมไม่เกินสองตำแหน่ง ตัดศูนย์ท้ายทิ้ง — แบบเดียวกับต้นแบบ */
@@ -57,7 +71,7 @@ function rangeOf(v: string): Cycle {
 }
 
 function sumFor(t: TimeRec | undefined, r: Cycle) {
-  const o = { personal: 0, vacation: 0, sick: 0, lateN: 0, lateMin: 0, ot: 0 };
+  const o = { personal: 0, vacation: 0, sick: 0, maternity: 0, unpaidLv: 0, lateN: 0, lateMin: 0, ot: 0 };
   const inR = (d: string) => d >= r.from && d <= r.to;
   /*
    * วันลาต้องนับเท่ากับที่หักสิทธิ์จริง (รายงานปัญหา HRM-P15)
@@ -66,7 +80,9 @@ function sumFor(t: TimeRec | undefined, r: Cycle) {
    */
   for (const x of t?.leave ?? []) {
     if (!inR(x.d) || !isWorkday(new Date(`${x.d}T00:00:00`), x.d)) continue;
-    o[x.type] += x.hours != null ? hoursToLeaveDays(x.hours) : x.span === "half" ? 0.5 : 1;
+    /* ใบที่มาจากฐานข้อมูลติดประเภทจริงมาด้วย (lt) ของเก่าที่ไม่มีก็ใช้กลุ่มสามกลุ่มเหมือนเดิม */
+    const col = x.lt === "ลาคลอด" ? "maternity" : x.lt === "ลาไม่รับค่าจ้าง" ? "unpaidLv" : x.type;
+    o[col] += x.hours != null ? hoursToLeaveDays(x.hours) : x.span === "half" ? 0.5 : 1;
   }
   for (const x of t?.late ?? [])
     /* นับเป็น "ครั้งที่สาย" เฉพาะวันที่ยังเหลือนาทีสายจริง — วันที่ฝ่ายบุคคลแก้เป็น 0 ไม่ใช่วันสาย (ATT-P12) */
@@ -103,12 +119,16 @@ export function HrReportPage() {
       const key = by === "emp" ? e.id : by === "dept" ? pos.dept : e.pos;
       const name =
         by === "emp" ? `${e.name} (${pos.label})` : by === "dept" ? hrDept(pos.dept)?.label || pos.dept || "—" : pos.label;
-      const a = g.get(key) ?? { name, n: 0, personal: 0, vacation: 0, sick: 0, lateN: 0, lateMin: 0, ot: 0 };
+      const a =
+        g.get(key) ??
+        { name, n: 0, personal: 0, vacation: 0, sick: 0, maternity: 0, unpaidLv: 0, lateN: 0, lateMin: 0, ot: 0 };
       const s = sumFor(time[e.id], r);
       a.n++;
       a.personal += s.personal;
       a.vacation += s.vacation;
       a.sick += s.sick;
+      a.maternity += s.maternity;
+      a.unpaidLv += s.unpaidLv;
       a.lateN += s.lateN;
       a.lateMin += s.lateMin;
       a.ot += s.ot;
@@ -127,17 +147,24 @@ export function HrReportPage() {
       personal: t.personal + a.personal,
       vacation: t.vacation + a.vacation,
       sick: t.sick + a.sick,
+      maternity: t.maternity + a.maternity,
+      unpaidLv: t.unpaidLv + a.unpaidLv,
       lateN: t.lateN + a.lateN,
       lateMin: t.lateMin + a.lateMin,
       ot: t.ot + a.ot,
     }),
-    { name: "รวมทั้งทะเบียน (รวมผู้พ้นสภาพ)", n: 0, personal: 0, vacation: 0, sick: 0, lateN: 0, lateMin: 0, ot: 0 },
+    {
+      name: "รวมทั้งทะเบียน (รวมผู้พ้นสภาพ)",
+      n: 0, personal: 0, vacation: 0, sick: 0, maternity: 0, unpaidLv: 0, lateN: 0, lateMin: 0, ot: 0,
+    },
   );
 
   function exportCsv() {
     const lines: (string | number)[][] = [
       [HEAD[by], ...COLS],
-      ...rows.map((a) => [a.name, a.n, a.personal, a.vacation, a.sick, a.lateN, a.lateMin, a.ot]),
+      ...rows.map((a) => [
+        a.name, a.n, a.personal, a.vacation, a.sick, a.maternity, a.unpaidLv, a.lateN, a.lateMin, a.ot,
+      ]),
     ];
     downloadCsv(`hr-report-${sel.replace(":", "-")}.csv`, toCsv(lines));
   }
@@ -231,6 +258,8 @@ function ReportCard({ a, total }: { a: Row; total?: boolean }) {
         { label: "ลากิจ (วัน)", value: num(a.personal), muted: !a.personal },
         { label: "ลาพักร้อน (วัน)", value: num(a.vacation), muted: !a.vacation },
         { label: "ลาป่วย (วัน)", value: num(a.sick), muted: !a.sick },
+        { label: "ลาคลอด (วัน)", value: num(a.maternity), muted: !a.maternity },
+        { label: "ลาไม่รับค่าจ้าง (วัน)", value: num(a.unpaidLv), muted: !a.unpaidLv },
         { label: "มาสาย (ครั้ง)", value: a.lateN, muted: !a.lateN },
         { label: "มาสาย (นาที)", value: num(a.lateMin), muted: !a.lateMin },
         { label: "OT (ชม.)", value: num(a.ot), muted: !a.ot },
@@ -240,7 +269,17 @@ function ReportCard({ a, total }: { a: Row; total?: boolean }) {
 }
 
 function ReportRow({ a, head, total }: { a: Row; head: string; total?: boolean }) {
-  const cells = [a.n, num(a.personal), num(a.vacation), num(a.sick), a.lateN, num(a.lateMin), num(a.ot)];
+  const cells = [
+    a.n,
+    num(a.personal),
+    num(a.vacation),
+    num(a.sick),
+    num(a.maternity),
+    num(a.unpaidLv),
+    a.lateN,
+    num(a.lateMin),
+    num(a.ot),
+  ];
   return (
     <tr className={total ? "font-bold" : undefined}>
       <td data-label={head}>{a.name}</td>

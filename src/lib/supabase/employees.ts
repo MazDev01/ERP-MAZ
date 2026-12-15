@@ -59,6 +59,8 @@ type Row = {
   exp: string[] | null;
   address: string;
   sos: { name?: string; rel?: string; phone?: string } | null;
+  /** คนที่แก้ทะเบียนแถวนี้ล่าสุด — เก็บเป็น id ของพนักงาน */
+  edited_by: string | null;
   docs: string[] | null;
   leave_days: Record<string, number> | null;
   updated_at: string | null;
@@ -70,7 +72,7 @@ type Row = {
 const COLS =
   "id, emp_no, first_name, last_name, first_en, last_en, nick, sex, birth, position, pos_key," +
   " pos_more, emp_type, status, started_at, left_at, left_why, boss_id, phone, email, edu, exp," +
-  " address, sos, docs, leave_days, updated_at, is_demo," +
+  " address, sos, docs, leave_days, updated_at, edited_by, is_demo," +
   " salary_steps (effective, position, salary, note)," +
   " user_accounts (username, roles, status, must_change_password, created_at)";
 
@@ -85,7 +87,7 @@ function dayOf(v: string | null): string {
   return `${th.getFullYear()}-${p(th.getMonth() + 1)}-${p(th.getDate())}`;
 }
 
-function toEmployee(row: Row, codeOf: Map<string, string>): Employee {
+function toEmployee(row: Row, codeOf: Map<string, string>, nameOf: Map<string, string>): Employee {
   const history: SalaryStep[] = [...(row.salary_steps ?? [])]
     .sort((a, b) => a.effective.localeCompare(b.effective))
     .map((s) => ({
@@ -144,6 +146,11 @@ function toEmployee(row: Row, codeOf: Map<string, string>): Employee {
     ...(row.leave_days && Object.keys(row.leave_days).length
       ? { leaveDays: row.leave_days }
       : {}),
+    /* ใครแก้ล่าสุด — ฐานข้อมูลเก็บไว้ที่ edited_by อยู่แล้ว ของเดิมไม่เคยอ่านมาใช้
+       บรรทัด "แก้ไขข้อมูลล่าสุดโดย …" ในแท็บภาพรวมจึงไม่เคยขึ้น (รายงานปัญหา HRM-P28) */
+    ...(row.edited_by && row.updated_at
+      ? { edited: { by: nameOf.get(row.edited_by) ?? codeOf.get(row.edited_by) ?? "", at: row.updated_at } }
+      : {}),
   };
 }
 
@@ -161,13 +168,17 @@ export async function fetchEmployees(): Promise<Employee[]> {
   const rows = data as unknown as Row[];
   /* หัวหน้าเก็บเป็น uuid ในฐานข้อมูล แต่หน้าจออ้างด้วยรหัสพนักงาน */
   const codeOf = new Map(rows.map((r) => [r.id, r.emp_no ?? r.id]));
-  return rows.map((r) => toEmployee(r, codeOf));
+  /* ชื่อคนที่แก้ล่าสุด — อ่านจากทะเบียนชุดเดียวกันนี้ ไม่ต้องยิงถามเพิ่ม (HRM-P28) */
+  const nameOf = new Map(
+    rows.map((r) => [r.id, [r.first_name, r.last_name].filter(Boolean).join(" ").trim()]),
+  );
+  return rows.map((r) => toEmployee(r, codeOf, nameOf));
 }
 
 /* ─── เขียน ────────────────────────────────────────────────────────── */
 
 export type EmpWrite = { ok: true; empNo: string } | { ok: false; reason: string };
-export type EmpDone = { ok: true } | { ok: false; reason: string };
+export type EmpDone = { ok: true } | { ok: false; reason: string; detail?: string };
 
 /** ข้อความอธิบายเหตุที่ฐานข้อมูลไม่รับ */
 export const EMP_REASON: Record<string, string> = {
@@ -177,6 +188,11 @@ export const EMP_REASON: Record<string, string> = {
   no_name: "ต้องกรอกชื่อพนักงาน",
   pay_group_locked:
     "ยังเปลี่ยนประเภทพนักงานไม่ได้ ต้องปิดจ่ายรอบที่ผ่านมาให้ครบทั้งกลุ่มรายเดือนและกลุ่มทดลองงานก่อน",
+  /* ด่านกันแก้ของตัวเอง (รายงานปัญหา HRM-P04) */
+  own_salary: "ปรับเงินเดือนของตัวเองไม่ได้ — ให้ผู้บริหารเป็นคนทำให้",
+  own_position: "เปลี่ยนตำแหน่งหรือประเภทการจ้างของตัวเองไม่ได้ — ให้ผู้บริหารเป็นคนทำให้",
+  /* ด่านเดียวกัน แต่บอกรอบที่ติดด้วย — เติมชื่อรอบต่อท้ายตอนแสดงผล */
+  pay_group_locked_detail: "ยังเปลี่ยนประเภทพนักงานไม่ได้ ต้องปิดจ่ายให้ครบทั้งกลุ่มรายเดือนและกลุ่มทดลองงานก่อน · รอบที่ยังไม่ปิด: ",
 };
 
 /** รหัสพนักงาน → id จริงในฐานข้อมูล */
@@ -298,7 +314,9 @@ export async function saveEmployee(
   if (!Object.keys(row).length) return { ok: true };
 
   const { error } = await sb.from("employees").update(row).eq("id", id);
-  return error ? { ok: false, reason: error.message } : { ok: true };
+  /* รายละเอียดของด่านฝั่งฐานข้อมูล (เช่นรอบที่ยังไม่ปิด) ต้องส่งต่อไปบอกผู้ใช้ด้วย
+     ของเดิมทิ้งไป ข้อความจึงบอกแค่ว่าติด ไม่บอกว่าติดรอบไหน (รายงานปัญหา HRM-P18) */
+  return error ? { ok: false, reason: error.message, detail: error.details ?? undefined } : { ok: true };
 }
 
 /**

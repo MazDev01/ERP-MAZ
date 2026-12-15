@@ -18,7 +18,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { recordsOfDay, toSessions, workDayOf, type PunchRecord } from "./attendance";
-import { useAllPunches, usePunchesByEmp } from "./attendance-store";
+import { useAllPunches, useAllPunchesReady, usePunchesByEmp } from "./attendance-store";
 import { hasBackend } from "./supabase/env";
 import { fetchCommissions } from "./supabase/commission";
 import { fetchPayrollLines, type DbPayLine } from "./supabase/payroll";
@@ -170,7 +170,7 @@ function unpaidDaysOf(records: LeaveRecord[], empId: string) {
 
 /** ใบลาหนึ่งใบกินหลายวันได้ กางออกเป็นรายวันเพื่อให้ตรงกับที่ฝ่ายบุคคลนับ */
 function spread(r: LeaveRecord, cut?: { unpaid: Set<string>; over: Set<string> }) {
-  const out: { d: string; type: LeaveKind; span: "full" | "half"; hours?: number; no: string; unpaid?: boolean; over?: boolean }[] = [];
+  const out: { d: string; type: LeaveKind; lt: string; span: "full" | "half"; hours?: number; no: string; unpaid?: boolean; over?: boolean }[] = [];
   const type = LEAVE_GROUP[r.type] ?? "personal";
   const span = r.half ? ("half" as const) : ("full" as const);
   /* ลาไม่เต็มวันส่งชั่วโมงจริงไปให้ฝ่ายบุคคลด้วย (เอกสารฝ่ายบุคคล 30 ก.ย. 2569 ข้อ 3.1)
@@ -182,7 +182,7 @@ function spread(r: LeaveRecord, cut?: { unpaid: Set<string>; over: Set<string> }
   for (let d = r.date; d <= r.toDate; d = addDays(d, 1)) {
     /* ติดเลขที่ใบไปกับทุกวัน — ใบเดียวกันที่มาถึงอีกทางจะได้ไม่ถูกนับซ้ำ */
     out.push({
-      d, type, span, hours, no: r.id,
+      d, type, lt: r.type, span, hours, no: r.id,
       unpaid: cut?.unpaid.has(d) || undefined,
       over: cut?.over.has(d) || undefined,
     });
@@ -611,8 +611,12 @@ export function useDbPayLines(month: string | null | undefined, closed: boolean)
   const [got, setGot] = useState<{ key: string; rows: DbPayLine[] } | null>(null);
 
   /* คีย์ของสิ่งที่ส่งขึ้นไป — เปลี่ยนเมื่อไรค่อยถามฐานข้อมูลใหม่ ไม่ใช่ทุกครั้งที่วาด */
+  /* วันขาดงานมาจากการตอกบัตร — ยังมาไม่ถึงก็อย่าเพิ่งให้ฐานข้อมูลคิด ไม่งั้นยอดจะไม่หักขาดงาน
+     (รายงานปัญหา HRM-P03) */
+  const punchReady = useAllPunchesReady();
+
   const input = useMemo(() => {
-    if (!month || closed || !hasBackend) return null;
+    if (!month || closed || !hasBackend || !punchReady) return null;
     const range = hrCycle(month);
     const commission: Record<string, number> = {};
     const absent: Record<string, number> = {};
@@ -625,9 +629,15 @@ export function useDbPayLines(month: string | null | undefined, closed: boolean)
       if (n > 0) absent[uuid] = n;
     }
     return { month, commission, absent };
-  }, [month, closed, hr.emp, time, src]);
+  }, [month, closed, punchReady, hr.emp, time, src]);
 
-  const key = input ? JSON.stringify(input) : "";
+  /*
+   * ค่าตอบแทนที่ฝ่ายบุคคลแก้เอง (incentive · ค่าตำแหน่ง · รายการปรับปรุง)
+   * ฐานข้อมูลอ่านจากตารางของมันเอง ไม่ได้ส่งมากับคำขอ คีย์จึงไม่เปลี่ยนเวลาแก้
+   * ตารางเลยค้างตัวเลขเดิมจนกว่าจะเปลี่ยนรอบแล้วกลับมา (รายงานปัญหา HRM-P10)
+   * เอามาต่อท้ายคีย์เพื่อให้ยิงถามใหม่ ไม่ได้ส่งค่านี้ขึ้นไป
+   */
+  const key = input ? JSON.stringify([input, month ? hr.extras[month] ?? {} : {}]) : "";
 
   /*
    * ยิงตาม "คีย์ข้อความ" ไม่ใช่ตัวอ้างอิงของวัตถุ
@@ -645,7 +655,8 @@ export function useDbPayLines(month: string | null | undefined, closed: boolean)
    */
   useEffect(() => {
     /* คีย์คือตัว input ที่แปลงเป็นข้อความอยู่แล้ว — อ่านกลับมาใช้ได้เลย ไม่ต้องพึ่ง ref */
-    const now = key ? (JSON.parse(key) as PayLineInput) : null;
+    /* คีย์เก็บเป็นคู่ [คำขอ, ค่าตอบแทนที่แก้เอง] — ใช้เฉพาะตัวแรกยิงคำขอ */
+    const now = key ? (JSON.parse(key)[0] as PayLineInput) : null;
     if (!now) return;
     let alive = true;
     const timer = setTimeout(() => {
@@ -713,12 +724,14 @@ export function useDbPayLinesMap(months: string[]) {
   const hr = useHr();
   const time = useHrTime();
   const src = useComSource();
+  /* เหมือน useDbPayLines — รอการตอกบัตรให้มาถึงก่อน (HRM-P03) */
+  const punchReady = useAllPunchesReady();
   const [got, setGot] = useState<Record<string, { key: string; rows: DbPayLine[] }>>({});
 
   const wanted = useMemo(() => [...new Set(months.filter(Boolean))].sort(), [months]);
 
   const inputs = useMemo(() => {
-    if (!hasBackend) return [] as PayLineInput[];
+    if (!hasBackend || !punchReady) return [] as PayLineInput[];
     return wanted.map((month) => {
       const range = hrCycle(month);
       const commission: Record<string, number> = {};
@@ -733,7 +746,7 @@ export function useDbPayLinesMap(months: string[]) {
       }
       return { month, commission, absent };
     });
-  }, [wanted, hr.emp, time, src]);
+  }, [wanted, punchReady, hr.emp, time, src]);
 
   /* เหตุผลเดียวกับ useDbPayLines — ผูกกับคีย์ข้อความ ไม่งั้นยิงวนไม่จบ */
   const keys = useMemo(() => inputs.map((i) => JSON.stringify(i)).join(" "), [inputs]);
