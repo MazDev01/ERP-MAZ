@@ -387,13 +387,29 @@ function moveCustomer(
  * เกิดตอนคนเดิมลาออก ย้ายทีม หรือลายาว งานที่ค้างต้องมีคนรับต่อ ไม่งั้นลูกค้าหลุด
  * บันทึกลงประวัติเดียวกับการเปลี่ยนสถานะ จะได้เห็นเรียงตามเวลาในที่เดียว
  */
-export async function takeOverLead(code: string, reason: string) {
+/*
+ * ฐานข้อมูลไม่รับ แล้วบอกผู้ใช้ว่าอะไร — คืน "" แปลว่าสำเร็จ
+ *
+ * ของเดิมหน้าจอปิดกล่องแล้วกลับไปเฉย ๆ ไม่ว่าจะบันทึกได้หรือไม่ได้ ผู้ใช้จึงไม่รู้ว่าของหาย
+ * (รายงานปัญหา SAL-P04 · SAL-P05 · SAL-P17)
+ */
+export function crmSay(reason: string) {
+  if (reason === "denied") return "บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้";
+  if (reason === "duplicate") return "มีข้อมูลนี้อยู่แล้วในระบบ";
+  if (reason === "not_found") return "หารายการนี้ไม่พบ อาจถูกลบไปแล้ว — โหลดหน้าใหม่อีกครั้ง";
+  if (reason === "no_backend") return "ต่อระบบไม่ได้ ตรวจสัญญาณเน็ตแล้วลองใหม่อีกครั้ง";
+  if (reason === "bad_input") return "ข้อมูลที่กรอกไม่ครบหรือไม่ถูกต้อง";
+  return `ทำรายการไม่สำเร็จ · ${reason}`;
+}
+
+/** คืน "" เมื่อสำเร็จ · คืนข้อความบอกเหตุเมื่อฐานข้อมูลไม่รับ */
+export async function takeOverLead(code: string, reason: string): Promise<string> {
   if (live) {
     const now = snapshot().customers.find((c) => c.code === code);
-    if (!now || now.owner === currentProfile().name) return;
-    await sbMoveCustomer({ code, kind: "owner", to: currentProfile().name, reason });
+    if (!now || now.owner === currentProfile().name) return "";
+    const res = await sbMoveCustomer({ code, kind: "owner", to: currentProfile().name, reason });
     refreshParties();
-    return;
+    return res.ok ? "" : crmSay(res.reason);
   }
   store.update((s) => {
     const current = s.customers.find((c) => c.code === code);
@@ -416,6 +432,7 @@ export async function takeOverLead(code: string, reason: string) {
       changeLogs: [log, ...s.changeLogs],
     };
   });
+  return "";
 }
 
 // ─── ผู้สนใจ ──────────────────────────────────────────────────────
@@ -455,7 +472,8 @@ export async function addLead(input: {
     });
     if (made.ok && made.code) await sbLogActivity({ code: made.code, ...input.activity });
     refreshParties();
-    return made.ok && made.code ? made.code : "";
+    /* ไม่สำเร็จต้องบอกเหตุ ไม่ใช่ปิดกล่องเงียบ ๆ (รายงานปัญหา SAL-P04) */
+    return made.ok && made.code ? { code: made.code, why: "" } : { code: "", why: crmSay(made.ok ? "unknown" : made.reason) };
   }
   let code = "";
   store.update((s) => {
@@ -488,7 +506,7 @@ export async function addLead(input: {
       activities: [activity, ...s.activities],
     };
   });
-  return code;
+  return { code, why: "" };
 }
 
 export async function logActivity(input: {
@@ -500,50 +518,57 @@ export async function logActivity(input: {
   followUp: string;
 }) {
   if (live) {
-    await sbLogActivity({ code: input.customerCode, ...input });
+    const res = await sbLogActivity({ code: input.customerCode, ...input });
     refreshParties();
-    return;
+    return res.ok ? "" : crmSay(res.reason);
   }
   store.update((s) => ({
     ...s,
     activities: [{ id: newId("AC"), ...input }, ...s.activities],
   }));
+  return "";
 }
 
 /* ต่อฐานข้อมูลแล้วเปลี่ยนสถานะที่เดียว แล้วลงประวัติในคำสั่งเดียวกัน (sbMoveCustomer) */
-async function moveLead(code: string, to: CustomerStatus, reason: string) {
+async function moveLead(code: string, to: CustomerStatus, reason: string): Promise<string> {
   const now = snapshot().customers.find((c) => c.code === code);
-  if (!now || now.status === to) return;
-  await sbMoveCustomer({ code, kind: "status", to, reason });
+  if (!now || now.status === to) return "";
+  const res = await sbMoveCustomer({ code, kind: "status", to, reason });
   refreshParties();
+  return res.ok ? "" : crmSay(res.reason);
 }
 
-export async function closeLead(code: string, reason: string) {
+export async function closeLead(code: string, reason: string): Promise<string> {
   if (live) return moveLead(code, "ปฏิเสธ", reason);
   store.update((s) => moveCustomer(s, code, "ปฏิเสธ", reason));
+  return "";
 }
 
-export async function reopenLead(code: string) {
+export async function reopenLead(code: string): Promise<string> {
   if (live) return moveLead(code, "รอนัดหมาย", "เปิดรับพิจารณาใหม่");
   store.update((s) => moveCustomer(s, code, "รอนัดหมาย", "เปิดรับพิจารณาใหม่"));
+  return "";
 }
 
 /** เราเป็นฝ่ายไม่เสนองานให้ — ต่างจากปฏิเสธที่ลูกค้าเป็นฝ่ายไม่เอา (M1-F1) */
-export async function skipLead(code: string, reason: string) {
+export async function skipLead(code: string, reason: string): Promise<string> {
   if (live) return moveLead(code, "ไม่เสนองาน", reason);
   store.update((s) => moveCustomer(s, code, "ไม่เสนองาน", reason));
+  return "";
 }
 
 /** เสนอราคาไปแล้ว รอลูกค้าตัดสินใจ — ปกติเกิดเองตอนออกใบเสนอราคา */
-export async function markLeadQuoted(code: string, reason: string) {
+export async function markLeadQuoted(code: string, reason: string): Promise<string> {
   if (live) return moveLead(code, "ติดราคา", reason);
   store.update((s) => moveCustomer(s, code, "ติดราคา", reason));
+  return "";
 }
 
 /** เปลี่ยนเป็นปิดงานเองจากดรอปดาวน์สถานะ — ปกติเกิดเองเมื่อลูกค้าตอบรับใบเสนอราคา */
-export async function markLeadWon(code: string, reason: string) {
+export async function markLeadWon(code: string, reason: string): Promise<string> {
   if (live) return moveLead(code, "ปิดงาน", reason);
   store.update((s) => moveCustomer(s, code, "ปิดงาน", reason));
+  return "";
 }
 
 // ─── คำขอก่อนการขาย ───────────────────────────────────────────────
@@ -1024,13 +1049,14 @@ export async function markJobsDelivered(dealNo: string) {
  * ลูกค้าปฏิเสธ — บันทึกวันที่และเหตุผล (ต้นแบบ quotations.html) ไม่เกิดดีล
  * เหตุผลไปขึ้นในรายงาน "เหตุผลที่ไม่ตกลง" คู่กับดีลที่ถูกยกเลิก
  */
-export async function rejectQuotation(id: string, reason: string) {
+/** คืน "" เมื่อสำเร็จ · คืนข้อความบอกเหตุเมื่อฐานข้อมูลไม่รับ (รายงานปัญหา SAL-P17) */
+export async function rejectQuotation(id: string, reason: string): Promise<string> {
   if (live) {
     const q = snapshot().quotations.find((x) => x.id === id);
-    if (!q) return;
-    await sbRejectQuotation(q.no, reason);
+    if (!q) return crmSay("not_found");
+    const res = await sbRejectQuotation(q.no, reason);
     refreshParties();
-    return;
+    return res.ok ? "" : crmSay(res.reason);
   }
   store.update((s) => {
     const q = s.quotations.find((x) => x.id === id);
@@ -1044,6 +1070,7 @@ export async function rejectQuotation(id: string, reason: string) {
       ),
     };
   });
+  return "";
 }
 
 /** แก้ข้อมูลติดต่อในการ์ดโปรไฟล์ — แก้ได้เฉพาะช่องข้อมูล ไม่แตะสถานะ */
@@ -1112,6 +1139,7 @@ export async function savePresalesPlan(no: string, plan: ProposalPlanPhase[]) {
   }));
 }
 
+/** คืน "" เมื่อสำเร็จ · คืนข้อความบอกเหตุเมื่อฐานข้อมูลไม่รับ (รายงานปัญหา SAL-P05) */
 export async function updateCustomer(
   code: string,
   patch: Partial<
@@ -1123,12 +1151,13 @@ export async function updateCustomer(
   >,
 ) {
   if (live) {
-    await sbUpdateCustomer(code, patch);
+    const res = await sbUpdateCustomer(code, patch);
     refreshParties();
-    return;
+    return res.ok ? "" : crmSay(res.reason);
   }
   store.update((s) => ({
     ...s,
     customers: s.customers.map((c) => (c.code === code ? { ...c, ...patch } : c)),
   }));
+  return "";
 }

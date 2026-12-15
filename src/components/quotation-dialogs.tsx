@@ -134,7 +134,8 @@ export function RejectQuotationDialog({
   onClose: () => void;
 }) {
   const [why, setWhy] = useState("");
-  const [err, setErr] = useState(false);
+  /* ฐานข้อมูลไม่รับการบันทึก ต้องค้างกล่องไว้แล้วบอกเหตุ (รายงานปัญหา SAL-P17) */
+  const [failed, setFailed] = useState("");
   return (
     <KvSheet
       title="บันทึกว่าลูกค้าปฏิเสธ"
@@ -143,9 +144,12 @@ export function RejectQuotationDialog({
         ["ผู้สนใจ", customerName],
       ]}
       go="บันทึก"
-      onGo={() => {
-        if (!why.trim()) return setErr(true);
-        rejectQuotation(quotation.id, why.trim());
+      failed={failed}
+      onGo={async () => {
+        if (!why.trim()) return setFailed("ใส่เหตุผลก่อนบันทึก");
+        setFailed("");
+        const w = await rejectQuotation(quotation.id, why.trim());
+        if (w) return setFailed(w);
         onClose();
       }}
       onClose={onClose}
@@ -159,12 +163,12 @@ export function RejectQuotationDialog({
         value={why}
         onChange={(e) => {
           setWhy(e.target.value);
-          setErr(false);
+          if (failed) setFailed("");
         }}
         placeholder="เช่น ราคาสูงกว่าคู่แข่ง หรือเลื่อนโครงการออกไป"
         className="field-control h-[88px] resize-y py-2.5 leading-relaxed"
       />
-      {err && <p className="mt-1.5 text-[12.5px] text-destructive">ใส่เหตุผลก่อนบันทึก</p>}
+      {failed.trim() && <p className="mt-1.5 text-[12.5px] text-destructive">{failed}</p>}
     </KvSheet>
   );
 }

@@ -60,6 +60,8 @@ export function LeadForm({
 
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
+  /* ฐานข้อมูลไม่รับการบันทึก ต้องบอกเหตุ ไม่ใช่ปิดฟอร์มเงียบ ๆ (รายงานปัญหา SAL-P04) */
+  const [failed, setFailed] = useState("");
 
   /**
    * เบอร์ซ้ำ = เป็นรายเดิม ห้ามบันทึกเพิ่ม (M1-F1)
@@ -101,7 +103,8 @@ export function LeadForm({
       return;
     }
     setBusy(true);
-    const code = await addLead({
+    setFailed("");
+    const made = await addLead({
       name: name.trim(),
       contact: contact.trim(),
       phone,
@@ -121,11 +124,24 @@ export function LeadForm({
         followUp,
       },
     });
-    onCreated(code);
+    if (!made.code) {
+      setBusy(false);
+      setFailed(made.why || "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง");
+      return;
+    }
+    onCreated(made.code);
   }
 
   return (
     <form id={formId} onSubmit={submit} noValidate className="space-y-4">
+      {failed && (
+        <p
+          role="alert"
+          className="rounded-lg bg-[var(--destructive-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-destructive"
+        >
+          {failed}
+        </p>
+      )}
       <section className={card}>
         <h2 className="mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-border pb-3 text-[15px] font-semibold">
           ข้อมูลผู้สนใจ

@@ -46,11 +46,9 @@ export function LeadStatusMenu({
           code={code}
           kind={pick === "ไม่เสนองาน" ? "skip" : "reject"}
           onClose={() => setPick(null)}
-          onSubmit={(reason) => {
-            if (pick === "ไม่เสนองาน") skipLead(code, reason);
-            else closeLead(code, reason);
-            setPick(null);
-          }}
+          onSubmit={(reason) =>
+            pick === "ไม่เสนองาน" ? skipLead(code, reason) : closeLead(code, reason)
+          }
         />
       )}
       <ConfirmDialog
