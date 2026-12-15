@@ -15,6 +15,7 @@ import { ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files"
 import { useOtRecords } from "@/lib/ot-store";
 import { hasNoApprover, useApprovalRoute, useRole } from "@/lib/role";
 import { currentProfile } from "@/lib/profile-data";
+import { fetchMyPayLock } from "@/lib/supabase/payroll";
 import { formatMinutesOfDay, minutesOfDay, WORK_SCHEDULE } from "@/lib/work-schedule";
 import {
   CalendarIcon,
@@ -88,6 +89,20 @@ export function LeaveDialog({
   /* ตัวไฟล์จริงที่จะอัปโหลดตอนกดยื่น — ชื่อไฟล์แยกไว้ใน files สำหรับโชว์ */
   const [picked, setPicked] = useState<File[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  /*
+   * วันปิดรอบเงินเดือนของตัวเอง — ยื่นใบลาที่เริ่มในรอบที่ปิดไปแล้วไม่ได้ (รายงานปัญหา ME-P01)
+   * ของเดิมยื่นได้ แต่ผู้อนุมัติกดอนุมัติไม่ได้ ใบจึงค้างในคิวตลอดกาล
+   */
+  const [payLock, setPayLock] = useState("");
+  useEffect(() => {
+    let alive = true;
+    void fetchMyPayLock().then((d) => {
+      if (alive) setPayLock(d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // ปิดด้วย Esc + ล็อกการเลื่อนพื้นหลังระหว่างเปิด
   useEffect(() => {
@@ -179,6 +194,13 @@ export function LeaveDialog({
   }
   if (from && to && to < from) {
     problems.push("วันที่สิ้นสุดต้องไม่อยู่ก่อนวันที่เริ่มลา");
+    blocked = true;
+  }
+  /* วันเริ่มลาตกในรอบที่ปิดจ่ายแล้ว — ฐานข้อมูลไม่รับ ต้องบอกก่อนกดยื่น (รายงานปัญหา ME-P01) */
+  if (from && payLock && from <= payLock) {
+    problems.push(
+      `วันเริ่มลาอยู่ในรอบเงินเดือนที่ปิดจ่ายไปแล้ว (ถึง ${thaiDate(payLock)}) ยื่นย้อนหลังไม่ได้`,
+    );
     blocked = true;
   }
   if (from && to && workdayCount === 0 && !blocked) {

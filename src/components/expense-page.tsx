@@ -57,6 +57,7 @@ import {
   TrashIcon,
 } from "./icons";
 import { ApproverNote } from "./approver-note";
+import { fetchMyPayLock } from "@/lib/supabase/payroll";
 import { DocFiles } from "./doc-files";
 import { fetchApprover } from "@/lib/supabase/approver";
 import { ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files";
@@ -77,6 +78,20 @@ export function ExpensePage() {
   const [tried, setTried] = useState(false);
   /* เหตุที่ฐานข้อมูลไม่รับ — ขึ้นในกล่องเดียวกับที่กรอกไม่ครบ ผู้ใช้มองที่เดียว */
   const [failed, setFailed] = useState("");
+  /*
+   * วันปิดรอบเงินเดือนของตัวเอง — เดือนที่ปิดจ่ายไปแล้วยื่นใบเบิกไม่ได้ (รายงานปัญหา ME-P01)
+   * ของเดิมย้อนเดือนไปได้ไม่จำกัดแล้วยื่นได้ แต่ผู้อนุมัติกดอนุมัติไม่ได้ ใบค้างในคิว
+   */
+  const [payLock, setPayLock] = useState("");
+  useEffect(() => {
+    let alive = true;
+    void fetchMyPayLock().then((d) => {
+      if (alive) setPayLock(d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const month = monthKey(view);
   const claim = useMemo(() => claimOf(claims, month), [claims, month]);
@@ -91,9 +106,15 @@ export function ExpensePage() {
   /* ใบนี้มีคนอนุมัติไหม — ผู้อนุมัติที่ตั้งไว้เป็นคนเดียวกับผู้ยื่นก็เท่ากับไม่มี */
   const noApprover = hasNoApprover(useRole(), "expense", useApprovalRoute());
   const check = checkClaim(claim);
-  const reasons = noApprover
-    ? [...check.reasons, "ใบนี้ยังไม่มีผู้อนุมัติ — ให้ผู้ดูแลระบบแก้สายอนุมัติก่อน"]
-    : check.reasons;
+  /* เดือนนี้อยู่ในรอบที่ปิดจ่ายไปแล้ว — ยื่นไปฐานข้อมูลก็ไม่รับ (รายงานปัญหา ME-P01) */
+  const monthClosed = !!payLock && `${month}-01` <= payLock;
+  const reasons = [
+    ...check.reasons,
+    ...(noApprover ? ["ใบนี้ยังไม่มีผู้อนุมัติ — ให้ผู้ดูแลระบบแก้สายอนุมัติก่อน"] : []),
+    ...(monthClosed && !locked
+      ? [`เดือนนี้อยู่ในรอบเงินเดือนที่ปิดจ่ายไปแล้ว (ถึง ${thaiDate(payLock)}) ยื่นย้อนหลังไม่ได้`]
+      : []),
+  ];
   const shown = failed ? [...reasons, failed] : reasons;
   /* ใบที่มีค่าใช้จ่ายอื่นปน ต้องขึ้นผู้บริหารทั้งใบ (รอบที่ 149) — บอกไว้ก่อนกดยื่น */
   const toCeo = claimNeedsCeo(claim.other ?? []);
@@ -231,7 +252,8 @@ export function ExpensePage() {
       )}
 
       {claim.status === "รออนุมัติ" && (
-        <p className="no-print rounded-xl border border-[var(--warning)]/20 bg-[var(--warning-soft)] px-4 py-3 text-sm text-[var(--warning)]">
+        /* มือถือมีแถบของตัวเองพร้อมปุ่ม "ขอแก้ไข" แล้ว — ข้อความนี้ชี้ไปที่ปุ่มของจอคอม (รายงานปัญหา ME-P03) */
+        <p className="no-print max-md:hidden rounded-xl border border-[var(--warning)]/20 bg-[var(--warning-soft)] px-4 py-3 text-sm text-[var(--warning)]">
           ยื่นแล้วเมื่อ {thaiStamp(claim.submittedAt)} · แก้ไม่ได้จนกว่าจะกด “ขอแก้ไข”
           เพื่อดึงกลับมาเป็นร่าง
         </p>
@@ -242,7 +264,7 @@ export function ExpensePage() {
         <DocFiles
           kind="expense"
           claimId={claim.id}
-          className="no-print flex flex-wrap items-center gap-1.5 px-1 text-[12px]"
+          className="no-print flex flex-wrap items-center gap-1.5 px-1 text-[12px] max-md:hidden"
         />
       )}
 

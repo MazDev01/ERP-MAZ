@@ -21,8 +21,10 @@ import {
   fuelAmount,
   fuelRate,
   fuelTotal,
+  claimNeedsCeo,
   isLocked,
   otherTotal,
+  VEHICLE_LABEL,
   type ExpenseClaim,
   type Vehicle,
 } from "@/lib/expense-data";
@@ -36,6 +38,7 @@ import {
   removeOtherRow,
   setClaimField,
   submitClaim,
+  withdrawClaim,
   updateFuelRow,
   updateOtherRow,
   useExpenseClaims,
@@ -43,6 +46,7 @@ import {
 import { optionsOf } from "@/lib/options";
 import { baht, bkkNow, thaiMonth } from "@/lib/format";
 import { ChevronLeftIcon, ChevronRightIcon, CommissionIcon, PlusIcon, TrashIcon } from "./icons";
+import { ApproverNote } from "./approver-note";
 import { Sheet } from "./lead-dialogs";
 import { DateField } from "./thai-date-picker";
 import { DocFiles } from "./doc-files";
@@ -50,11 +54,18 @@ import { Select } from "./ui";
 
 type Kind = "fuel" | "other";
 
-const KIND: Record<Kind, { name: string; desc: string; rate: () => string; bg: string; fg: string }> = {
+const KIND: Record<
+  Kind,
+  { name: string; desc: string; rate: (v?: Vehicle) => string; bg: string; fg: string }
+> = {
   fuel: {
     name: "ค่าน้ำมันรถ",
     desc: "เบิกตามระยะทางที่ใช้รถส่วนตัวไปทำงาน",
-    rate: () => `คิดกิโลเมตรละ ${fuelRate()} บาท`,
+    /* อัตราต่างกันตามประเภทรถ — ไม่รู้ว่าใบไหนก็บอกทั้งสองอัตรา (รายงานปัญหา ME-P03) */
+    rate: (v) =>
+      v
+        ? `${VEHICLE_LABEL[v]} คิดกิโลเมตรละ ${fuelRate(v)} บาท`
+        : `รถยนต์ กม.ละ ${fuelRate("car")} บาท · มอเตอร์ไซค์ กม.ละ ${fuelRate("bike")} บาท`,
     bg: "#FDEDD6",
     fg: "#94500A",
   },
@@ -70,6 +81,13 @@ const KIND: Record<Kind, { name: string; desc: string; rate: () => string; bg: s
 const CARD = "rounded-[20px] bg-white p-3.5 shadow-[0_1px_2px_rgb(40_20_25/0.04),0_12px_28px_-20px_rgb(120_20_35/0.3)]";
 const BOX = "rounded-[18px] bg-white p-3.5";
 const INPUT = "field-control h-11 w-full rounded-[12px] px-3 text-[14.5px]";
+
+/** เดือนก่อนหน้า/ถัดไปของคีย์ yyyy-mm */
+function shiftMonth(month: string, step: number) {
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(y, (m ?? 1) - 1 + step, 1);
+  return monthKey(d);
+}
 
 /** กล่องนี้กรอกอะไรไปแล้วหรือยัง — ว่างล้วนถือว่าไม่ได้ตั้งใจเบิก */
 function fuelFilled(r: { date: string; place: string; km: string; work: string }) {
@@ -240,7 +258,7 @@ export function ExpenseMobile() {
 
 /** จอกรอกรายละเอียดของประเภทหนึ่ง — เต็มจอ มีแถบล่างบอกยอดรวมและปุ่มส่ง */
 function ClaimForm({
-  month,
+  month: opened,
   kind,
   onClose,
   onSent,
@@ -250,6 +268,8 @@ function ClaimForm({
   onClose: () => void;
   onSent: (name: string, warn?: string) => void;
 }) {
+  /* เปลี่ยนเดือนได้ในจอเดียวกันแบบจอคอม — เดิมมือถือกรอกได้แต่เดือนปัจจุบัน (รายงานปัญหา ME-P03) */
+  const [month, setMonth] = useState(opened);
   const claims = useExpenseClaims();
   const claim = claimOf(claims, month);
   const locked = isLocked(claim.status);
@@ -275,6 +295,18 @@ function ClaimForm({
     addRow();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [empty, month, kind]);
+
+  /*
+   * ออกจากฟอร์มโดยไม่ได้กรอกอะไร ต้องเก็บกล่องเปล่าที่ระบบเปิดให้ทิ้งด้วย
+   * ไม่งั้นรายการใบเบิกขึ้นการ์ดของเดือนนั้นทั้งที่ยังไม่มีรายการจริงสักแถว (รายงานปัญหา ME-P03)
+   */
+  function leave() {
+    if (!locked) {
+      claim.fuel.filter((r) => !fuelFilled(r)).forEach((r) => removeFuelRow(month, r.id));
+      (claim.other ?? []).filter((r) => !otherFilled(r)).forEach((r) => removeOtherRow(month, r.id));
+    }
+    onClose();
+  }
 
   function send() {
     /*
@@ -308,13 +340,32 @@ function ClaimForm({
           type="button"
           className="iconbtn glass-thin size-[42px] rounded-full"
           aria-label="ย้อนกลับ"
-          onClick={onClose}
+          onClick={leave}
         >
           <ChevronLeftIcon className="size-5" strokeWidth={2.2} />
         </button>
         <div className="text-center">
           <b className="block text-[16.5px] font-bold">{k.name}</b>
-          <small className="text-[12.5px] text-muted-foreground">{thaiMonth(month)}</small>
+          <span className="flex items-center justify-center gap-1">
+            <button
+              type="button"
+              className="grid size-[26px] place-items-center rounded-full text-muted-foreground"
+              aria-label="เดือนก่อนหน้า"
+              onClick={() => setMonth((m) => shiftMonth(m, -1))}
+            >
+              <ChevronLeftIcon className="size-[14px]" strokeWidth={2.4} />
+            </button>
+            <small className="min-w-[108px] text-[12.5px] text-muted-foreground">{thaiMonth(month)}</small>
+            <button
+              type="button"
+              className="grid size-[26px] place-items-center rounded-full text-muted-foreground disabled:opacity-35"
+              aria-label="เดือนถัดไป"
+              disabled={month >= monthKey(bkkNow())}
+              onClick={() => setMonth((m) => shiftMonth(m, 1))}
+            >
+              <ChevronRightIcon className="size-[14px]" strokeWidth={2.4} />
+            </button>
+          </span>
         </div>
         <span />
       </header>
@@ -329,6 +380,24 @@ function ClaimForm({
           </p>
         )}
 
+        {/* ตีกลับแล้วต้องเห็นเหตุผล ไม่งั้นแก้ไม่ถูกจุด — จอคอมมีมาตั้งแต่แรก (รายงานปัญหา ME-P03) */}
+        {claim.status === "ไม่อนุมัติ" && claim.comment && (
+          <p className="mb-2.5 rounded-[14px] border border-destructive/20 bg-[var(--destructive-soft)] px-3.5 py-2.5 text-[12.5px] text-destructive">
+            ผู้อนุมัติตีกลับ: {claim.comment} — แก้ไขแล้วยื่นใหม่ได้
+            {claim.decidedBy ? ` · โดย ${claim.decidedBy}` : ""}
+          </p>
+        )}
+
+        {/* ยื่นไปถึงใคร — ป้ายชุดเดียวกับจอคอม (รายงานปัญหา ME-P03) */}
+        <p className="mb-2.5 px-1 text-[12px] text-muted-foreground">
+          <ApproverNote
+            kind="expense"
+            month={month}
+            ceo={claimNeedsCeo(claim.other ?? [])}
+            kinds={(claim.other ?? []).map((r) => r.kind)}
+          />
+        </p>
+
         {/* ยื่นแล้วต้องเห็นไฟล์ที่ขึ้นระบบจริง ไม่ใช่เห็นแค่ชื่อไฟล์ตอนกรอก (รายงานปัญหา ME-P08) */}
         {claim.id && (
           <DocFiles
@@ -340,6 +409,26 @@ function ClaimForm({
 
         {kind === "fuel" && (
           <div className={`${BOX} mb-2.5`}>
+            {/* ประเภทรถคิดคนละอัตรา จอคอมเลือกได้ มือถือเดิมคิดเป็นรถยนต์เสมอ (รายงานปัญหา ME-P03) */}
+            <span className="mb-1 block text-[12px] text-muted-foreground">ประเภทรถ</span>
+            <div className="mb-3 flex gap-2" role="group" aria-label="ประเภทรถ">
+              {(["car", "bike"] as Vehicle[]).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  disabled={locked}
+                  aria-pressed={(claim.vehicle ?? "car") === v}
+                  className={`h-11 flex-1 rounded-[12px] border-[1.5px] text-[14px] font-bold ${
+                    (claim.vehicle ?? "car") === v
+                      ? "border-primary text-primary"
+                      : "border-border text-muted-foreground"
+                  }`}
+                  onClick={() => setClaimField(month, "vehicle", v)}
+                >
+                  {VEHICLE_LABEL[v]}
+                </button>
+              ))}
+            </div>
             <label className="mb-1 block text-[12px] text-muted-foreground" htmlFor="m-plate">
               ป้ายทะเบียนรถ
             </label>
@@ -391,7 +480,7 @@ function ClaimForm({
         )}
 
         {kind === "fuel" && (
-          <p className="px-1 text-[12px] text-muted-foreground">{k.rate()}</p>
+          <p className="px-1 text-[12px] text-muted-foreground">{k.rate(claim.vehicle ?? "car")}</p>
         )}
         {err && <p className="mt-2 text-center text-[12.5px] text-destructive">{err}</p>}
       </div>
@@ -401,6 +490,21 @@ function ClaimForm({
           <small className="text-[12px] text-muted-foreground">รวมทั้งสิ้น</small>
           <b className="num text-[19px] font-bold">{baht(totalOf(claim, kind))} ฿</b>
         </span>
+        {/* ดึงใบกลับมาแก้ — จอคอมมีปุ่มนี้ มือถือเดิมยื่นแล้วแก้อะไรไม่ได้เลย (รายงานปัญหา ME-P03) */}
+        {claim.status === "รออนุมัติ" && (
+          <button
+            type="button"
+            className="btn glass-thin h-[50px] rounded-[14px] px-5 text-[15px]"
+            onClick={() => {
+              setErr("");
+              void withdrawClaim(month).then((res) => {
+                if (!res.ok) setErr(res.message);
+              });
+            }}
+          >
+            ขอแก้ไข
+          </button>
+        )}
         {!locked && (
           <button
             type="button"

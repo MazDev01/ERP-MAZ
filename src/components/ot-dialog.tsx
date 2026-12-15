@@ -18,6 +18,7 @@ import {
 } from "@/lib/ot-data";
 import { addOtRequest } from "@/lib/ot-store";
 import { settings } from "@/lib/system-settings";
+import { fetchMyPayLock } from "@/lib/supabase/payroll";
 import { ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files";
 import { recordsOfDay } from "@/lib/attendance";
 import {
@@ -116,6 +117,20 @@ export function OtDialog({
   const [picked, setPicked] = useState<File[]>([]);
   const [fileWarn, setFileWarn] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  /*
+   * วันปิดรอบเงินเดือนของตัวเอง — ยื่นโอทีของวันที่ปิดไปแล้วไม่ได้ (รายงานปัญหา ME-P01)
+   * ของเดิมยื่นได้ แต่ผู้อนุมัติกดอนุมัติไม่ได้ ใบจึงค้างในคิวตลอดกาล
+   */
+  const [payLock, setPayLock] = useState("");
+  useEffect(() => {
+    let alive = true;
+    void fetchMyPayLock().then((d) => {
+      if (alive) setPayLock(d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -204,6 +219,9 @@ export function OtDialog({
       if (h > 0 && h < OT_MIN_HOURS)
         problems.push(`${tag}โอทีขั้นต่ำ ${OT_MIN_HOURS.toFixed(2)} ชั่วโมง — ช่วงที่เลือกได้ ${h.toFixed(2)} ชั่วโมง`);
       /* เพดานชั่วโมงต่อใบ — ฐานข้อมูลไม่รับอยู่แล้ว ต้องเตือนก่อนกดส่ง (รายงานปัญหา ME-P05) */
+      /* วันที่ปิดรอบเงินเดือนไปแล้ว — ฐานข้อมูลไม่รับ ต้องบอกก่อนกดส่ง (รายงานปัญหา ME-P01) */
+      if (payLock && d <= payLock)
+        problems.push(`${tag}วันนี้อยู่ในรอบเงินเดือนที่ปิดจ่ายไปแล้ว (ถึง ${thaiDate(payLock)}) ยื่นย้อนหลังไม่ได้`);
       if (otMax > 0 && h > otMax)
         problems.push(`${tag}ช่วงที่ขอยาว ${h.toFixed(2)} ชั่วโมง เกินเพดาน ${otMax} ชั่วโมงต่อใบ — ตรวจว่าสลับเวลาเริ่มกับเวลาเลิกหรือเปล่า`);
     }

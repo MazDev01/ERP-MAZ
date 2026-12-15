@@ -90,3 +90,17 @@ export async function fetchPayrollLines(
   if (error || !Array.isArray(data)) return [];
   return (data as Record<string, unknown>[]).map(toLine);
 }
+
+/*
+ * วันสุดท้ายของรอบเงินเดือนที่ปิดจ่ายไปแล้วของ "ตัวเอง" (รายงานปัญหา ME-P01)
+ *
+ * พนักงานอ่านตาราง payruns ไม่ได้ (เป็นเงินเดือนทั้งบริษัท) จึงถามผ่านฟังก์ชัน
+ * my_pay_lock ที่คืนแค่วันที่ หน้าจอเอาไว้กันไม่ให้เลือกวันที่ยื่นไปก็ค้างในคิว
+ * คืนค่าว่างเมื่อยังไม่ปิดรอบไหนเลย หรือยังไม่ได้ต่อฐานข้อมูล
+ */
+export async function fetchMyPayLock(): Promise<string> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return "";
+  const { data, error } = await sb.rpc("my_pay_lock");
+  return error || typeof data !== "string" ? "" : data;
+}
