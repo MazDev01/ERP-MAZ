@@ -14,7 +14,7 @@
 import { ConfirmDialog } from "./confirm-dialog";
 import { HrUnlockPanel } from "./hr-unlock-panel";
 import { useMemo, useState } from "react";
-import { thaiDate } from "@/lib/format";
+import { thaiDate, todayIso } from "@/lib/format";
 import {
   HR_ACC_STATUS,
   HR_EMPTYPE,
@@ -502,7 +502,7 @@ function NewAccountDialog({
     if (taken.includes(u)) return setWarn("ชื่อผู้ใช้นี้มีคนใช้แล้ว");
     if (!roles.length) return setWarn("ตำแหน่งนี้ยังไม่ได้กำหนดเมนู — แก้ตำแหน่งที่หน้าข้อมูลพนักงานก่อน");
     setBusy(true);
-    void createAccount(emp.id, u, new Date().toISOString().slice(0, 10), roles, pass).then((res) => {
+    void createAccount(emp.id, u, todayIso(), roles, pass).then((res) => {
       setBusy(false);
       if (!res.ok) return setWarn(res.message);
       onClose();
