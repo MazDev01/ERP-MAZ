@@ -9,7 +9,7 @@
  */
 
 import { Time24Input } from "./time24-input";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { HR_OT_DIVISOR } from "@/lib/hr-data";
 import { AdminHead, Card, Input2, inputCls } from "./admin-ui";
 import { AreaMap } from "./area-map";
@@ -58,6 +58,28 @@ function statusOf(list: AttChange[], h: AttChange) {
     : { label: "ใช้ก่อนหน้า", cls: "bg-muted text-muted-foreground" };
 }
 
+/*
+ * ข้อความ "บันทึกแล้ว" เก็บไว้นอกหน้า เพราะทันทีที่ค่าตั้งเปลี่ยน app-shell เปลี่ยน key
+ * ของหน้าที่แสดงอยู่ หน้านี้จึงถูกสร้างใหม่และ state ที่เพิ่งตั้งหายไปก่อนได้วาด
+ * อาการ: กดบันทึกแล้วไม่มีข้อความยืนยันสีเขียวขึ้นเลย (รายงานปัญหา ATT-P19 ข้อ 4)
+ */
+let doneMsg = "";
+const doneSubs = new Set<() => void>();
+function setDoneMsg(v: string) {
+  doneMsg = v;
+  doneSubs.forEach((f) => f());
+}
+function useDoneMsg() {
+  return useSyncExternalStore(
+    (f) => {
+      doneSubs.add(f);
+      return () => void doneSubs.delete(f);
+    },
+    () => doneMsg,
+    () => "",
+  );
+}
+
 export function AdminAttendancePage() {
   const s = useSystemSettings();
   const areas = useAreaSettings();
@@ -91,12 +113,14 @@ export function AdminAttendancePage() {
     ...pinNow,
   };
   const [showXY, setShowXY] = useState(false);
-  const [done, setDone] = useState("");
+  const done = useDoneMsg();
   const [at, setAt] = useState(() => (minAt && minAt > todayIso() ? minAt : todayIso()));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
   const set = <K extends keyof Draft>(k: K, v: string) => {
+    /* แก้ค่าต่อ = ข้อความยืนยันของรอบก่อนหมดอายุ */
+    if (doneMsg) setDoneMsg("");
     if (k === "lat" || k === "lng" || k === "m") setPin({ ...pinNow, [k]: v });
     else sched.setDraft({ ...sched.draft, [k]: v });
   };
@@ -121,7 +145,7 @@ export function AdminAttendancePage() {
     rate.cancel();
     setPin(null);
     setErr("");
-    setDone("");
+    setDoneMsg("");
   }
 
   async function here() {
@@ -165,7 +189,7 @@ export function AdminAttendancePage() {
       const res = await saveWorkplace({ ...place, lat, lng, radius });
       if (!res.ok) {
         setBusy(false);
-        setDone("");
+        setDoneMsg("");
         setErr(`บันทึกจุดลงเวลาไม่สำเร็จ: ${res.message}`);
         return;
       }
@@ -180,7 +204,7 @@ export function AdminAttendancePage() {
       const res = await saveAttFrom(at, times, { lat, lng, radius }, note);
       if (!res.ok) {
         setBusy(false);
-        setDone("");
+        setDoneMsg("");
         setErr(`บันทึกชุดเวลาไม่สำเร็จ: ${res.message}`);
         return;
       }
@@ -203,7 +227,7 @@ export function AdminAttendancePage() {
         const fix = await saveAttFrom(today, nowTimes, { lat, lng, radius }, nowNote);
         if (!fix.ok) {
           setBusy(false);
-          setDone("");
+          setDoneMsg("");
           setErr(`บันทึกรัศมีของวันนี้ไม่สำเร็จ: ${fix.message}`);
           return;
         }
@@ -228,7 +252,7 @@ export function AdminAttendancePage() {
         const res = await saveSection("schedule", keep);
         if (!res.ok) {
           setBusy(false);
-          setDone("");
+          setDoneMsg("");
           setErr(`บันทึกไม่สำเร็จ: ${res.message}`);
           return;
         }
@@ -240,7 +264,7 @@ export function AdminAttendancePage() {
     if (rate.dirty) await rate.save();
     setBusy(false);
     setErr("");
-    setDone(
+    setDoneMsg(
       !(timesDirty || pinDirty)
         ? "บันทึกแล้ว"
         : at <= todayIso()
