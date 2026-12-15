@@ -214,6 +214,22 @@ export function usePunchesByEmp() {
   return useSyncExternalStore(subscribeRecords, getByEmpSnapshot, () => EMPTY_BY_EMP);
 }
 
+/*
+ * การตอกบัตรของทุกคนมาถึงหรือยัง
+ *
+ * วันขาดงานคิดจากการตอกบัตร ถ้าคิดเงินเดือนตอนข้อมูลยังไม่มา ยอดจะยังไม่หักวันขาดงาน
+ * หน้าที่เปิดจากลิงก์ตรงจึงเห็นยอดไม่ตรงกับฝ่ายบุคคล (รายงานปัญหา HRM-P03)
+ */
+function allPunchesReady() {
+  if (!hasBackend) return true;
+  loadRemoteAll();
+  return remoteByEmp !== null;
+}
+
+export function useAllPunchesReady() {
+  return useSyncExternalStore(subscribeRecords, allPunchesReady, () => !hasBackend);
+}
+
 function getAllSnapshot(): Record<Role, PunchRecord[]> {
   if (hasBackend) {
     loadRemoteAll();

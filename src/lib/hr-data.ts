@@ -849,7 +849,9 @@ export type LateRow = { d: string; min: number; was?: number };
    over   = วันลาที่เกินสิทธิ์ของประเภทที่รับค่าจ้าง — นับเป็นขาดงาน (SRS 1.5 · ฐานข้อมูลรอบที่ 94)
    ลาคลอดส่วนที่เกินวันที่บริษัทจ่ายก็เข้ากอง over เพราะเป็นประเภทที่รับค่าจ้าง
    (เจ้าของตัดสิน 6 ต.ค. 2569 — ลาคลอดบริษัทจ่าย 45 วันแรก ที่เหลือประกันสังคมจ่าย) */
-export type LeaveRow = { d: string; type: LeaveKind; span: "full" | "half"; hours?: number; no?: string; unpaid?: boolean; over?: boolean };
+/* lt = ประเภทการลาตามใบจริง (ลาคลอด · ลาไม่รับค่าจ้าง ฯลฯ) — type เป็นกลุ่มสามกลุ่มของตารางเวลาทำงาน
+   รายงานฝ่ายบุคคลต้องแยกลาคลอดกับลาไม่รับค่าจ้างออกมาให้เห็น (รายงานปัญหา HRM-P15) */
+export type LeaveRow = { d: string; type: LeaveKind; lt?: string; span: "full" | "half"; hours?: number; no?: string; unpaid?: boolean; over?: boolean };
 export type OtRow = { d: string; h: number; kind: OtKind; was?: number; no?: string };
 /* absent = ฝ่ายบุคคลตรวจแล้วสรุปว่า "ขาดงานจริง" → หักเต็มวัน (เจ้าของตัดสิน 6 ต.ค. 2569)
    ไม่ติดธง = ตรวจแล้วมาทำงานจริง (ลืมตอกบัตร) ไม่หักเงิน */

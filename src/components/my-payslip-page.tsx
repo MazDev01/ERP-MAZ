@@ -17,6 +17,7 @@ import { useRef, useState } from "react";
 import { pdfName, savePdf } from "@/lib/pdf";
 import { baht, thaiDate, thaiMonth } from "@/lib/format";
 import {
+  ceilingOf,
   cutOf,
   dailyRateIn,
   extraOf,
@@ -34,6 +35,7 @@ import {
 import { countDownload, countView, useHr } from "@/lib/hr-store";
 import { ROLE_EMPLOYEE, useComSource, useHrTime, useMySlipLines } from "@/lib/hr-link";
 import { downloadCsv, toCsv } from "@/lib/report-export";
+import { settings } from "@/lib/system-settings";
 import { useRole } from "@/lib/role";
 import { useMyEmpNo, useStaffEmployeeId } from "@/lib/staff-identity";
 import { Sheet } from "./lead-dialogs";
@@ -363,11 +365,12 @@ function SlipDialog({
 }) {
   const c = hrCycle(row.month);
   const x = row.line;
+  /* ทุกบรรทัดต้องตรงกับใบที่ฝ่ายบุคคลเปิดดู ไม่งั้นสองฝั่งคุยกันคนละใบ (รายงานปัญหา HRM-P27)
+     คนจ่ายรายวันขึ้น "ค่าจ้าง N วัน (อัตรา)" เสมอ แม้รอบนั้นไม่มีวันมาทำงาน */
+  const cap = ceilingOf(row.month);
   const earn: [string, number][] = [
     [
-      row.day && x.days
-        ? `ค่าจ้าง ${x.days} วัน (${baht(x.rate)} บาทต่อวัน)`
-        : "เงินเดือน",
+      row.day ? `ค่าจ้าง ${x.days} วัน (${baht(x.rate)} บาทต่อวัน)` : "เงินเดือน",
       x.base,
     ],
     ["ค่าล่วงเวลา", x.ot],
@@ -385,11 +388,17 @@ function SlipDialog({
    * รายการปรับปรุงลงเป็นยอดที่ถูกหักไป (-amt) ติดลบคือรายการที่คืนกลับเข้ายอด
    */
   const cuts: [string, number][] = [
-    ["ประกันสังคม", x.ss],
+    /* บอกฐานประกันสังคมเหมือนใบของฝ่ายบุคคล พนักงานจะได้ตรวจตัวเลขเองได้ (HRM-P27) */
+    [
+      `ประกันสังคม ${settings().rates.socialSecurity}% (ฐาน ${baht(cap.floor)} – ${baht(cap.ceiling)})`,
+      x.ss,
+    ],
     ["หักมาสาย", x.late],
-    /* ยอดสุทธิหักสองอย่างนี้ไปแล้ว สลิปต้องมีบรรทัดให้พนักงานตรวจได้ (ATT-P13) */
-    [x.absentDays ? `หักขาดงาน ${x.absentDays} วัน` : "หักขาดงาน", x.absent ?? 0],
-    [x.unpaidDays ? `หักลาไม่รับค่าจ้าง ${x.unpaidDays} วัน` : "หักลาไม่รับค่าจ้าง", x.unpaid ?? 0],
+    /* ขาดงานและลาไม่รับค่าจ้างขึ้นเฉพาะรอบที่มีจริง เหมือนใบของฝ่ายบุคคล (HRM-P27) */
+    ...(x.absent ? ([[`หักขาดงาน ${x.absentDays} วัน`, x.absent]] as [string, number][]) : []),
+    ...(x.unpaid
+      ? ([[`หักลาไม่รับค่าจ้าง ${x.unpaidDays} วัน`, x.unpaid]] as [string, number][])
+      : []),
     ...(x.adjust && x.adjust.length
       ? x.adjust.map((a): [string, number] => [`รายการปรับปรุงอื่น · ${a.why}`, -a.amt || 0])
       /* -0 ไม่ใช่ตัวเลขที่คนอ่านออก บังคับให้เป็น 0 ก่อนพิมพ์ */
@@ -402,12 +411,15 @@ function SlipDialog({
   const [saving, setSaving] = useState(false);
   const [pdfError, setPdfError] = useState("");
 
+  /* ชื่อเอกสารตามกลุ่มจ่าย — รายวันเรียก "สลิปค่าจ้าง" (HRM-P27) */
+  const slipName = row.day ? "สลิปค่าจ้าง" : "สลิปเงินเดือน";
+
   function download() {
     countDownload(row.month, emp.id);
     downloadCsv(
-      `สลิปเงินเดือน-${row.month}-${emp.id}.csv`,
+      `${slipName}-${row.month}-${emp.id}.csv`,
       toCsv([
-        ["สลิปเงินเดือน", thaiMonth(row.month)],
+        [slipName, thaiMonth(row.month)],
         ["ชื่อ", emp.name],
         ["รหัสพนักงาน", emp.id],
         ["ตำแหน่ง", hrPos(emp.pos).label],
@@ -430,7 +442,8 @@ function SlipDialog({
 
   return (
     <Sheet
-      title={`สลิปเงินเดือน ${thaiMonth(row.month)}`}
+      /* รายวันเรียก "สลิปค่าจ้าง" ทั้งเมนู แถบบน และหัวกล่อง ต้องตรงกัน (HRM-P27 · ME-SLP-03) */
+      title={`${row.day ? "สลิปค่าจ้าง" : "สลิปเงินเดือน"} ${thaiMonth(row.month)}`}
       wide
       onClose={onClose}
       footer={
@@ -451,7 +464,7 @@ function SlipDialog({
               setSaving(true);
               setPdfError("");
               countDownload(row.month, emp.id);
-              const res = await savePdf(slip.current, pdfName(["สลิปเงินเดือน", thaiMonth(row.month), emp.name]));
+              const res = await savePdf(slip.current, pdfName([slipName, thaiMonth(row.month), emp.name]));
               setSaving(false);
               if (!res.ok) setPdfError(`ดาวน์โหลดไม่สำเร็จ: ${res.error}`);
             }}

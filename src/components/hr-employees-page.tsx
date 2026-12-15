@@ -57,6 +57,7 @@ import {
   type HrState,
 } from "@/lib/hr-store";
 import { optionsOf } from "@/lib/options";
+import { myEmpNo } from "@/lib/staff-identity";
 import { useFindParam } from "@/lib/deep-link";
 import { ChevronDownIcon, MailIcon, PhoneIcon, PlusIcon, SearchIcon } from "./icons";
 import { Sheet } from "./lead-dialogs";
@@ -675,6 +676,9 @@ function EditDialog({ emp, today, onClose }: { emp: Employee; today: string; onC
   const addSex = useAddOption({ list: "sex" }, (v) => setF((x) => ({ ...x, sex: v })));
   /* ชื่อคนที่ล็อกอินอยู่จริง (รอบที่ 163) */
   const me = useProfile();
+  /* แฟ้มของตัวเอง — ปรับเงินเดือนและตำแหน่งให้ตัวเองไม่ได้ ฐานข้อมูลก็กันไว้อีกชั้น
+     (เวลาทำงานกับวันลาก็กันแบบเดียวกันอยู่แล้ว · รายงานปัญหา HRM-P04) */
+  const isSelf = Boolean(myEmpNo()) && emp.id === myEmpNo();
   const [salary, setSalary] = useState(commaInput(String(cur.salary)));
   const [posAt, setPosAt] = useState("");
   const [posNote, setPosNote] = useState("");
@@ -873,9 +877,18 @@ function EditDialog({ emp, today, onClose }: { emp: Employee; today: string; onC
           </div>
 
           <h4 className="mt-4 mb-2 text-[12.5px] font-semibold">ปรับตำแหน่ง / เงินเดือน</h4>
+          {isSelf && (
+            <p className="mb-2 rounded-[11px] border border-border bg-muted/50 px-3.5 py-2.5 text-[12.5px] text-muted-foreground">
+              แฟ้มของคุณเอง — ปรับตำแหน่งหรือเงินเดือนของตัวเองไม่ได้ ให้ผู้บริหารเป็นคนทำให้
+            </p>
+          )}
           <div className="grid gap-3.5 sm:grid-cols-2">
             <Field label="ตำแหน่ง">
-              <Select value={pos} onChange={(e) => addPos.pick(e.target.value) || setPos(e.target.value as PosKey)}>
+              <Select
+                value={pos}
+                disabled={isSelf}
+                onChange={(e) => addPos.pick(e.target.value) || setPos(e.target.value as PosKey)}
+              >
                 {hrDepts().map((d) => (
                   <optgroup key={d.v} label={d.label}>
                     {hrPositions().filter((x) => x.dept === d.v).map((x) => (
@@ -899,6 +912,7 @@ function EditDialog({ emp, today, onClose }: { emp: Employee; today: string; onC
                       <button
                         key={x.v}
                         type="button"
+                        disabled={isSelf}
                         aria-pressed={on}
                         className={`btn btn-mini ${on ? "solid btn-solid" : "glass-thin"}`}
                         onClick={() =>
@@ -913,7 +927,12 @@ function EditDialog({ emp, today, onClose }: { emp: Employee; today: string; onC
             </Field>
             {addPos.dialog}
             <Field label="เงินเดือน (บาท)">
-              <Input inputMode="decimal" value={salary} onChange={(e) => setSalary(commaInput(e.target.value))} />
+              <Input
+                inputMode="decimal"
+                value={salary}
+                disabled={isSelf}
+                onChange={(e) => setSalary(commaInput(e.target.value))}
+              />
             </Field>
             {posChanged && (
               <>

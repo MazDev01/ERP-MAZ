@@ -48,11 +48,21 @@ export async function callerAuthId(): Promise<string | null> {
   return (await sb.auth.getUser()).data.user?.id ?? null;
 }
 
+/*
+ * ใครสั่งงานจัดการบัญชีได้ — ฝ่ายบุคคล และผู้บริหาร
+ *
+ * ของเดิมรับจากฝ่ายบุคคลอย่างเดียว พอมีฝ่ายบุคคลคนเดียวและเขาแก้บัญชีตัวเองไม่ได้
+ * ก็ไม่มีใครรีเซ็ตรหัสหรือแก้เมนูของบัญชีนั้นได้เลย ทั้งที่ข้อความบอกให้ "ผู้บริหารทำแทน"
+ * (รายงานปัญหา HRM-P05) · ด่านจริงอยู่ที่ can_set_account ในฐานข้อมูลอีกชั้น
+ */
 async function hrCaller(): Promise<string | null> {
   const sb = await serverSupabase();
   if (!sb) return null;
-  const { data } = await sb.rpc("has_role", { r: "hr" });
-  if (data !== true) return null;
+  const [hr, ceo] = await Promise.all([
+    sb.rpc("has_role", { r: "hr" }),
+    sb.rpc("has_role", { r: "ceo" }),
+  ]);
+  if (hr.data !== true && ceo.data !== true) return null;
   return (await sb.auth.getUser()).data.user?.id ?? null;
 }
 

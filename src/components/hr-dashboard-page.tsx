@@ -303,8 +303,13 @@ function RecentStarters({ active }: { active: Employee[] }) {
             </span>
             <span className="min-w-0 flex-1">
               <b className="block truncate text-[13px] font-semibold">{e.name}</b>
+              {/* จอราว 1280 พิกเซลบรรทัดเดียวถูกตัดเป็น "…" จนอ่านวันเริ่มงานไม่ได้
+                  แยกวันเริ่มงานมาอีกบรรทัด ตำแหน่งยาวค่อยตัด (รายงานปัญหา HRM-P31) */}
               <em className="block truncate text-[11.5px] text-muted-foreground not-italic">
-                {hrPos(e.pos).label} · {HR_EMPTYPE[e.type].label} · เริ่ม {thaiDate(e.startedAt)}
+                {hrPos(e.pos).label} · {HR_EMPTYPE[e.type].label}
+              </em>
+              <em className="num block text-[11.5px] whitespace-nowrap text-muted-foreground not-italic">
+                เริ่ม {thaiDate(e.startedAt)}
               </em>
             </span>
           </li>

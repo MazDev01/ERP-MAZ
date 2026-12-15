@@ -45,7 +45,7 @@ import {
   type PayApproval,
   closedIn,
 } from "./hr-data";
-import { bkkStamp, todayIso } from "./format";
+import { bkkStamp, thaiMonth, todayIso } from "./format";
 import { requirePasswordReset, restoreAccount, suspendAccount } from "./accounts";
 import { refreshRecords } from "./attendance-store";
 import { createPersistedStore } from "./persisted-store";
@@ -84,6 +84,7 @@ import {
 import {
   PAYRUN_REASON,
   closePayrunRemote,
+  countSlipRead,
   decidePayrollRemote,
   fetchPayApprovals,
   fetchPayruns,
@@ -276,10 +277,15 @@ function loadPeople() {
  * รอบจ่าย การอนุมัติของ CEO และสลิป — อ่านพร้อมกันเพราะอยู่หน้าเดียวกัน
  * และต้องเห็นตรงกันเสมอ (ยอดที่ CEO อนุมัติ = ยอดที่ปิดรอบ = ยอดบนสลิป)
  */
-function loadPay() {
-  if (!live || loadingPay || runs !== null) return;
+/* คำขอที่กำลังวิ่งอยู่ — คนที่สั่งปิดรอบต้องรอผลจริงก่อน
+   ไม่งั้นป้ายเด้งกลับเป็น "ยังไม่ได้ส่งให้ CEO อนุมัติ" อยู่หลายวินาที (รายงานปัญหา HRM-P32) */
+let payWait: Promise<void> | null = null;
+
+function loadPay(): Promise<void> {
+  if (!live) return Promise.resolve();
+  if (loadingPay || runs !== null) return payWait ?? Promise.resolve();
   loadingPay = true;
-  void afterSignIn()
+  payWait = afterSignIn()
     .then((ok) =>
       ok
         ? Promise.all([fetchPayruns(), fetchPayApprovals(), fetchSlips()])
@@ -301,15 +307,17 @@ function loadPay() {
       loadingPay = false;
       tell();
     });
+  return payWait;
 }
 
 /** สั่งอ่านรอบจ่ายใหม่ — เรียกหลังส่งให้ CEO ปิดรอบ หรือออกสลิป */
-export function refreshPayruns() {
-  if (!live) return;
+export function refreshPayruns(): Promise<void> {
+  if (!live) return Promise.resolve();
   runs = null;
   approvals = null;
   slips = null;
-  loadPay();
+  payWait = null;
+  return loadPay();
 }
 
 /** สั่งอ่านรอบเวลาทำงานใหม่ — เรียกหลังปิดหรือเปิดรอบ */
@@ -616,7 +624,7 @@ async function changeTypeThenStep(
   row: { at: string; pos: string; salary: number; note: string },
 ): Promise<EmpResult> {
   const res = await saveEmployee(id, { type: to });
-  if (!res.ok) return { ok: false, message: empSay(res.reason) };
+  if (!res.ok) return { ok: false, message: empSay(res.reason, res.detail) };
   const step = await addSalaryStep(id, row, false);
   if (!step.ok) await saveEmployee(id, { type: from });
   refreshEmployees();
@@ -948,8 +956,25 @@ export async function updateEmpProfile(
 ): Promise<EmpResult> {
   if (live) {
     const res = await saveEmployee(id, profile as Partial<Employee>, by);
+    if (!res.ok) {
+      refreshEmployees();
+      return { ok: false, message: empSay(res.reason, res.detail) };
+    }
+    /*
+     * ติ๊กควบตำแหน่งเพิ่ม → บัญชีของคนนั้นต้องได้เมนูของตำแหน่งใหม่ด้วย
+     * ของเดิมทำเฉพาะตอนไม่มีฐานข้อมูล ต่อจริงแล้วบทบาทไม่เคยเพิ่มให้เลย
+     * ฝ่ายบุคคลต้องไปเพิ่มเองที่หน้าตั้งค่าระบบ (รายงานปัญหา HRM-P06)
+     * เติมเฉพาะที่ขาด ไม่ถอดของที่ตั้งเองไว้ และไม่เกินจำนวนที่ควบได้
+     */
+    const now = snapshot().emp.find((e) => e.id === id);
+    if (now?.account) {
+      const has = accountRoles(now.account);
+      const want = { ...now, ...profile } as Employee;
+      const add = rolesOfEmployee(want).filter((r) => !has.includes(r));
+      if (add.length) await setAccountRoles(id, [...has, ...add].slice(0, HR_MAX_ROLES));
+    }
     refreshEmployees();
-    return res.ok ? { ok: true } : { ok: false, message: empSay(res.reason) };
+    return { ok: true };
   }
   store.update((s) => ({
     ...s,
@@ -1404,7 +1429,16 @@ function paySay(reason: string) {
 /** ผลของการเขียนทะเบียนพนักงาน — เหมือนกันทุกปุ่มในหน้าฝ่ายบุคคล */
 export type EmpResult = { ok: true } | { ok: false; message: string };
 
-function empSay(reason: string) {
+function empSay(reason: string, detail?: string) {
+  /* ด่านรอบจ่าย — บอกไปเลยว่าติดรอบไหน ผู้ใช้จะได้รู้ว่าต้องไปปิดรอบอะไรก่อน (HRM-P18) */
+  if (reason === "pay_group_locked" && detail?.trim()) {
+    const months = detail
+      .split(",")
+      .map((m) => thaiMonth(m.trim()))
+      .filter(Boolean)
+      .join(" · ");
+    if (months) return `${EMP_REASON.pay_group_locked_detail}${months}`;
+  }
   return EMP_REASON[reason] ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง";
 }
 
@@ -1464,7 +1498,8 @@ export async function closePayrun(
 ): Promise<EmpResult> {
   if (live) {
     const res = await closePayrunRemote(month, group, sum, lines ?? [], basis);
-    refreshPayruns();
+    /* รอรอบจ่ายชุดใหม่ให้มาถึงก่อนค่อยบอกว่าเสร็จ — ป้ายจะได้ไม่เด้งกลับ (HRM-P32) */
+    await refreshPayruns();
     if (res.ok) return { ok: true };
     const extra =
       res.reason === "negative_net" && res.names?.length
@@ -1689,12 +1724,22 @@ export async function unpublishSlips(
  * ไม่ใช่พนักงานเจ้าของสลิป การนับรวมกันจะทำให้ประวัติการเข้าถึงอ่านไม่ได้
  */
 export function countView(month: string, id: string) {
+  /* ต่อฐานข้อมูลแล้วให้ฐานข้อมูลนับ — นับเฉพาะของตัวเอง และเฉพาะรอบที่เผยแพร่แล้ว
+     ของเดิมนับไว้ในเครื่องอย่างเดียว ฝ่ายบุคคลจึงเห็น 0 เสมอ (รายงานปัญหา HRM-P16) */
+  if (live) {
+    void countSlipRead(month, "view").then(refreshPayruns);
+    return;
+  }
   editSlip(month, (sp) =>
     sp.published ? { ...sp, views: { ...sp.views, [id]: (sp.views[id] ?? 0) + 1 } } : sp,
   );
 }
 
 export function countDownload(month: string, id: string) {
+  if (live) {
+    void countSlipRead(month, "download").then(refreshPayruns);
+    return;
+  }
   editSlip(month, (sp) =>
     sp.published
       ? { ...sp, downloads: { ...sp.downloads, [id]: (sp.downloads[id] ?? 0) + 1 } }
