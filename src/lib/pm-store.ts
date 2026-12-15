@@ -57,6 +57,7 @@ import {
   type PmData,
 } from "./supabase/pm";
 import { sbMarkJobsDelivered } from "./supabase/crm";
+import { sbInvitableStaff } from "./supabase/roster";
 
 /* ─── ร่างแผนงานที่ยังไม่ยืนยัน ─────────────────────────────────────
  * เฟสและงานย่อยระหว่างวางแผน เก็บรูปเดียวกับกระดานในหน้าจัดคิวงาน
@@ -525,6 +526,47 @@ if (typeof window !== "undefined") {
 /** ทีมงานสำหรับหน้าจอ — ซิงก์จากทะเบียนฝ่ายบุคคลแล้ว */
 export function useTeam() {
   return usePm().team;
+}
+
+/*
+ * รายชื่อเพื่อนร่วมงานที่ชวนเข้านัดได้ (PRS-P02)
+ * บัญชีทีมก่อนการขายอ่านทะเบียนได้แค่แถวตัวเอง จึงดึงรายชื่อย่อผ่าน RPC invitable_staff
+ * แล้วกรองเหลือเฉพาะสายผลิตงานด้วย TEAM_ROLES_BY_POSITION เหมือน teamFrom
+ * โหมดเดโม (ไม่ต่อฐานข้อมูล) ใช้ทีมในสโตร์ตามเดิม
+ */
+let rosterCache: Member[] | null = null;
+let rosterLoading = false;
+const rosterSubs = new Set<() => void>();
+function loadRoster() {
+  if (!live || rosterCache || rosterLoading) return;
+  rosterLoading = true;
+  sbInvitableStaff().then(
+    (rows) => {
+      rosterCache = rows
+        .filter((r) => TEAM_ROLES_BY_POSITION[r.posKey])
+        .map((r) => ({ id: r.id, name: r.name, roles: TEAM_ROLES_BY_POSITION[r.posKey], load: 0 }));
+      rosterLoading = false;
+      rosterSubs.forEach((f) => f());
+    },
+    () => {
+      rosterLoading = false;
+    },
+  );
+}
+const EMPTY_ROSTER: Member[] = [];
+export function useInvitableStaff(): Member[] {
+  const team = useTeam();
+  const roster = useSyncExternalStore(
+    (cb) => {
+      rosterSubs.add(cb);
+      loadRoster();
+      return () => void rosterSubs.delete(cb);
+    },
+    () => rosterCache,
+    () => null,
+  );
+  /* ต่อฐานข้อมูล: ใช้รายชื่อจริงจาก RPC (ยังโหลดไม่เสร็จ = ว่างไว้ ไม่โชว์ชื่อตัวอย่างเก่า) */
+  return live ? (roster ?? EMPTY_ROSTER) : team;
 }
 
 export function memberOf(id: string) {
