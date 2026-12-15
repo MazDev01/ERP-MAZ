@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CLAIM_STATUS,
   VEHICLE_LABEL,
@@ -57,6 +57,10 @@ import {
   TrashIcon,
 } from "./icons";
 import { ApproverNote } from "./approver-note";
+import { fetchMyPayLock } from "@/lib/supabase/payroll";
+import { DocFiles } from "./doc-files";
+import { fetchApprover } from "@/lib/supabase/approver";
+import { ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files";
 import { ExpenseMobile } from "./expense-mobile";
 
 import { DateField } from "./thai-date-picker";
@@ -74,6 +78,20 @@ export function ExpensePage() {
   const [tried, setTried] = useState(false);
   /* เหตุที่ฐานข้อมูลไม่รับ — ขึ้นในกล่องเดียวกับที่กรอกไม่ครบ ผู้ใช้มองที่เดียว */
   const [failed, setFailed] = useState("");
+  /*
+   * วันปิดรอบเงินเดือนของตัวเอง — เดือนที่ปิดจ่ายไปแล้วยื่นใบเบิกไม่ได้ (รายงานปัญหา ME-P01)
+   * ของเดิมย้อนเดือนไปได้ไม่จำกัดแล้วยื่นได้ แต่ผู้อนุมัติกดอนุมัติไม่ได้ ใบค้างในคิว
+   */
+  const [payLock, setPayLock] = useState("");
+  useEffect(() => {
+    let alive = true;
+    void fetchMyPayLock().then((d) => {
+      if (alive) setPayLock(d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const month = monthKey(view);
   const claim = useMemo(() => claimOf(claims, month), [claims, month]);
@@ -88,9 +106,15 @@ export function ExpensePage() {
   /* ใบนี้มีคนอนุมัติไหม — ผู้อนุมัติที่ตั้งไว้เป็นคนเดียวกับผู้ยื่นก็เท่ากับไม่มี */
   const noApprover = hasNoApprover(useRole(), "expense", useApprovalRoute());
   const check = checkClaim(claim);
-  const reasons = noApprover
-    ? [...check.reasons, "ใบนี้ยังไม่มีผู้อนุมัติ — ให้ผู้ดูแลระบบแก้สายอนุมัติก่อน"]
-    : check.reasons;
+  /* เดือนนี้อยู่ในรอบที่ปิดจ่ายไปแล้ว — ยื่นไปฐานข้อมูลก็ไม่รับ (รายงานปัญหา ME-P01) */
+  const monthClosed = !!payLock && `${month}-01` <= payLock;
+  const reasons = [
+    ...check.reasons,
+    ...(noApprover ? ["ใบนี้ยังไม่มีผู้อนุมัติ — ให้ผู้ดูแลระบบแก้สายอนุมัติก่อน"] : []),
+    ...(monthClosed && !locked
+      ? [`เดือนนี้อยู่ในรอบเงินเดือนที่ปิดจ่ายไปแล้ว (ถึง ${thaiDate(payLock)}) ยื่นย้อนหลังไม่ได้`]
+      : []),
+  ];
   const shown = failed ? [...reasons, failed] : reasons;
   /* ใบที่มีค่าใช้จ่ายอื่นปน ต้องขึ้นผู้บริหารทั้งใบ (รอบที่ 149) — บอกไว้ก่อนกดยื่น */
   const toCeo = claimNeedsCeo(claim.other ?? []);
@@ -125,6 +149,8 @@ export function ExpensePage() {
     void submitClaim(month).then((res) => {
       if (!res.ok) return setFailed(res.message);
       setTried(false);
+      /* ไฟล์แนบขึ้นไม่สำเร็จต้องบอก ไม่ใช่หายเงียบ (รายงานปัญหา ME-P08) */
+      if (res.fileWarn) setFailed(res.fileWarn);
     });
   }
 
@@ -226,10 +252,20 @@ export function ExpensePage() {
       )}
 
       {claim.status === "รออนุมัติ" && (
-        <p className="no-print rounded-xl border border-[var(--warning)]/20 bg-[var(--warning-soft)] px-4 py-3 text-sm text-[var(--warning)]">
+        /* มือถือมีแถบของตัวเองพร้อมปุ่ม "ขอแก้ไข" แล้ว — ข้อความนี้ชี้ไปที่ปุ่มของจอคอม (รายงานปัญหา ME-P03) */
+        <p className="no-print max-md:hidden rounded-xl border border-[var(--warning)]/20 bg-[var(--warning-soft)] px-4 py-3 text-sm text-[var(--warning)]">
           ยื่นแล้วเมื่อ {thaiStamp(claim.submittedAt)} · แก้ไม่ได้จนกว่าจะกด “ขอแก้ไข”
           เพื่อดึงกลับมาเป็นร่าง
         </p>
+      )}
+
+      {/* ยื่นแล้วต้องเห็นไฟล์ที่แนบขึ้นระบบจริง ไม่ใช่เห็นแค่ชื่อไฟล์ตอนกรอก (รายงานปัญหา ME-P08) */}
+      {claim.id && (
+        <DocFiles
+          kind="expense"
+          claimId={claim.id}
+          className="no-print flex flex-wrap items-center gap-1.5 px-1 text-[12px] max-md:hidden"
+        />
       )}
 
       {/* ใบที่มีค่าใช้จ่ายอื่นปน ต้องขึ้นผู้บริหารทั้งใบ (รอบที่ 149 · BusinessRules ฉบับ 2) */}
@@ -254,7 +290,9 @@ export function ExpensePage() {
         </div>
       )}
 
-      <section className="panel glass flex flex-col max-md:hidden!">
+      {/* print-flex: กระดาษ A4 แนวตั้งแคบกว่าเบรกพอยต์ md แบบฟอร์มทั้งใบ (รวมช่องเซ็น)
+          จึงหายตอนพิมพ์ เหลือแต่การ์ดแบบมือถือ (รายงานปัญหา ME-P16) */}
+      <section className="panel glass print-flex flex flex-col max-md:hidden!">
         <div className="strip no-print">
           <div className="tabs">
             <button type="button" className="on">
@@ -288,7 +326,9 @@ export function ExpensePage() {
             <div className="meta">
               <div className="mrow">
                 <span>เรื่อง</span>
-                <b>ขออนุมัติเบิกค่าน้ำมันรถจักรยานยนต์</b>
+                {/* เรื่องของใบต้องตรงกับประเภทรถที่เลือก — ของเดิมลอกจากแบบกระดาษของมอเตอร์ไซค์
+                    แล้วเขียนตายตัวทุกใบ แม้ใบนั้นเป็นรถยนต์ (รายงานปัญหา ME-P12) */}
+                <b>ขออนุมัติเบิกค่าน้ำมัน{VEHICLE_LABEL[vehicle]}</b>
               </div>
               <div className="mrow">
                 <span>ชื่อ – นามสกุล</span>
@@ -375,9 +415,10 @@ export function ExpensePage() {
               </button>
             )}
             <p className="mt-2.5 text-[11.5px] leading-relaxed text-muted-foreground">
-              จำนวนเงินคำนวณจากระยะทาง × {fuelRate()} บาทต่อกิโลเมตร
+              {/* อัตราตามประเภทรถของใบนี้ ไม่ใช่ค่าตั้งต้น (รถยนต์) เสมอ (ME-P12) */}
+              จำนวนเงินคำนวณจากระยะทาง × {fuelRate(vehicle)} บาทต่อกิโลเมตร
             </p>
-            <SignBlock />
+            <SignBlock month={month} ceo={toCeo} kinds={(claim.other ?? []).map((r) => r.kind)} />
           </div>
 
         <div className="foot no-print flex-col items-stretch gap-3 text-center sm:flex-row sm:items-center sm:text-left">
@@ -395,7 +436,7 @@ export function ExpensePage() {
       </section>
 
       {/* ค่าใช้จ่ายอื่นนอกจากค่าน้ำมัน (Full Proposal · M6) — ประเภทมาจากข้อมูลหลัก */}
-      <div className="max-md:hidden">
+      <div className="print-block max-md:hidden">
         <OtherCard rows={claim.other ?? []} month={month} locked={locked} tried={tried} total={otherSum} />
       </div>
 
@@ -419,6 +460,8 @@ function OtherCard({
   const kinds = optionsOf("expenseKind");
   /* เพิ่มประเภทค่าใช้จ่ายใหม่ได้จากใบเบิกเลย — เพิ่มแล้วเลือกให้แถวที่กำลังกรอก */
   const [adding, setAdding] = useState("");
+  /* ไฟล์หลักฐานที่แนบไม่ได้ — บอกตั้งแต่ตอนเลือก (ME-P08) */
+  const [fileWarn, setFileWarn] = useState("");
   const addKind = useAddOption({ list: "expenseKind" }, (v) => adding && updateOtherRow(month, adding, { kind: v }));
   const { min, max } = monthRange(month);
 
@@ -525,6 +568,25 @@ function OtherCard({
                       /* ชื่อไฟล์เก็บไว้โชว์บนใบ ส่วนตัวไฟล์พักไว้แล้วส่งขึ้นถังตอนกดยื่น */
                       onChange={(e) => {
                         const f = e.target.files?.[0] ?? null;
+                        /*
+                         * ตรวจชนิดและขนาดตั้งแต่ตอนเลือก แบบเดียวกับกล่องยื่นใบลาและกล่องโอที
+                         * ของเดิมรับทุกไฟล์ แล้วตอนยื่นถังปฏิเสธเงียบ ๆ (รายงานปัญหา ME-P08)
+                         */
+                        const why =
+                          !f
+                            ? ""
+                            : f.size > MAX_FILE_BYTES
+                              ? FILE_REASON.too_big
+                              : f.type && !ALLOWED_MIME.includes(f.type)
+                                ? FILE_REASON.bad_type
+                                : "";
+                        setFileWarn(why ? `${f?.name} แนบไม่ได้ — ${why}` : "");
+                        if (why) {
+                          e.target.value = "";
+                          holdClaimFile(month, r.id, null);
+                          updateOtherRow(month, r.id, { file: "" });
+                          return;
+                        }
                         holdClaimFile(month, r.id, f);
                         updateOtherRow(month, r.id, { file: f?.name ?? "" });
                       }}
@@ -534,6 +596,11 @@ function OtherCard({
                 </label>
                 {((tried && why) || over) && (
                   <p className="text-[12px] text-destructive sm:col-span-4">{over ? amountOverWhy() : why}</p>
+                )}
+                {fileWarn && (
+                  <p role="alert" className="text-[12px] font-semibold text-destructive sm:col-span-4">
+                    {fileWarn}
+                  </p>
                 )}
               </li>
             );
@@ -560,8 +627,32 @@ function OtherCard({
 }
 
 /** ช่องเซ็นชื่อ — ขึ้นเฉพาะตอนพิมพ์ เพราะใบเบิกต้องมีลายเซ็นถึงจะเบิกได้ */
-function SignBlock() {
+/*
+ * ช่องเซ็นท้ายใบที่พิมพ์ออกกระดาษ
+ *
+ * ผู้อนุมัติต้องเป็นผู้อนุมัติจริงของใบ คนเดียวกับบรรทัด "ยื่นถึง …" (รายงานปัญหา ME-P12)
+ * ของเดิมใช้ "หัวหน้างาน" จากโปรไฟล์ ซึ่งคนละแหล่งกับสายอนุมัติ และเมื่อบัญชีนั้น
+ * ไม่มีสิทธิ์อ่านข้อมูลของหัวหน้า (กติกาแถว employees_read) ก็ถอยไปใช้ชื่อตัวอย่างในโปรแกรม
+ * ใบที่พิมพ์ออกไปจึงมีชื่อคนที่ไม่เกี่ยวกับใบเลย — ที่นี่จึงเว้นว่างไว้ให้เซ็นแทนที่จะเดา
+ */
+function SignBlock({ month, ceo, kinds }: { month: string; ceo: boolean; kinds: string[] }) {
   const me = useProfile();
+  const [who, setWho] = useState("");
+  const sent = kinds.filter(Boolean);
+  const ask = `${month}|${ceo ? "ceo" : ""}|${sent.join(",")}`;
+  useEffect(() => {
+    let alive = true;
+    void fetchApprover("expense", month, sent)
+      .then((r) => {
+        if (alive) setWho(r?.name ?? "");
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+    /* sent สร้างใหม่ทุกครั้งที่วาด จึงดูที่ ask แทน */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask, month]);
   return (
     <div className="sign-block mt-10 hidden grid-cols-2 gap-10 print:grid">
       <div className="text-center">
@@ -575,7 +666,7 @@ function SignBlock() {
         <span className="mb-[46px] block text-xs font-semibold">ผู้อนุมัติ</span>
         <span className="block h-px bg-[#8a9099]" />
         <span className="mt-1.5 block text-[11px] text-[#5a6069]">
-          ({me.supervisor})
+          {who ? `(${who})` : ""}
         </span>
       </div>
     </div>
@@ -652,7 +743,12 @@ function FuelTable({
           </thead>
           <tbody>
             {shown.map((r, i) => {
-              const miss = fuelRowMiss(r, month);
+              /*
+               * แถวว่างที่หน้าเว็บเติมให้เองไม่ใช่สิ่งที่ผู้ใช้กรอกค้างไว้ (รายงานปัญหา ME-P21)
+               * กรอบแดงสรุปด้านบน (checkClaim) นับเฉพาะแถวที่อยู่ในสโตร์ แถวนี้จึงไม่เคยเป็นเหตุให้ยื่นไม่ได้
+               * แต่ตารางกลับทำเครื่องหมายว่า "ยังไม่ได้เลือกวันที่" ทำให้สองที่พูดไม่ตรงกัน
+               */
+              const miss: FuelMiss = r.id === blankId ? { field: "", why: "" } : fuelRowMiss(r, month);
               const why = miss.why;
               /* เกินเพดานเตือนทันที ส่วนช่องที่ยังไม่ได้กรอกรอจนกดยื่นเหมือนเดิม (FE-01) */
               const over = fuelKmOver(r);

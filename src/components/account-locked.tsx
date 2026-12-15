@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { LockIcon } from "./icons";
+import { settings } from "@/lib/system-settings";
 
 /** บัญชีถูกระงับด้วยเหตุอะไร — คนละข้อความ คนละทางออก */
 export type LockReason = "attempts" | "admin";
@@ -30,6 +31,7 @@ export function AccountLocked({
   onBack: () => void;
 }) {
   const { title, detail } = COPY[reason];
+  const phone = settings().company.phone.split(",")[0]?.trim() ?? "";
   return (
     <div className="text-center">
       <span className="mx-auto grid size-[74px] place-items-center rounded-full bg-accent text-primary">
@@ -38,11 +40,12 @@ export function AccountLocked({
       <h2 className="mt-4 text-lg font-semibold">{title}</h2>
       <p className="mt-2 text-[13.5px] leading-[1.65] text-muted-foreground">{detail}</p>
 
+      {/* เบอร์มาจากค่าตั้งค่าบริษัท ของเดิมเป็นเบอร์ตัวอย่างตายตัว (รายงานปัญหา ACT-P14 ข้อ 3) */}
       <Link
-        href="tel:022345678"
+        href={`tel:${phone.replace(/[^0-9+]/g, "")}`}
         className="btn-solid mt-6 flex h-[46px] w-full items-center justify-center rounded-[23px] text-[14.5px] font-semibold"
       >
-        ติดต่อฝ่ายบุคคล
+        ติดต่อฝ่ายบุคคล {phone ? `· ${phone}` : ""}
       </Link>
       <button
         type="button"

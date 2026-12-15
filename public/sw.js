@@ -219,11 +219,13 @@ self.addEventListener("notificationclick", (event) => {
 });
 
 /* ระบบ push หมุนกุญแจหรือหมดอายุ — ลงทะเบียนใหม่กับตัวส่งเองโดยไม่ต้องให้ผู้ใช้กดอีก
-   (Chrome/Firefox ยิง event นี้ · Safari ยังไม่ยิง iPhone ต้องกดลงทะเบียนใหม่ในหน้าโปรไฟล์) */
+   (Chrome/Firefox ยิง event นี้ · Safari ยังไม่ยิง iPhone ต้องกดลงทะเบียนใหม่ในหน้าโปรไฟล์)
+   ที่อยู่ต้องเป็น /api/push/* ของจริง — ของเดิมยิงไป /__push/* ซึ่งเป็นตัวส่งทดสอบที่ลบทิ้ง
+   ไปแล้ว 17 พ.ย. 2569 เครื่องจึงเงียบไปเลยหลังเบราว์เซอร์ต่ออายุ (รายงานปัญหา ACT-P12) */
 self.addEventListener("pushsubscriptionchange", (event) => {
   event.waitUntil(
     (async () => {
-      const res = await fetch("/__push/key");
+      const res = await fetch("/api/push/key");
       if (!res.ok) return;
       const { publicKey } = await res.json();
       const pad = "=".repeat((4 - (publicKey.length % 4)) % 4);
@@ -232,7 +234,7 @@ self.addEventListener("pushsubscriptionchange", (event) => {
         userVisibleOnly: true,
         applicationServerKey: Uint8Array.from(raw, (c) => c.charCodeAt(0)),
       });
-      await fetch("/__push/devices", {
+      await fetch("/api/push/devices", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

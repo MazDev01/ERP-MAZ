@@ -145,10 +145,15 @@ export async function fetchClaims(): Promise<{
   if (!sb || !(await signedIn())) return { mine: [], byRole: EMPTY_BY_ROLE };
   await loadPeople();
 
+  /*
+   * ใบสถานะ draft ที่ "มีเลขที่แล้ว" คือใบที่เคยยื่นแล้วเจ้าตัวกด "ขอแก้ไข" ดึงกลับมา (ME-P04)
+   * ของเดิมตัดสถานะ draft ทิ้งทั้งหมด เครื่องอื่นของเจ้าของเองจึงไม่เห็นใบนั้นอีกเลย
+   * ส่วนใบ draft ที่ยังไม่มีเลขที่เป็นของเก่าในฐานข้อมูล ไม่ใช่ใบที่ผู้ใช้กำลังกรอก (ร่างอยู่ในเครื่อง)
+   */
   const { data } = await sb
     .from("expense_claims")
     .select(COLS)
-    .neq("status", "draft")
+    .or("status.neq.draft,no.not.is.null")
     .order("month", { ascending: false })
     .limit(2000);
 
@@ -186,9 +191,10 @@ export const CLAIM_REASON: Record<string, string> = {
   own_filing: OWN_FILING_REASON,
   not_approver: "ไม่ใช่ผู้อนุมัติของใบนี้",
   need_reason: "ต้องกรอกเหตุผลเมื่อไม่อนุมัติ",
-  not_decided: "ใบนี้ยังไม่ถูกตัดสิน",
+  not_decided: "ใบนี้ยังไม่ถูกตัดสิน หรือถูกย้อนไปแล้ว — รีเฟรชหน้าแล้วลองใหม่",
   already_paid: "ใบนี้จ่ายคืนไปกับรอบเงินเดือนแล้ว ย้อนไม่ได้",
-  period_closed: "รอบเวลาที่ครอบคลุมใบนี้ปิดแล้ว ย้อนไม่ได้",
+  /* ทั้งตอนยื่น ตอนอนุมัติ และตอนย้อน (ตีกลับทำได้เสมอ — รายงานปัญหา ME-P01) */
+  period_closed: "เดือนของใบนี้อยู่ในรอบเงินเดือนที่ปิดจ่ายไปแล้ว ยื่นหรืออนุมัติย้อนหลังไม่ได้",
   not_found: "ไม่พบใบนี้ในระบบ",
 };
 

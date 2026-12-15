@@ -25,7 +25,7 @@ import {
 import { baht, bkkNow, daysBetween, greetNow, thaiMonth, todayIso } from "@/lib/format";
 import { currentPeriod, leaveTypes } from "@/lib/leave-data";
 /* สิทธิ์วันลาอ่านจาก leave-store — คิดรวมสิทธิ์เฉพาะคนที่ฝ่ายบุคคลตั้งไว้ด้วย */
-import { entitlementDays, leaveUsage, useLeaveRecords } from "@/lib/leave-store";
+import { entitlementDays, leavePoolTypes, leaveUsage, useLeaveRecords } from "@/lib/leave-store";
 import { useMyLeavePolicy } from "@/lib/leave-policy";
 import { useProfile } from "@/lib/profile-data";
 import { useProfilePhoto } from "@/lib/profile-store";
@@ -124,12 +124,23 @@ function useHomeStats(role: Role): { k: string; v: string; u?: string; href: str
   /* นับเฉพาะวันลาที่วางแผนใช้เองได้ — ลาป่วยกับลาไม่รับค่าจ้างไม่ใช่โควตาที่คนวางแผนล่วงหน้า
      (ต้นแบบ home-glass.html แสดง 9 วัน = พักร้อน + ลากิจ) */
   const PLANNED = ["ลาพักร้อน", "ลากิจ"];
+  /*
+   * ลาพักร้อนกับลากิจใช้สิทธิ์ก้อนเดียวกัน (รอบที่ 126) leaveUsage() ของแต่ละประเภท
+   * จึงคืนยอดคงเหลือของทั้งก้อน บวกสองประเภทจึงนับซ้ำเป็นสองเท่า (รายงานปัญหา ME-P09)
+   * นับก้อนละครั้งเดียว โดยคัดประเภทที่อยู่ก้อนเดียวกันให้เหลือตัวแรก
+   */
+  const planned = leaveTypes().filter((t) => PLANNED.includes(t) && entitlementDays(t, period) > 0);
+  const onePerPool = planned.filter(
+    (t, i) => !planned.slice(0, i).some((prev) => leavePoolTypes(prev).includes(t)),
+  );
   const leaveLeft = policy.quota
-    ? leaveTypes()
-        .filter((t) => PLANNED.includes(t) && entitlementDays(t, period) > 0)
-        .reduce((sum, t) => sum + leaveUsage(leaveRecords, t, period).remaining, 0)
+    ? onePerPool.reduce((sum, t) => sum + leaveUsage(leaveRecords, t, period).remaining, 0)
     : 0;
-  const mine = { k: "วันลาคงเหลือ", v: String(Math.round(leaveLeft * 10) / 10), u: "วัน", href: "/leave" };
+  /* กลุ่มที่ไม่มีโควตา (ทดลองงาน · ฝึกงาน) ขึ้นเลข 0 แล้วเข้าใจผิดว่าลาไม่ได้ (ME-P06)
+     บอกเป็นคำว่าไม่จำกัดโควตาแทน ให้ตรงกับหน้าการลา */
+  const mine = policy.quota
+    ? { k: "วันลาคงเหลือ", v: String(Math.round(leaveLeft * 10) / 10), u: "วัน", href: "/leave" }
+    : { k: "วันลาคงเหลือ", v: "—", u: "ไม่นับโควตา", href: "/leave" };
 
   const money = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}K` : String(Math.round(n)));
   const open = acc.invoices.filter((v) => v.status !== "cancelled" && v.outstanding > 0);
@@ -290,8 +301,12 @@ export function MobileHome({
 
   const work = useMemo(() => {
     const list = items.filter((i) => i.href !== "/" && !inBar.has(i.href));
-    /* ผู้บริหาร: การ์ดเหลือสี่ฝ่ายตามต้นแบบ — แดชบอร์ดกับคำขออนุมัติอยู่แถบล่างแล้ว */
-    if (role === "ceo") return list.filter((i) => !/dashboard|approvals/.test(i.href));
+    /*
+     * ผู้บริหาร: เดิมตัดการ์ดแดชบอร์ดกับคำขออนุมัติออกเพราะ "อยู่แถบล่างแล้ว"
+     * แต่แถบล่างตั้งเองได้ตั้งแต่รอบ botnav-prefs และชุดตั้งต้นของผู้บริหารไม่มี
+     * คำขออนุมัติเลย หน้าหลักจึงไม่มีทางเข้าสักทาง (รายงานปัญหา APV-P11)
+     * inBar ตัดเฉพาะหน้าที่อยู่บนแถบจริงอยู่แล้ว จึงไม่ต้องตัดซ้ำที่นี่
+     */
     /*
      * ทีมก่อนการขาย: เหลือสามช่องตามต้นแบบ home-presales.html (เจ้าของยืนยัน 2 ต.ค. 2569)
      * หน้าที่เหลือเข้าได้จากแถบล่าง (แดชบอร์ด · การลา) การ์ด "วันนี้ของฉัน" (ลงเวลา · ลา · สลิป)

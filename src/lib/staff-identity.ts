@@ -80,6 +80,11 @@ export function useStaffEmployeeId() {
   return useSyncExternalStore(subscribeStaffEmployee, staffEmployeeId, () => DEFAULT_ID);
 }
 
+/** รหัสพนักงานของบัญชีที่ล็อกอิน — ว่างคือยังไม่รู้ หรือไม่ใช่พนักงาน (รายงานปัญหา ME-P02) */
+export function useMyEmpNo() {
+  return useSyncExternalStore(subscribeMe, myEmpNo, () => "");
+}
+
 /** ชื่อ + ตำแหน่ง สำหรับดรอปดาวน์เลือกคน — ทดลองงานกับฝึกงานกำกับไว้ด้วย เพราะกติกาวันลาต่างกัน */
 export function staffLabel(e: Employee) {
   const type = e.type === "full" ? "" : ` · ${HR_EMPTYPE[e.type].label}`;

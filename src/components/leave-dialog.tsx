@@ -8,12 +8,14 @@ import { CalendarPanel } from "./thai-date-picker";
 import { todayIso } from "@/lib/format";
 import { lockScroll } from "@/lib/scroll-lock";
 import { isWorkday } from "@/lib/holidays";
-import { leaveTypes, type LeaveRecord, type LeaveType } from "@/lib/leave-data";
+import { useMyLeavePolicy } from "@/lib/leave-policy";
+import { leavePeriodOf, leaveTypes, leaveYearOf, type LeaveRecord, type LeaveType } from "@/lib/leave-data";
 import { addLeaveRequest, excessDays, leaveUsage, rightsStartOf } from "@/lib/leave-store";
 import { ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files";
 import { useOtRecords } from "@/lib/ot-store";
 import { hasNoApprover, useApprovalRoute, useRole } from "@/lib/role";
 import { currentProfile } from "@/lib/profile-data";
+import { fetchMyPayLock } from "@/lib/supabase/payroll";
 import { formatMinutesOfDay, minutesOfDay, WORK_SCHEDULE } from "@/lib/work-schedule";
 import {
   CalendarIcon,
@@ -48,7 +50,7 @@ export function LeaveDialog({
   onClose,
   onSubmitted,
 }: {
-  /** รอบปีการลาที่กำลังดูอยู่ — สิทธิ์คงเหลือต้องคิดจากรอบนี้ */
+  /** รอบปีการลาที่กำลังดูอยู่ — ใช้เป็นค่าตั้งต้นก่อนเลือกวันที่ลา */
   period: string;
   records: LeaveRecord[];
   /** วันที่ตั้งต้น — มาจากการกดขอลาจากแถววันนั้นในหน้าบันทึกเวลา */
@@ -87,6 +89,20 @@ export function LeaveDialog({
   /* ตัวไฟล์จริงที่จะอัปโหลดตอนกดยื่น — ชื่อไฟล์แยกไว้ใน files สำหรับโชว์ */
   const [picked, setPicked] = useState<File[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  /*
+   * วันปิดรอบเงินเดือนของตัวเอง — ยื่นใบลาที่เริ่มในรอบที่ปิดไปแล้วไม่ได้ (รายงานปัญหา ME-P01)
+   * ของเดิมยื่นได้ แต่ผู้อนุมัติกดอนุมัติไม่ได้ ใบจึงค้างในคิวตลอดกาล
+   */
+  const [payLock, setPayLock] = useState("");
+  useEffect(() => {
+    let alive = true;
+    void fetchMyPayLock().then((d) => {
+      if (alive) setPayLock(d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // ปิดด้วย Esc + ล็อกการเลื่อนพื้นหลังระหว่างเปิด
   useEffect(() => {
@@ -124,6 +140,9 @@ export function LeaveDialog({
 
   const overlap = useMemo(() => {
     if (!from || !to) return null;
+    /* ครึ่งวันเช้ากับครึ่งวันบ่ายของวันเดียวกันไม่ถือว่าซ้อน — กติกาเดียวกับ guard_leave_request
+       ของเดิมหน้าจอเทียบแค่ช่วงวัน จึงห้ามไว้ทั้งที่ฐานข้อมูลยอม (รายงานปัญหา ME-P19) */
+    const mineHalf = span === "half" ? half : undefined;
     return (
       records.find(
         (r) =>
@@ -131,15 +150,24 @@ export function LeaveDialog({
           r.status !== "ไม่อนุมัติ" &&
           r.status !== "ยกเลิก" &&
           from <= r.toDate &&
-          to >= r.date,
+          to >= r.date &&
+          !(mineHalf && r.half && r.half !== mineHalf),
       ) ?? null
     );
-  }, [records, from, to]);
+  }, [records, from, to, span, half]);
 
   const otRecords = useOtRecords();
+  /* กติกาวันลาตามประเภทการจ้าง (ME-P06) */
+  const policy = useMyLeavePolicy();
   const noApprover = hasNoApprover(useRole(), "leave", useApprovalRoute());
   /* สิทธิ์จากตัวคำนวณชุดเดียวของระบบ — ตัวเลขในกล่องนี้ต้องตรงกับการ์ดในหน้าการลาเป๊ะ ๆ */
-  const quota = leaveUsage(records, type, period);
+  /*
+   * สิทธิ์คงเหลือต้องคิดจากรอบปีของ "วันที่ลา" ไม่ใช่รอบปีของหน้าที่เปิดกล่องนี้
+   * (รายงานปัญหา ME-P14) ของเดิมเลือกวันของปีหน้าแล้วยังขึ้นวันคงเหลือของปีนี้
+   * ทั้งตัวเลือกประเภทและคำเตือน "เกินสิทธิ์" จึงบอกตัวเลขของผิดปี
+   */
+  const askPeriod = from ? leavePeriodOf(leaveYearOf(from)) : period;
+  const quota = leaveUsage(records, type, askPeriod);
   const entitled = quota.entitled;
 
   // รวมทุกเงื่อนไขไว้ที่เดียว — บอกเหตุผลทั้งหมด ไม่ใช่ปิดปุ่มเฉย ๆ
@@ -155,6 +183,8 @@ export function LeaveDialog({
   );
 
   const problems: string[] = [];
+  /* ข้อความบอกกติกา ไม่ใช่ข้อห้าม — ขึ้นเป็นกรอบฟ้า ไม่ใช่กรอบแดง (ME-P06) */
+  const notesExtra: string[] = [];
   let blocked = false;
   if (overlap) {
     problems.push(
@@ -164,6 +194,13 @@ export function LeaveDialog({
   }
   if (from && to && to < from) {
     problems.push("วันที่สิ้นสุดต้องไม่อยู่ก่อนวันที่เริ่มลา");
+    blocked = true;
+  }
+  /* วันเริ่มลาตกในรอบที่ปิดจ่ายแล้ว — ฐานข้อมูลไม่รับ ต้องบอกก่อนกดยื่น (รายงานปัญหา ME-P01) */
+  if (from && payLock && from <= payLock) {
+    problems.push(
+      `วันเริ่มลาอยู่ในรอบเงินเดือนที่ปิดจ่ายไปแล้ว (ถึง ${thaiDate(payLock)}) ยื่นย้อนหลังไม่ได้`,
+    );
     blocked = true;
   }
   if (from && to && workdayCount === 0 && !blocked) {
@@ -213,8 +250,15 @@ export function LeaveDialog({
    * สิทธิ์ตัดตอนอนุมัติเท่านั้น ใบที่ยังรออนุมัติจึงไม่เอามาหักตรงนี้ (ไม่งั้นสองจอได้เลขไม่ตรงกัน)
    * แต่ยังบอกแยกอีกบรรทัดว่ามีใบค้างอยู่กี่วัน ผู้ยื่นจะได้ไม่เซอร์ไพรส์ทีหลัง
    */
-  const over = excessDays(records, type, days, period);
-  if (over > 0) {
+  const over = excessDays(records, type, days, askPeriod);
+  /*
+   * กลุ่มที่ไม่มีโควตาวันลา (ทดลองงาน · นักศึกษาฝึกงาน) ไม่ต้องเตือนเรื่องเกินสิทธิ์
+   * และไม่ใช่ "หักจากเงินเดือน" ตามที่เคยเขียนไว้ — การคิดเงินเดือนจริงทำคนละแบบ
+   * (ทดลองงานจ่ายตามวันที่มาทำงาน · ฝึกงานไม่อยู่ในรอบเงินเดือน · รายงานปัญหา ME-P06)
+   */
+  if (!policy.quota) {
+    notesExtra.push(policy.note);
+  } else if (over > 0) {
     problems.push(
       `เกินสิทธิ์คงเหลือ ${fmt(over)} วัน — ยื่นได้ แต่ส่วนที่เกินนับเป็นขาดงาน หักจากเงินเดือน`,
     );
@@ -260,9 +304,13 @@ export function LeaveDialog({
       employee: currentProfile().name,
       files,
       upload: picked,
-    }).then((rec) => {
-      if (!rec) return setFailed("ยื่นใบลาไม่สำเร็จ ลองใหม่อีกครั้ง");
+    }).then((res) => {
+      /* บอกเหตุที่ระบบไม่รับเสมอ ไม่ใช่ข้อความกลาง (รายงานปัญหา ME-P05) */
+      if (!res.ok) return setFailed(res.message);
       onSubmitted(days);
+      /* ใบยื่นผ่านแล้ว แต่ไฟล์บางไฟล์ขึ้นระบบไม่สำเร็จ — ต้องบอก ไม่ใช่ปิดกล่องเงียบ (ME-P08)
+         กล่องยังเปิดไว้ให้อ่านข้อความ ผู้ใช้กดปิดเอง */
+      if (res.fileWarn) return setFailed(res.fileWarn);
       onClose();
     }).finally(() => {
       sending.current = false;
@@ -306,13 +354,16 @@ export function LeaveDialog({
               className="field-control cursor-pointer"
             >
               {types.map((t) => {
-                const q = leaveUsage(records, t, period);
+                const q = leaveUsage(records, t, askPeriod);
                 return (
                   <option key={t} value={t}>
+                    {/* กลุ่มที่ไม่มีโควตาไม่ต้องบอกวันคงเหลือ — ไม่ได้นับโควตาให้ตั้งแต่ต้น (ME-P06) */}
                     {t}{" "}
-                    {q.entitled > 0
-                      ? `(คงเหลือ ${fmt(q.remaining)} วัน${q.pending > 0 ? ` · รออนุมัติ ${fmt(q.pending)} วัน` : ""})`
-                      : "(ไม่มีสิทธิ์)"}
+                    {!policy.quota
+                      ? ""
+                      : q.entitled > 0
+                        ? `(คงเหลือ ${fmt(q.remaining)} วัน${q.pending > 0 ? ` · รออนุมัติ ${fmt(q.pending)} วัน` : ""})`
+                        : "(ไม่มีสิทธิ์)"}
                   </option>
                 );
               })}
@@ -324,8 +375,11 @@ export function LeaveDialog({
               label="วันที่เริ่มลา"
               value={from}
               onChange={(iso) => {
+                /* เลือกวันเริ่มใหม่แล้วให้วันสิ้นสุดเท่ากับวันเริ่มเสมอ (รายงานปัญหา ME-P19)
+                   ของเดิมเลื่อนตามเฉพาะเมื่อวันเริ่มอยู่หลังวันสิ้นสุด เลือกวันเริ่มย้อนหลัง
+                   ช่วงลาจึงยาวขึ้นเองเงียบ ๆ (เลือกเมื่อวาน กลายเป็นลาเมื่อวาน–วันนี้) */
                 setFrom(iso);
-                if (!to || to < iso || span === "half") setTo(iso);
+                setTo(iso);
               }}
             />
             <DateField
@@ -443,7 +497,11 @@ export function LeaveDialog({
                       ? `${bad.name} แนบไม่ได้ — ${bad.size > MAX_FILE_BYTES ? FILE_REASON.too_big : FILE_REASON.bad_type}`
                       : "",
                   );
-                  const okList = bad ? [] : list;
+                  /* เก็บเฉพาะไฟล์ที่ใช้ได้ — ของเดิมมีไฟล์เสียปนมาแม้ไฟล์เดียว ไฟล์ทั้งหมดหลุด
+                     ต้องเลือกใหม่ทั้งชุดโดยที่ข้างปุ่มกลับเป็น "ยังไม่ได้เลือกไฟล์" (รายงานปัญหา ME-P18) */
+                  const okList = list.filter(
+                    (f) => f.size <= MAX_FILE_BYTES && (!f.type || ALLOWED_MIME.includes(f.type)),
+                  );
                   setPicked(okList);
                   setFiles(okList.map((f) => f.name));
                 }}
@@ -488,6 +546,15 @@ export function LeaveDialog({
             {quota.pending > 0 && ` · รออนุมัติอยู่ ${fmt(quota.pending)} วัน`}
             {" · "}สิทธิ์จะถูกหักเมื่อผู้อนุมัติอนุมัติแล้วเท่านั้น
           </p>
+
+          {notesExtra.map((m) => (
+            <p
+              key={m}
+              className="mt-[9px] rounded-[11px] border border-[var(--info)]/20 bg-[var(--info-soft)] px-[13px] py-2.5 text-[12.5px] leading-relaxed text-[var(--info)]"
+            >
+              {m}
+            </p>
+          ))}
 
           {problems.length === 0 && otClash.length > 0 && (
             <p className="mt-[9px] rounded-[11px] border border-[var(--info)]/20 bg-[var(--info-soft)] px-[13px] py-2.5 text-[12.5px] leading-relaxed text-[var(--info)]">

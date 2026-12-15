@@ -13,8 +13,9 @@ import { bkkNow, nextDocNo, pad2 } from "./format";
 import { ROLES, type Role } from "./role";
 import { empRequestIds } from "./emp-requests";
 import { HR_REIMB } from "./hr-data";
+import { myEmpNo } from "./staff-identity";
 import { createRoleStore } from "./role-store";
-import { uploadAttachment } from "./supabase/files";
+import { FILE_REASON, uploadAttachment } from "./supabase/files";
 import { pingDoc } from "./push-notify";
 import {
   CLAIM_REASON,
@@ -63,8 +64,60 @@ const drafts = createRoleStore<ExpenseClaim[]>(
   (v): v is ExpenseClaim[] => Array.isArray(v),
 );
 
+/*
+ * ร่างเป็นของ "คน" ไม่ใช่ของ "บทบาท" (รายงานปัญหา ME-P04)
+ *
+ * createRoleStore ออกแบบไว้ตอนหนึ่งบทบาทคือหนึ่งคน ตอนนี้บทบาทเดียวมีหลายคน
+ * ร่างจึงถูกแชร์กันระหว่างคนที่ใช้บทบาทเดียวกันบนเครื่องเดียวกัน — อีกคนเห็นแถวที่เราพิมพ์
+ * ในแบบฟอร์มที่มีชื่อเขา และกดส่งเป็นใบของเขาได้
+ * จึงประทับรหัสพนักงานเจ้าของร่างไว้ แล้วไม่อ่านร่างที่ไม่ใช่ของคนที่ล็อกอินอยู่
+ * (ล้างตอนออกจากระบบด้วย — คีย์นี้อยู่ใน SESSION_KEYS ของ local-data.ts)
+ */
+const DRAFT_OWNER_KEY = "maz-erp.expense.draft.owner.v1";
+
+function draftOwner(): string {
+  try {
+    return window.localStorage.getItem(DRAFT_OWNER_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** ร่างที่เป็นของคนที่ล็อกอินอยู่จริง — ของคนอื่นถือว่าไม่มี */
+function ownDrafts(list: ExpenseClaim[]): ExpenseClaim[] {
+  const me = myEmpNo();
+  /* ยังไม่รู้ว่าเป็นใคร (ยังไม่ได้ต่อฐานข้อมูล หรือยังโหลดไม่เสร็จ) ก็ใช้ของเดิมไปก่อน */
+  if (!me) return list;
+  const was = draftOwner();
+  return !was || was === me ? list : [];
+}
+
+/** ประทับเจ้าของร่าง — เรียกก่อนเขียนร่างทุกครั้ง */
+function claimDrafts() {
+  const me = myEmpNo();
+  if (!me) return;
+  if (draftOwner() === me) return;
+  /* เครื่องนี้เคยมีร่างของคนอื่นค้างอยู่ — ทิ้งก่อนเริ่มของเราเอง */
+  drafts.reset();
+  try {
+    window.localStorage.setItem(DRAFT_OWNER_KEY, me);
+  } catch {
+    /* เบราว์เซอร์ไม่ให้เขียน — ร่างก็ยังใช้ได้ในแท็บนี้ */
+  }
+}
+
 /** ต่อฐานข้อมูลแล้วการเขียนพลาดได้จริง หน้าจอต้องได้รู้ว่าพลาดเพราะอะไร */
-export type ClaimWriteResult = { ok: true } | { ok: false; message: string };
+export type ClaimWriteResult = { ok: true; fileWarn?: string } | { ok: false; message: string };
+
+/** ไฟล์ที่ขึ้นระบบไม่สำเร็จ — ต้องบอกชื่อไฟล์และเหตุผล ไม่ใช่หายเงียบ (รายงานปัญหา ME-P08) */
+async function uploadAll(id: string, files: File[]) {
+  const bad: string[] = [];
+  for (const f of files) {
+    const res = await uploadAttachment("expense", id, f);
+    if (!res.ok) bad.push(`${f.name} (${FILE_REASON[res.reason] ?? "ขึ้นระบบไม่สำเร็จ"})`);
+  }
+  return bad.length ? `ไฟล์ที่แนบไม่ขึ้นระบบ: ${bad.join(" · ")}` : "";
+}
 
 function say(reason: string, extra?: { paidIn?: string }) {
   const base = CLAIM_REASON[reason] ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง";
@@ -88,12 +141,12 @@ function merge(remote: ExpenseClaim[], local: ExpenseClaim[]): ExpenseClaim[] {
 export function useExpenseClaims() {
   const sent = store.use();
   const mine = drafts.use();
-  return useMemo(() => (store.live ? merge(sent, mine) : sent), [sent, mine]);
+  return useMemo(() => (store.live ? merge(sent, ownDrafts(mine)) : sent), [sent, mine]);
 }
 
 /** ใบของฉันทั้งหมดนอก React (ร่างในเครื่อง + ใบที่ยื่นแล้ว) */
 function myClaims(): ExpenseClaim[] {
-  return store.live ? merge(store.current(), drafts.current()) : store.current();
+  return store.live ? merge(store.current(), ownDrafts(drafts.current())) : store.current();
 }
 
 export function monthKey(d: Date) {
@@ -145,6 +198,7 @@ function edit(
   if (store.live) {
     const now = myClaims().find((c) => c.month === month);
     if (now && !allowLocked && isLocked(now.status)) return;
+    claimDrafts();
     drafts.update((ds) => {
       const base = ds.find((c) => c.month === month) ?? now ?? claimOf([], month);
       const draft = patch({ ...base, status: "ร่าง", submittedAt: "" });
@@ -270,12 +324,12 @@ export async function submitClaim(month: string): Promise<ClaimWriteResult> {
        ใบยื่นไปแล้ว ถ้าไฟล์พลาดจึงไม่ถอนใบ — แนบเพิ่มทีหลังได้ */
     const waiting = filesOf(month);
     const id = await claimIdOfMonth(month);
-    if (id && waiting.length) for (const f of waiting) await uploadAttachment("expense", id, f);
+    const fileWarn = id && waiting.length ? await uploadAll(id, waiting) : "";
     pingDoc("expense", id);
     clearFiles(month);
     dropDraft(month);
     store.refresh();
-    return { ok: true };
+    return { ok: true, fileWarn: fileWarn || undefined };
   }
 
   const stamp = bkkNow();
@@ -388,19 +442,22 @@ export async function undoClaimDecision(
   month: string,
   why: string,
   claimId?: string,
-): Promise<boolean> {
+): Promise<ClaimWriteResult> {
   const reason = why.trim();
-  if (!reason) return false;
+  if (!reason) return { ok: false, message: "กรอกเหตุผลก่อนยืนยัน" };
 
+  /* เหตุที่ฐานข้อมูลไม่รับการย้อนต้องบอกผู้อนุมัติ (รายงานปัญหา APV-P12) */
   if (store.live) {
     const res = await undoClaim(role, month, reason, claimId);
     store.refresh();
-    return res.ok;
+    return res.ok ? { ok: true } : { ok: false, message: say(res.reason, res) };
   }
 
   const claim = store.ofRole(role).find((c) => c.month === month);
-  if (!claim || claim.paidIn) return false;
-  if (claim.status !== "อนุมัติแล้ว" && claim.status !== "ไม่อนุมัติ") return false;
+  if (!claim) return { ok: false, message: CLAIM_REASON.not_found };
+  if (claim.paidIn) return { ok: false, message: say("already_paid", { paidIn: claim.paidIn }) };
+  if (claim.status !== "อนุมัติแล้ว" && claim.status !== "ไม่อนุมัติ")
+    return { ok: false, message: CLAIM_REASON.not_decided };
   store.updateRole(role, (claims) =>
     claims.map((c) =>
       c.month === month
@@ -415,7 +472,7 @@ export async function undoClaimDecision(
         : c,
     ),
   );
-  return true;
+  return { ok: true };
 }
 
 export function resetExpenseClaims() {

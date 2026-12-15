@@ -76,6 +76,13 @@ try {
       for (const path of pages) {
         const before = errs.length;
         await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded", timeout: 60000 });
+        /*
+         * รอบที่ 340 — เดิมรอ 1.6 วิแบบตายตัว รอบไหนเน็ตช้าจะจับได้ตอนหน้ายังว่าง
+         * แล้วรายงานว่า "หน้าแทบว่าง" ทั้งที่หน้าปกติ (เจอกับ /acc/quotations)
+         * จึงรอจนเนื้อหาขึ้นจริงแทน ถ้าครบ 15 วิยังว่างค่อยถือว่าไม่ผ่าน
+         */
+        await page.waitForFunction(() => (document.body.innerText ?? "").length > 300,
+                                   null, { timeout: 15000 }).catch(() => {});
         await page.waitForTimeout(1600);
         const text = await page.locator("body").innerText().catch(() => "");
         const blocked = BLOCKED.test(text);

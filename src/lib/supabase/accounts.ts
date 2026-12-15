@@ -37,6 +37,17 @@ export type AccountResult = { ok: true; data?: unknown } | { ok: false; reason: 
  * คนที่กำลังเรียกเป็นฝ่ายบุคคลหรือไม่ — ถามฐานข้อมูลด้วยสิทธิ์ของเขาเอง ไม่เชื่อค่าใน token
  * คืนรหัสผู้ใช้ของเขาไว้ลง audit_log (รอบที่ 305) · ไม่ใช่ฝ่ายบุคคลคืน null
  */
+/**
+ * รหัสผู้ใช้ของคนที่ล็อกอินอยู่ — ไว้ให้ด่านจำกัดอัตรานับรายคน ไม่ใช่นับแต่ตามที่อยู่อินเทอร์เน็ต
+ * ทั้งออฟฟิศออกเน็ตทางเดียวกัน ถ้านับแต่ IP คนหนึ่งเดารหัสจนเต็มโควตาแล้วคนอื่นพลอยโดนด้วย
+ * (รายงานปัญหา ACT-P14 ข้อ 5)
+ */
+export async function callerAuthId(): Promise<string | null> {
+  const sb = await serverSupabase();
+  if (!sb) return null;
+  return (await sb.auth.getUser()).data.user?.id ?? null;
+}
+
 async function hrCaller(): Promise<string | null> {
   const sb = await serverSupabase();
   if (!sb) return null;

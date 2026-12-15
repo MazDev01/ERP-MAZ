@@ -82,6 +82,7 @@ add("ฐานจริง (ถอยคืน)", "เลขที่ใบแ�
 add("ฐานจริง (ถอยคืน)", "ฝ่ายโครงการทั้งเส้น", run(["tools/qa/r336/pm-project-e2e.mjs"]));
 add("ฐานจริง (ถอยคืน)", "คำขอวางบิล", run(["tools/qa/r337/billing-request-e2e.mjs"]));
 add("ฐานจริง (ถอยคืน)", "ตั้งค่าระบบและตารางอ้างอิง", run(["tools/qa/r338/settings-e2e.mjs"]));
+add("ฐานจริง (ถอยคืน)", "ลงเวลาทำงานตามคู่มือทดสอบ", run(["tools/qa/r340/attendance-guide-e2e.mjs"]));
 console.log("\n");
 
 /* ── สรุป ── */

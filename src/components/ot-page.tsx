@@ -27,7 +27,9 @@ import {
   PlusIcon,
 } from "./icons";
 import { ApproverNote } from "./approver-note";
+import { ConfirmDialog } from "./confirm-dialog";
 import { OtDialog } from "./ot-dialog";
+import { DocFiles } from "./doc-files";
 
 const PER_PAGE = 10;
 
@@ -417,7 +419,7 @@ export function OtPage() {
           presetDate={presetDate}
           onClose={() => setDialogOpen(false)}
           onSubmitted={(hours, date) => {
-            setFlash(`ส่งคำขอโอที ${hours.toFixed(2)} ชั่วโมงเรียบร้อย — รอหัวหน้าอนุมัติ`);
+            setFlash(`ส่งคำขอโอที ${hours.toFixed(2)} ชั่วโมงเรียบร้อย — รอผู้อนุมัติ`);
             const d = new Date(`${date}T00:00:00`);
             setView(new Date(d.getFullYear(), d.getMonth(), 1));
             setTab("all");
@@ -437,15 +439,37 @@ export function OtPage() {
  * (ใบถูกตัดสินไปแล้ว หรือรอบจ่ายปิดแล้ว) พนักงานกดแล้วไม่มีอะไรเกิดขึ้นและไม่รู้ว่าทำไม
  * ใบลาบอกเหตุอยู่แล้ว ใบโอทีจึงต้องบอกด้วย (เจอตอนไล่ทดสอบ 17 พ.ย. 2569)
  */
+/*
+ * ถอนใบโอที — ถามยืนยันก่อนเสมอ (รายงานปัญหา ME-P18)
+ * ของเดิมกดปุ่ม "ยกเลิก" แล้วถอนทันที แก้คืนไม่ได้ (ใบลามีกล่องให้ใส่เหตุผลก่อนถอน)
+ */
 function useCancelOt() {
   const [err, setErr] = useState("");
+  const [ask, setAsk] = useState<string | null>(null);
   const run = (id: string) => {
     setErr("");
+    setAsk(id);
+  };
+  const go = () => {
+    const id = ask;
+    setAsk(null);
+    if (!id) return;
     void cancelOtRequest(id).then((r) => {
       if (!r.ok) setErr(r.message);
     });
   };
-  return { err, run };
+  const dialog = (
+    <ConfirmDialog
+      open={ask !== null}
+      title="ยกเลิกคำขอโอที"
+      description={`ยกเลิกคำขอ ${ask ?? ""} ใช่หรือไม่ — ยกเลิกแล้วแก้คืนไม่ได้ ต้องยื่นใหม่`}
+      confirmLabel="ยืนยันยกเลิกใบนี้"
+      cancelLabel="ไม่ใช่"
+      onCancel={() => setAsk(null)}
+      onConfirm={go}
+    />
+  );
+  return { err, run, dialog };
 }
 
 function Row({ row, hit }: { row: OtRecord; hit?: boolean }) {
@@ -481,7 +505,10 @@ function Row({ row, hit }: { row: OtRecord; hit?: boolean }) {
       </td>
       <td>
         <span className="clip">{row.reason}</span>
-        {row.comment && <span className="why">หัวหน้า: {row.comment}</span>}
+        {/* ผู้ตัดสินไม่ได้เป็นหัวหน้าเสมอไป — ใบของบางตำแหน่งส่งถึงผู้บริหาร (ME-P17) */}
+        {row.comment && <span className="why">ผู้อนุมัติ: {row.comment}</span>}
+        {/* ไฟล์ที่แนบไว้ของใบนี้ — ผู้ยื่นต้องเห็นของตัวเอง (รายงานปัญหา ME-P08) */}
+        <DocFiles kind="ot" no={row.id} />
         {/* ใบที่ตัดสินแล้วต้องเห็นว่าใครเป็นคนกด (ผู้ใช้สั่ง 2 ธ.ค. 2569) */}
         {row.decidedBy && (row.status === "อนุมัติแล้ว" || row.status === "ไม่อนุมัติ") && (
           <span className="why">
@@ -506,6 +533,7 @@ function Row({ row, hit }: { row: OtRecord; hit?: boolean }) {
                 {cancel.err}
               </span>
             )}
+            {cancel.dialog}
           </>
         ) : (
           "—"
@@ -539,7 +567,8 @@ function MobileCard({ row, hit }: { row: OtRecord; hit?: boolean }) {
       {/* ชื่อคลาส rsn ไม่ใช่ wk — .wk ใน globals.css เป็นกริดปฏิทิน 7 ช่อง ทับกันแล้วข้อความแตกเป็นคำ ๆ (แก้ 5 ต.ค. 2569) */}
       <p className="rsn">
         {row.reason}
-        {row.comment && <span className="cm">หัวหน้า: {row.comment}</span>}
+        {row.comment && <span className="cm">ผู้อนุมัติ: {row.comment}</span>}
+        <DocFiles kind="ot" no={row.id} className="cm flex flex-wrap items-center gap-1.5" />
         {row.decidedBy && (row.status === "อนุมัติแล้ว" || row.status === "ไม่อนุมัติ") && (
           <span className="cm">
             {row.status === "อนุมัติแล้ว" ? "อนุมัติโดย" : "ไม่อนุมัติโดย"} {row.decidedBy}
@@ -566,6 +595,7 @@ function MobileCard({ row, hit }: { row: OtRecord; hit?: boolean }) {
               {cancel.err}
             </span>
           )}
+          {cancel.dialog}
         </div>
       )}
     </li>
@@ -616,7 +646,13 @@ function DaySheet({
   const hasReq = new Set(records.filter((r) => r.date.startsWith(prefix)).map((r) => r.date));
   const lead = new Date(y, m, 1).getDay();
   const count = new Date(y, m + 1, 0).getDate();
-  const atLatest = prefix >= today.slice(0, 7);
+  /*
+   * แผ่นนี้ใช้ "ดู" คำขอ ไม่ใช่ยื่น — ปิดเดือนหน้าไว้แปลว่าคำขอที่ยื่นล่วงหน้าไว้
+   * ดูหรือยกเลิกบนมือถือไม่ได้เลย (รายงานปัญหา ME-P14) จอคอมเลื่อนไปได้อยู่แล้ว
+   * เปิดให้เลื่อนไปข้างหน้าได้หนึ่งปี เท่ากับระยะที่ยื่นล่วงหน้าได้
+   */
+  const aheadLimit = `${Number(today.slice(0, 4)) + 1}-${today.slice(5, 7)}`;
+  const atLatest = prefix >= aheadLimit;
 
   return createPortal(
     <div
@@ -663,7 +699,7 @@ function DaySheet({
                 key={iso}
                 type="button"
                 className={cls}
-                disabled={iso > today}
+                /* วันข้างหน้าก็มีคำขอได้ (ยื่นล่วงหน้า) — แตะดูได้ (ME-P14) */
                 aria-label={thaiDate(iso)}
                 aria-pressed={iso === day}
                 onClick={() => onPick(iso)}

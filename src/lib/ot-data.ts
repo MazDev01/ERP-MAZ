@@ -28,19 +28,37 @@ export function otBreaks(): { from: number; to: number; label: string }[] {
   ];
 }
 
-/** นาทีที่ตกอยู่ในช่วงพัก ของช่วงเวลาที่ขอ */
+/**
+ * นาทีที่ตกอยู่ในช่วงพัก ของช่วงเวลาที่ขอ
+ * ช่วงที่ข้ามเที่ยงคืน (endMin เกิน 1440) หักช่วงพักของวันถัดไปด้วย
+ * กติกาเดียวกับ ot_net_hours ในฐานข้อมูล (รอบที่ 302)
+ */
 export function breakMinutesIn(startMin: number, endMin: number) {
+  const days = endMin > DAY_MINUTES ? [0, DAY_MINUTES] : [0];
   return otBreaks().reduce(
     (sum, b) =>
-      sum + Math.max(0, Math.min(endMin, b.to) - Math.max(startMin, b.from)),
+      sum +
+      days.reduce(
+        (d, off) => d + Math.max(0, Math.min(endMin, b.to + off) - Math.max(startMin, b.from + off)),
+        0,
+      ),
     0,
   );
 }
 
-/** ชั่วโมงโอทีสุทธิ หักช่วงพักออกแล้ว */
+const DAY_MINUTES = 24 * 60;
+
+/**
+ * ชั่วโมงโอทีสุทธิ หักช่วงพักออกแล้ว
+ *
+ * เวลาเลิกน้อยกว่าเวลาเริ่ม = ทำต่อข้ามเที่ยงคืน (รายงานปัญหา ME-P13)
+ * ฐานข้อมูลคิดแบบนี้มาตั้งแต่รอบที่ 302 (guard_ot_request บวก 1440 ให้)
+ * ของเดิมฝั่งหน้าจอคืน 0 ชั่วโมง ฟอร์มจึงไม่มีทางส่งใบข้ามคืนได้เลย
+ */
 export function otHours(startMin: number, endMin: number) {
-  if (endMin <= startMin) return 0;
-  const net = endMin - startMin - breakMinutesIn(startMin, endMin);
+  if (endMin === startMin) return 0;
+  const end = endMin < startMin ? endMin + DAY_MINUTES : endMin;
+  const net = end - startMin - breakMinutesIn(startMin, end);
   return Math.max(0, Math.round((net / 60) * 100) / 100);
 }
 

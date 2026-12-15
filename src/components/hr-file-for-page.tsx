@@ -23,8 +23,8 @@ import { otHours } from "@/lib/ot-data";
 import { roleLabel } from "@/lib/role";
 import { WORK_SCHEDULE, formatMinutesOfDay, minutesOfDay } from "@/lib/work-schedule";
 import { fetchFiledByMe, fetchNoAccount, type FiledDoc } from "@/lib/supabase/file-for";
-import { fileLeave } from "@/lib/supabase/leave";
-import { fileOt } from "@/lib/supabase/ot";
+import { LEAVE_REASON, fileLeave } from "@/lib/supabase/leave";
+import { OT_REASON, fileOt } from "@/lib/supabase/ot";
 import type { Person } from "@/lib/supabase/people";
 
 /** จำนวนวันลา — นับเฉพาะวันทำงาน เสาร์อาทิตย์และวันหยุดบริษัทไม่ถูกหักสิทธิ์ */
@@ -134,13 +134,21 @@ export function HrFileForPage() {
           }).then((r) =>
             r.ok
               ? { ok: true as const, no: r.record.id }
-              : { ok: false as const, reason: r.reason },
+              : /* ด่านของโอทีก็ตอบเป็นภาษาไทยใน hint เหมือนใบลา ต้องให้เห็น (รายงานปัญหา APV-P16) */
+                { ok: false as const, reason: /[ก-๙]/.test(r.detail ?? "") ? r.detail! : r.reason },
           );
 
     void job
       .then((r) => {
         if (!r.ok) {
-          setFailed(SAY[r.reason] ?? `บันทึกไม่สำเร็จ — ${r.reason}`);
+          /* รหัสที่ SAY ไม่มี ให้ใช้ตารางข้อความของหน้าใบลา/โอทีของพนักงานก่อน
+             เหลือเป็นรหัสอังกฤษบนหน้าจอไม่ได้ (รายงานปัญหา APV-P16) */
+          setFailed(
+            SAY[r.reason] ??
+              LEAVE_REASON[r.reason] ??
+              OT_REASON[r.reason] ??
+              (/[ก-๙]/.test(r.reason) ? r.reason : `บันทึกไม่สำเร็จ — ${r.reason}`),
+          );
           return;
         }
         setDone(`ยื่นแล้ว เลขที่ ${r.no} — ส่งเข้าคิวผู้อนุมัติตามตำแหน่งของเจ้าของใบ`);
@@ -319,7 +327,13 @@ export function HrFileForPage() {
                 <span className="text-muted-foreground">
                   {d.kind === "leave" ? "ใบลา" : "ใบโอที"} · {d.what}
                 </span>
-                <span className="font-medium">{d.status}</span>
+                <span className="font-medium">
+                  {d.status}
+                  {/* เหตุผลของผู้อนุมัติ — ไม่มีก็ไม่ต้องขึ้น (รายงานปัญหา APV-P22) */}
+                  {d.why ? (
+                    <small className="block font-normal text-muted-foreground">{d.why}</small>
+                  ) : null}
+                </span>
                 <span className="num text-muted-foreground">{thaiDate(d.at.slice(0, 10))}</span>
               </li>
             ))}

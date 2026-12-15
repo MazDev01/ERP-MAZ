@@ -39,6 +39,17 @@ export async function fetchReadKeys(): Promise<string[] | null> {
   return (data as { key: string }[]).map((r) => r.key);
 }
 
+/**
+ * รายการที่อ่านแล้ว พร้อมรหัสพนักงานของเจ้าของรายการ
+ * ต้องรู้ว่าเป็นของใคร ไม่งั้นรายการ "อ่านแล้ว" ที่ค้างในเครื่องของคนก่อน
+ * จะกลายเป็นของคนใหม่ที่มาเข้าระบบต่อในเบราว์เซอร์เดียวกัน (รายงานปัญหา ACT-P09)
+ */
+export async function fetchReadOwned(): Promise<{ id: string; keys: string[] } | null> {
+  const id = await mine();
+  if (!id) return null;
+  return { id, keys: (await fetchReadKeys()) ?? [] };
+}
+
 /** ทำเครื่องหมายว่าอ่านแล้ว — กดซ้ำก็ไม่เป็นไร (คีย์ซ้ำทับของเดิม) */
 export async function markReadRemote(keys: string[]): Promise<boolean> {
   const sb = supabase();

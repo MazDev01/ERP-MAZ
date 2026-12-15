@@ -21,8 +21,10 @@ import {
   useLeaveRecords,
 } from "@/lib/leave-store";
 import { formatMinutesOfDay } from "@/lib/work-schedule";
+import { useMyLeavePolicy } from "@/lib/leave-policy";
 import { ApproverNote } from "./approver-note";
 import { LeaveDialog } from "./leave-dialog";
+import { DocFiles } from "./doc-files";
 import { Sheet } from "./lead-dialogs";
 import { CalendarIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, LeaveIcon, PlusIcon } from "./icons";
 import "@/styles/mobile/leave.css";
@@ -70,12 +72,13 @@ const QUOTA_TONE = [
 
 export function LeavePage() {
   const records = useLeaveRecords();
+  /* กติกาวันลาตามประเภทการจ้าง — ทดลองงานกับฝึกงานไม่มีโควตา (ME-P06) */
+  const policy = useMyLeavePolicy();
   const params = useSearchParams();
   /* ลิงก์จากแจ้งเตือน LINE — /leave?find=LV-2569-0123 เปิดรอบปีของใบนั้นแล้วไฮไลต์ให้ */
   const findId = useSearchParams().get("find") ?? "";
   const found = records.find((r) => r.id === findId);
   const LEAVE_PERIODS = leavePeriods();
-  const CURRENT_PERIOD = currentPeriod();
   const [periodIndex, setPeriodIndex] = useState(() => {
     const periods = leavePeriods();
     const year = found ? String(leaveYearOf(found.date)) : "";
@@ -159,7 +162,9 @@ export function LeavePage() {
             </span>
             <button
               type="button"
-              disabled={periodIndex >= LEAVE_PERIODS.indexOf(CURRENT_PERIOD)}
+              /* เลื่อนไปปีหน้าได้ — ใบลาล่วงหน้ายื่นได้ถึง 365 วัน ของเดิมปิดไว้ที่ปีปัจจุบัน
+                 ใบของปีหน้าที่ยื่นไว้จึงไม่มีทางเห็นในหน้านี้ (รายงานปัญหา ME-P14) */
+              disabled={periodIndex >= LEAVE_PERIODS.length - 1}
               onClick={() => {
                 setPeriodIndex((v) => v + 1);
                 setPage(1);
@@ -184,7 +189,7 @@ export function LeavePage() {
       {flash !== null && (
         <p className="flex items-center gap-2.5 rounded-xl border border-[var(--success)]/20 bg-[var(--success-soft)] px-4 py-3 text-sm font-medium text-[var(--success)]">
           <CheckIcon className="size-4 shrink-0" strokeWidth={2.4} />
-          ส่งใบลา {flash} วันเรียบร้อย — รอหัวหน้าอนุมัติ
+          ส่งใบลา {flash} วันเรียบร้อย — รอผู้อนุมัติ
         </p>
       )}
 
@@ -204,7 +209,7 @@ export function LeavePage() {
         onNew={() => setDialogOpen(true)}
         yearLabel={pFrom.endsWith("-01-01") ? `ปี ${year + 543}` : `${shortThai(pFrom)} – ${shortThai(pTo)}`}
         canPrev={periodIndex > 0}
-        canNext={periodIndex < LEAVE_PERIODS.indexOf(CURRENT_PERIOD)}
+        canNext={periodIndex < LEAVE_PERIODS.length - 1}
         onPrev={() => {
           setPeriodIndex((v) => v - 1);
           setPage(1);
@@ -215,8 +220,16 @@ export function LeavePage() {
         }}
       />
 
-      {/* ── สิทธิ์คงเหลือแต่ละประเภท (จอคอม) ── */}
-      <div className="max-md:hidden">
+      {/* ── สิทธิ์คงเหลือแต่ละประเภท (จอคอม) ──
+          กลุ่มที่ไม่มีโควตาวันลา (ทดลองงาน · นักศึกษาฝึกงาน) ไม่ต้องมีการ์ดโควตา
+          ของเดิมขึ้นการ์ดแบบพนักงานประจำให้ทุกคน และเตือนว่าส่วนเกิน "หักจากเงินเดือน"
+          ทั้งที่การคิดเงินเดือนจริงไม่ได้ทำแบบนั้น (รายงานปัญหา ME-P06) */}
+      {!policy.quota && (
+        <p className="glass rounded-2xl px-4 py-3.5 text-[13px] leading-relaxed text-muted-foreground">
+          {policy.note}
+        </p>
+      )}
+      <div className={policy.quota ? "max-md:hidden" : "hidden"}>
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
         {leaveTypes().filter((t) => entitlementDays(t, period) > 0).map((t, n) => {
           const base = entitlementDays(t, period);
@@ -437,6 +450,12 @@ function LeaveRow({ row, hit, onCancel }: { row: LeaveRecord; hit?: boolean; onC
       </td>
       <td>
         <span className="clip">{row.comment || "—"}</span>
+        {/* เหตุผลที่ผู้อนุมัติเขียน — แยกบรรทัดจากเหตุผลของผู้ยื่น (รายงานปัญหา APV-P14) */}
+        {row.decisionNote && (
+          <span className="why">
+            {row.status === "ไม่อนุมัติ" ? "เหตุผลที่ไม่อนุมัติ" : "ผู้อนุมัติ"}: {row.decisionNote}
+          </span>
+        )}
         {/* ใบที่ตัดสินแล้ว ต้องเห็นว่าใครเป็นคนอนุมัติ (ผู้ใช้สั่ง 2 ธ.ค. 2569) */}
         {row.decidedBy && (row.status === "อนุมัติแล้ว" || row.status === "ไม่อนุมัติ") && (
           <span className="why">
@@ -450,6 +469,8 @@ function LeaveRow({ row, hit, onCancel }: { row: LeaveRecord; hit?: boolean; onC
             {row.cancelledBy ? ` · โดย ${row.cancelledBy}` : ""}
           </span>
         )}
+        {/* ไฟล์ที่ขึ้นระบบแล้วของใบนี้ — ผู้ยื่นต้องเห็นของตัวเองเหมือนที่ผู้อนุมัติเห็น (ME-P08) */}
+        <DocFiles kind="leave" no={row.id} />
       </td>
       <td>
         <span className={`tag ${STATUS_CLASS[row.status]}`}>
@@ -537,6 +558,12 @@ function MobileLeave({
         </button>
       </div>
 
+      {/* บอกว่าใบลาไปถึงใคร — ส่วนหัวของจอคอมถูกซ่อนบนมือถือทั้งก้อน บรรทัดนี้จึงหายไปด้วย
+          หน้าโอทีบนมือถือมีบรรทัดนี้อยู่แล้ว (รายงานปัญหา ME-P20) */}
+      <div className="m-lv-approver">
+        <ApproverNote kind="leave" />
+      </div>
+
       {/* วันลาคงเหลือ — กล่องเดียวแบ่งคอลัมน์ ตัวเลขมาจาก leaveUsage() ตัวเดียวกับจอคอม */}
       <div className="m-lv-bal">
         {leaveTypes()
@@ -570,9 +597,10 @@ function MobileLeave({
         })}
       </div>
 
+      {/* กรองด้วยชิปแล้วว่าง = ไม่มีใบในหมวดนั้น ไม่ใช่ไม่มีใบทั้งปี (จอคอมบอกถูกอยู่แล้ว · ME-P19) */}
       <div className="m-lv-list">
         {groups.length === 0 ? (
-          <p className="m-lv-empty">ไม่มีใบลาในปีนี้</p>
+          <p className="m-lv-empty">{tab === "all" ? "ไม่มีใบลาในปีนี้" : "ไม่มีรายการในหมวดนี้"}</p>
         ) : (
           groups.map((g) => {
             const [y, m] = g.key.split("-").map(Number);
@@ -618,15 +646,27 @@ function MobileLeaveCard({ row, hit, onCancel }: { row: LeaveRecord; hit?: boole
       <span className="dy num">{round1(row.days)} วัน</span>
       <div className="rs">
         {row.comment || "—"}
+        {/* เหตุผลที่ผู้อนุมัติเขียน (รายงานปัญหา APV-P14) */}
+        {row.decisionNote ? (
+          <span className="why">
+            {row.status === "ไม่อนุมัติ" ? "เหตุผลที่ไม่อนุมัติ" : "ผู้อนุมัติ"}: {row.decisionNote}
+          </span>
+        ) : null}
+        {/* ใบที่ตัดสินแล้วต้องเห็นว่าใครอนุมัติ เหมือนแถวบนจอคอม (รายงานปัญหา APV-P20) */}
+        {row.decidedBy && (row.status === "อนุมัติแล้ว" || row.status === "ไม่อนุมัติ") ? (
+          <span className="why">
+            {row.status === "อนุมัติแล้ว" ? "อนุมัติโดย" : "ไม่อนุมัติโดย"} {row.decidedBy}
+          </span>
+        ) : null}
         {/* ใบที่ยกเลิกแล้ว — เหตุผลและผู้ยกเลิกต้องตามรอยย้อนหลังได้ */}
         {row.status === "ยกเลิก" ? (
           <span className="why">
             ยกเลิก: {row.cancelReason || "—"}
             {row.cancelledBy ? ` · โดย ${row.cancelledBy}` : ""}
           </span>
-        ) : row.files && row.files.length > 0 ? (
-          <span className="why">แนบ {row.files.length} ไฟล์</span>
         ) : null}
+        {/* อ่านรายชื่อไฟล์จริงจากระบบ — row.files มีเฉพาะใบที่ยังอยู่ในเครื่อง (ME-P08) */}
+        <DocFiles kind="leave" no={row.id} className="why flex flex-wrap items-center gap-1.5" />
       </div>
       <hr className="line" />
       <div className="rg num">

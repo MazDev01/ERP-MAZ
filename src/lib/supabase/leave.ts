@@ -57,10 +57,10 @@ const COLS =
 
 export function toLeave(row: Row): LeaveRecord {
   const status = TO_TH[row.status] ?? "รอการอนุมัติ";
-  /* ช่องเดียวของหน้าจอ (comment) ใช้ทั้งเหตุผลที่ยื่นและเหตุผลที่ผู้อนุมัติให้
-     ฐานข้อมูลแยกสองช่อง จึงให้เหตุผลของผู้อนุมัติทับเมื่อถูกตีกลับ เหมือนที่หน้าจอทำเอง */
-  const comment =
-    status === "ไม่อนุมัติ" && row.decision_note ? row.decision_note : row.reason;
+  /* เก็บสองช่องแยกกันตามที่ฐานข้อมูลเก็บ (รายงานปัญหา APV-P14)
+     ของเดิมให้เหตุผลของผู้อนุมัติทับเหตุผลของผู้ยื่นเมื่อถูกตีกลับ
+     ผู้ยื่นจึงมองไม่เห็นเหตุผลของตัวเอง และกล่องผู้อนุมัติขึ้นว่า "ไม่ได้เขียนเหตุผล" */
+  const comment = row.reason;
   return {
     id: row.no,
     date: row.from_date,
@@ -74,6 +74,7 @@ export function toLeave(row: Row): LeaveRecord {
     ...(row.hours !== null ? { hours: Number(row.hours) } : {}),
     status,
     comment,
+    ...(row.decision_note ? { decisionNote: row.decision_note } : {}),
     submittedAt: stamp(row.submitted_at),
     ...(row.decided_at ? { decidedAt: stamp(row.decided_at) } : {}),
     ...(row.decided_by_name ? { decidedBy: row.decided_by_name } : {}),
@@ -147,10 +148,21 @@ export const LEAVE_REASON: Record<string, string> = {
   need_reason: "ต้องกรอกเหตุผลเมื่อไม่อนุมัติ",
   over_quota: "วันลาเกินสิทธิ์ที่เหลือ",
   closed: "รอบเวลาที่ครอบคลุมวันนี้ปิดแล้ว ย้อนไม่ได้",
-  /* ฐานข้อมูลตอบ period_closed เมื่อวันของใบตกในรอบที่ปิดจ่ายไปแล้ว — ต้องบอกเหตุ ไม่ใช่ข้อความกลาง */
+  /* เหตุจากด่านตอนยื่น — ของเดิมไม่มีคำแปล ผู้ยื่นจึงเห็นแค่ "ไม่สำเร็จ ลองใหม่" (ME-P05) */
+  before_hire: "วันลาอยู่ก่อนวันเริ่มงานของพนักงานคนนี้",
+  before_probation: "ประเภทนี้ยังใช้สิทธิ์ไม่ได้ ต้องพ้นทดลองงานก่อน",
+  leave_overlap: "มีใบลาของช่วงวันนี้อยู่แล้ว",
+  no_workday: "ช่วงที่เลือกไม่มีวันทำงานเลย",
+  too_far: "วันลาล่วงหน้าเกินหนึ่งปี — ตรวจว่ากรอกปีถูกหรือเปล่า",
+  insert_failed: "ยื่นใบลาไม่สำเร็จ ลองใหม่อีกครั้ง",
+  /* ฐานข้อมูลตอบ period_closed ทั้งตอนยื่นและตอนอนุมัติ เมื่อวันของใบตกในรอบที่ปิดจ่ายไปแล้ว
+     (ตีกลับทำได้เสมอ — รายงานปัญหา ME-P01) */
   period_closed:
-    "วันของใบนี้อยู่ในรอบเวลาที่ปิดไปแล้ว ตัดสินย้อนหลังไม่ได้ — ใบที่คาบเกี่ยววันตัดรอบให้ตีกลับ แล้วยื่นใหม่เฉพาะวันหลังตัดรอบ",
+    "วันของใบนี้อยู่ในรอบเงินเดือนที่ปิดจ่ายไปแล้ว ยื่นหรืออนุมัติย้อนหลังไม่ได้ — เลือกวันหลังวันตัดรอบ",
   decided: "ใบนี้ยังไม่ถูกตัดสิน",
+  /* เหตุของการย้อนคำตัดสิน — ของเดิมหน้าจอมีข้อความเดียวว่า "กรอกเหตุผลก่อนยืนยัน" (APV-P12) */
+  not_decided: "ใบนี้ยังไม่ถูกตัดสิน หรือถูกย้อนไปแล้ว — รีเฟรชหน้าแล้วลองใหม่",
+  not_found: "ไม่พบใบนี้ในระบบ",
 };
 
 /** บทบาทที่ใบลาของบทบาทนี้ต้องไปถึง — อ่านจากตารางสายอนุมัติ ไม่ใช่ค่าคงที่ในโค้ด */
@@ -209,7 +221,12 @@ export async function fileLeave(input: {
     .select(COLS)
     .single();
 
-  if (error || !data) return { ok: false, reason: "insert_failed", detail: error?.message };
+  /*
+   * ด่านของฐานข้อมูล (guard_leave_request ฯลฯ) ตอบรหัสเหตุมาใน message และคำอธิบายไทยใน hint
+   * ของเดิมกลบเป็น insert_failed หมด หน้าจอจึงขึ้นได้แค่ข้อความกลาง (รายงานปัญหา ME-P05)
+   */
+  if (error || !data)
+    return { ok: false, reason: error?.message || "insert_failed", detail: error?.hint || "" };
   return { ok: true, record: toLeave(data as unknown as Row) };
 }
 
@@ -255,12 +272,19 @@ export async function cancelLeave(no: string, why: string): Promise<Decided> {
   const id = await idOf(no);
   if (!id) return { ok: false, reason: "not_found" };
 
-  const { error } = await sb
+  /*
+   * ต้องรู้ว่าแก้ได้จริงกี่แถว (รายงานปัญหา APV-P08)
+   * ของเดิมใบที่ผู้อนุมัติตัดสินไประหว่างที่หน้าเปิดค้าง จะไม่ตรงเงื่อนไข status = pending
+   * แต่ไม่มี error หน้าจอจึงปิดกล่องเหมือนยกเลิกสำเร็จ ทั้งที่ใบยังอนุมัติอยู่
+   */
+  const { data, error } = await sb
     .from("leave_requests")
     .update({ status: "cancelled", cancel_why: why.trim(), cancelled_at: new Date().toISOString() })
     .eq("id", id)
-    .eq("status", "pending");
-  return error ? { ok: false, reason: error.message } : { ok: true };
+    .eq("status", "pending")
+    .select("id");
+  if (error) return { ok: false, reason: error.message };
+  return Array.isArray(data) && data.length ? { ok: true } : { ok: false, reason: "not_pending" };
 }
 
 /** ดึงใบที่ตัดสินแล้วกลับมารออนุมัติใหม่ — ฐานข้อมูลกันไว้ว่ารอบเงินเดือนปิดแล้วห้ามย้อน */

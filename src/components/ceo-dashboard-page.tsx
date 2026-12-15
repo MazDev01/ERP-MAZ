@@ -173,7 +173,8 @@ export function CeoDashboardPage() {
       .sort((a, b) => a.at.localeCompare(b.at))
       .map((r) => ({
         key: `${r.kind}-${r.id}`,
-        who: empOf(hr.emp, r.emp)?.name ?? r.emp,
+        /* ชื่อเจ้าของใบจริง ไม่ใช่คนที่ผูกกับบทบาท (รายงานปัญหา APV-P01) */
+        who: r.owner?.trim() || empOf(hr.emp, r.emp)?.name || r.emp,
         type: r.kind === "ot" ? "OT" : r.label,
         detail: r.big,
         when: r.lines[0],

@@ -150,8 +150,23 @@ export function buildNotices(input: {
   const today = toIsoDate(now);
   const out: Notice[] = [];
 
-  /* ประกาศขึ้นก่อนเรื่องที่ระบบคำนวณเอง — คนประกาศตั้งใจให้ทุกคนเห็น */
+  /*
+   * ใครถือบทบาทอะไรบ้าง — ใช้ทั้งการคัดประกาศและการนับใบรออนุมัติ
+   * (ประกาศต้องใช้ก่อน จึงย้ายมาประกาศตัวแปรไว้ตรงนี้)
+   */
+  const myRoles = input.myRoles?.length ? input.myRoles : [role];
+
+  /*
+   * ประกาศขึ้นก่อนเรื่องที่ระบบคำนวณเอง — คนประกาศตั้งใจให้ทุกคนเห็น
+   *
+   * คัดบทบาทและวันหมดอายุซ้ำตรงนี้ (รายงานปัญหา ACT-P08)
+   * ฐานข้อมูลคัดให้เฉพาะนโยบายอ่าน (announce_read) แต่ฝ่ายบุคคลถือนโยบายจัดการแบบ for all
+   * จึงอ่านได้ทุกใบ กระดิ่งของฝ่ายบุคคลเลยขึ้นประกาศที่ส่งถึงฝ่ายขายด้วย
+   * และใบที่หมดอายุแล้วก็ยังค้างอยู่ในกระดิ่ง
+   */
   for (const a of input.announces ?? []) {
+    if (a.roles.length > 0 && !myRoles.some((r) => a.roles.includes(r))) continue;
+    if (a.until && toIsoDate(new Date(a.until)) < today) continue;
     out.push({
       id: `announce-${a.id}`,
       level: a.level,
@@ -169,10 +184,11 @@ export function buildNotices(input: {
      (กติกาอยู่ที่นี่ ไม่ฝากไว้กับหน้าจอที่เรียก)
      คนหนึ่งถือได้หลายบทบาท (เช่น บัญชีกับบุคคลเป็นคนเดียวกัน) — ใบที่รอเขาในอีกบทบาทก็ต้องนับ
      ไม่งั้นสลับบทบาทแล้วกระดิ่งเงียบทั้งที่มีคนรออยู่ */
-  const myRoles = input.myRoles?.length ? input.myRoles : [role];
   if (input.approvals && input.approvals > 0 && myRoles.some((r) => approvesFor(r).length > 0)) {
     out.push({
-      id: "approvals-pending",
+      /* จำนวนต้องอยู่ในรหัสรายการด้วย ไม่งั้นกดอ่านครั้งเดียวแล้วคำขอใหม่ไม่ทำให้แดงอีก
+         (รายงานปัญหา APV-P09) */
+      id: `approvals-pending-${input.approvals}`,
       level: "soon",
       group: "รออนุมัติ",
       title: `มีคำขอรอคุณอนุมัติ ${input.approvals} รายการ`,
@@ -813,7 +829,10 @@ export function buildNotices(input: {
        ใบที่ยังไม่ชำระขึ้นเป็นใบแจ้งหนี้ใกล้/เกินกำหนดด้านบนแล้ว */
   }
 
-  // ── ใบลาและโอทีของเราที่ยังรอหัวหน้าอนุมัติ ──
+  /* ── ใบลาและโอทีของเราที่ยังรอผู้อนุมัติ ──
+     ใช้คำกลางว่า "ผู้อนุมัติ" ไม่ใช่ "หัวหน้า" — หลังมีสายอนุมัติรายตำแหน่ง ใบของบัญชี
+     ฝ่ายบุคคล และ GM ส่งถึงผู้บริหาร คำว่าหัวหน้าจึงไม่ถูกทุกกรณี (รายงานปัญหา ME-P17)
+     และลิงก์พาไปที่ใบนั้นด้วยเลขที่ ไม่ใช่เปิดหน้าของปีปัจจุบันเฉย ๆ (ME-P14) */
   for (const l of leaves) {
     if (l.status !== "รอการอนุมัติ") continue;
     out.push({
@@ -821,8 +840,8 @@ export function buildNotices(input: {
       level: "info",
       group: "รออนุมัติ",
       title: `ใบลา${l.type}`,
-      detail: `${thaiDate(l.date)} · ${l.days} วัน · รอหัวหน้าอนุมัติ`,
-      href: "/leave",
+      detail: `${thaiDate(l.date)} · ${l.days} วัน · รอผู้อนุมัติ`,
+      href: findLink("/leave", l.id),
       date: l.date,
     });
   }
@@ -833,8 +852,8 @@ export function buildNotices(input: {
       level: "info",
       group: "รออนุมัติ",
       title: `คำขอโอที ${o.id}`,
-      detail: `${thaiDate(o.date)} · ${o.hours.toFixed(2)} ชม. · รอหัวหน้าอนุมัติ`,
-      href: "/ot",
+      detail: `${thaiDate(o.date)} · ${o.hours.toFixed(2)} ชม. · รอผู้อนุมัติ`,
+      href: findLink("/ot", o.id),
       date: o.date,
     });
   }
@@ -847,22 +866,24 @@ export function buildNotices(input: {
     const range = l.date === l.toDate ? thaiDate(l.date) : `${thaiDate(l.date)} – ${thaiDate(l.toDate)}`;
     if (l.status === "ไม่อนุมัติ")
       out.push({
-        id: `leave-rej-${l.id}`,
+        /* รอบการตัดสินใหม่ต้องนับเป็นเรื่องใหม่ ไม่ใช่รายการเดิมที่เคยกดอ่าน (APV-P13) */
+        id: `leave-rej-${l.id}-${l.decidedAt}`,
         level: "late",
         group: "ใบลาไม่ผ่าน",
         title: `ใบลา${l.type} ${l.id}`,
-        detail: `${range} · ${l.comment || "ผู้อนุมัติตีกลับ — ยื่นใหม่ได้"}`,
+        /* เหตุผลที่ไม่อนุมัติอยู่ในช่องของผู้อนุมัติแล้ว (รายงานปัญหา APV-P14) */
+        detail: `${range} · ${l.decisionNote || "ผู้อนุมัติตีกลับ — ยื่นใหม่ได้"}`,
         href: "/leave",
         date: l.decidedAt.slice(0, 10),
       });
     else if (l.status === "อนุมัติแล้ว")
       out.push({
-        id: `leave-ok-${l.id}`,
+        id: `leave-ok-${l.id}-${l.decidedAt}`,
         level: "info",
         group: "ใบลาอนุมัติแล้ว",
         title: `ใบลา${l.type} ${l.id}`,
-        detail: `${range} · ${l.days} วัน · หัวหน้าอนุมัติแล้ว`,
-        href: "/leave",
+        detail: `${range} · ${l.days} วัน · ผู้อนุมัติอนุมัติแล้ว`,
+        href: findLink("/leave", l.id),
         date: l.decidedAt.slice(0, 10),
       });
   }
@@ -870,7 +891,7 @@ export function buildNotices(input: {
     if (!o.decidedAt || daysBetween(o.decidedAt.slice(0, 10), today) > DECIDED_DAYS) continue;
     if (o.status === "ไม่อนุมัติ")
       out.push({
-        id: `ot-rej-${o.id}`,
+        id: `ot-rej-${o.id}-${o.decidedAt ?? ""}`,
         level: "late",
         group: "คำขอโอทีไม่ผ่าน",
         title: `คำขอโอที ${o.id}`,
@@ -882,7 +903,7 @@ export function buildNotices(input: {
       /* อนุมัติไม่เท่าที่ขอต้องบอกด้วย ไม่งั้นพนักงานคิดเงินโอทีผิด */
       const paid = o.approvedHours ?? o.hours;
       out.push({
-        id: `ot-ok-${o.id}`,
+        id: `ot-ok-${o.id}-${o.decidedAt ?? ""}`,
         level: "info",
         group: "คำขอโอทีอนุมัติแล้ว",
         title: `คำขอโอที ${o.id}`,
@@ -976,6 +997,8 @@ export function buildNotices(input: {
      นับจากเวลาที่ย้อน ใบที่ย้อนนานแล้วจึงไม่ค้างอยู่ในกระดิ่ง */
   for (const l of leaves) {
     if (!l.undoneAt || daysBetween(l.undoneAt.slice(0, 10), today) > DECIDED_DAYS) continue;
+    /* ตัดสินใหม่หรือยกเลิกไปแล้วต้องหาย ไม่ค้างแดงอยู่ 7 วัน (รายงานปัญหา APV-P13) */
+    if (l.status !== "รอการอนุมัติ") continue;
     const range = l.date === l.toDate ? thaiDate(l.date) : `${thaiDate(l.date)} – ${thaiDate(l.toDate)}`;
     out.push({
       id: `leave-undo-${l.id}`,
@@ -989,6 +1012,8 @@ export function buildNotices(input: {
   }
   for (const o of ot) {
     if (!o.undoneAt || daysBetween(o.undoneAt.slice(0, 10), today) > DECIDED_DAYS) continue;
+    /* ตัดสินใหม่หรือยกเลิกไปแล้วต้องหาย (รายงานปัญหา APV-P13) */
+    if (o.status !== "รออนุมัติ") continue;
     out.push({
       id: `ot-undo-${o.id}`,
       level: "late",
@@ -1001,6 +1026,8 @@ export function buildNotices(input: {
   }
   for (const c of claims) {
     if (!c.undoneAt || daysBetween(c.undoneAt.slice(0, 10), today) > DECIDED_DAYS) continue;
+    /* ตัดสินใหม่ไปแล้วต้องหาย (รายงานปัญหา APV-P13) */
+    if (c.status !== "รออนุมัติ") continue;
     out.push({
       id: `claim-undo-${c.month}`,
       level: "late",
@@ -1021,13 +1048,15 @@ export function buildNotices(input: {
         level: "info",
         group: "รออนุมัติ",
         title: `ใบเบิกค่าใช้จ่าย ${thaiMonth(c.month)}`,
-        detail: `ค่าน้ำมัน ${baht(total)} บาท · รอหัวหน้าอนุมัติ`,
+        /* ยอดนี้คือยอดรวมทั้งใบ ไม่ใช่ค่าน้ำมันอย่างเดียว — ใบเบิกมีค่าเดินทางและค่าใช้จ่ายอื่นแล้ว
+           (รายงานปัญหา ME-P17) และผู้อนุมัติไม่ได้เป็นหัวหน้าเสมอไป */
+        detail: `ยอดเบิก ${baht(total)} บาท · รอผู้อนุมัติ`,
         href: "/expense",
         date: c.month + "-01",
       });
     } else if (c.status === "ไม่อนุมัติ") {
       out.push({
-        id: `claim-rej-${c.month}`,
+        id: `claim-rej-${c.month}-${c.decidedAt ?? ""}`,
         level: "late",
         group: "ใบเบิกไม่ผ่าน",
         title: `ใบเบิกค่าใช้จ่าย ${thaiMonth(c.month)}`,
@@ -1043,11 +1072,11 @@ export function buildNotices(input: {
       daysBetween(c.decidedAt.slice(0, 10), today) <= DECIDED_DAYS
     ) {
       out.push({
-        id: `claim-ok-${c.month}`,
+        id: `claim-ok-${c.month}-${c.decidedAt ?? ""}`,
         level: "info",
         group: "ใบเบิกอนุมัติแล้ว",
         title: `ใบเบิกค่าใช้จ่าย ${thaiMonth(c.month)}`,
-        detail: `${baht(total)} บาท · ${c.comment || "หัวหน้าอนุมัติแล้ว รอจ่ายพร้อมรอบเงินเดือน"}`,
+        detail: `${baht(total)} บาท · ${c.comment || "อนุมัติแล้ว รอจ่ายพร้อมรอบเงินเดือน"}`,
         href: "/expense",
         date: c.decidedAt.slice(0, 10),
       });
@@ -1057,7 +1086,7 @@ export function buildNotices(input: {
         level: "info",
         group: "ใบเบิกยังไม่ได้ยื่น",
         title: `ใบเบิกค่าใช้จ่าย ${thaiMonth(c.month)}`,
-        detail: `กรอกค่าน้ำมันไว้ ${baht(total)} บาท แต่ยังไม่ได้ส่งขออนุมัติ`,
+        detail: `กรอกยอดเบิกไว้ ${baht(total)} บาท แต่ยังไม่ได้ส่งขออนุมัติ`,
         href: "/expense",
         date: c.month + "-01",
       });
@@ -1107,7 +1136,7 @@ export function buildNotices(input: {
       level: ok ? "info" : "late",
       group: what.group,
       title: what.title,
-      detail: `${what.detail} · ${ok ? r.reason || "หัวหน้าอนุมัติแล้ว" : r.reason || "ผู้อนุมัติตีกลับ — ยื่นใหม่ได้"}`,
+      detail: `${what.detail} · ${ok ? r.reason || "อนุมัติแล้ว" : r.reason || "ผู้อนุมัติตีกลับ — ยื่นใหม่ได้"}`,
       href: what.page,
       date: r.decidedAt.slice(0, 10),
     });

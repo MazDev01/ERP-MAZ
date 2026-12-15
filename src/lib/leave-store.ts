@@ -16,13 +16,13 @@ import {
 import { currentRole, type Role } from "./role";
 import { settings } from "./system-settings";
 import { createRoleStore } from "./role-store";
-import { bkkStamp, daysBetween, nextDocNo } from "./format";
+import { bkkStamp, daysBetween, nextDocNo, toIsoDate } from "./format";
 import { HR_INTERN_LEAVE, ROLE_EMPLOYEE, probEnd } from "./hr-data";
 import { hrSnapshot } from "./hr-store";
 import { isWorkday } from "./holidays";
 import { myEmpNo, staffEmployeeId } from "./staff-identity";
 import { empRequestIds } from "./emp-requests";
-import { uploadAttachment } from "./supabase/files";
+import { FILE_REASON, uploadAttachment } from "./supabase/files";
 import { pingDoc } from "./push-notify";
 import {
   LEAVE_REASON,
@@ -53,8 +53,24 @@ const store = createRoleStore<LeaveRecord[]>(
 export type LeaveWriteResult = { ok: true } | { ok: false; message: string };
 
 /** แปลงเหตุจากฐานข้อมูลเป็นข้อความที่คนอ่านรู้เรื่อง */
-function say(reason: string, extra?: { asked?: number; left?: number }) {
-  const base = LEAVE_REASON[reason] ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง";
+/** ผลการยื่น — ปฏิเสธเมื่อไรต้องบอกเหตุผลเสมอ (รายงานปัญหา ME-P05) */
+export type LeaveFiled =
+  | { ok: true; record: LeaveRecord; fileWarn?: string }
+  | { ok: false; message: string };
+
+/** ไฟล์ที่ขึ้นระบบไม่สำเร็จ — ต้องบอกชื่อไฟล์และเหตุผล ไม่ใช่หายเงียบ (รายงานปัญหา ME-P08) */
+async function uploadAll(kind: "leave" | "ot" | "expense", id: string, files: File[]) {
+  const bad: string[] = [];
+  for (const f of files) {
+    const res = await uploadAttachment(kind, id, f);
+    if (!res.ok) bad.push(`${f.name} (${FILE_REASON[res.reason] ?? "ขึ้นระบบไม่สำเร็จ"})`);
+  }
+  return bad.length ? `ไฟล์ที่แนบไม่ขึ้นระบบ: ${bad.join(" · ")} — เปิดใบนี้แล้วแนบใหม่ได้` : "";
+}
+
+function say(reason: string, extra?: { asked?: number; left?: number; detail?: string }) {
+  /* ไม่มีคำแปลของรหัสนี้ ก็ใช้คำอธิบายไทยที่ฐานข้อมูลส่งมาใน hint ก่อนข้อความกลาง */
+  const base = LEAVE_REASON[reason] ?? extra?.detail ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง";
   if (reason === "over_quota" && extra?.left !== undefined) {
     return `${base} — ขอ ${extra.asked} วัน เหลือ ${extra.left} วัน`;
   }
@@ -80,7 +96,7 @@ export async function addLeaveRequest(input: {
   files?: string[];
   /** ไฟล์จริงที่จะแนบขึ้นถัง — files เก็บแค่ชื่อไว้โชว์ตอนยังไม่ได้ต่อฐานข้อมูล */
   upload?: File[];
-}): Promise<LeaveRecord | null> {
+}): Promise<LeaveFiled> {
   /* ต่อฐานข้อมูลแล้ว — เลขที่ใบและเวลาที่ยื่นออกจากฐานข้อมูล ไม่ใช่จากเบราว์เซอร์
      เลขที่ใบต้องไม่ซ้ำทั้งบริษัท สองคนกดยื่นพร้อมกันจากสองเครื่องจึงนับที่เดียวได้เท่านั้น */
   if (store.live) {
@@ -97,14 +113,17 @@ export async function addLeaveRequest(input: {
     });
     /* ไฟล์ต้องขึ้นถังจริง ไม่ใช่เก็บแค่ชื่อไว้โชว์ — ผู้อนุมัติต้องกดเปิดดูได้
        ใบยื่นไปแล้ว ถ้าไฟล์พลาดจึงไม่ถอนใบ ผู้ยื่นแนบเพิ่มทีหลังได้ */
+    let fileWarn = "";
     if (res.ok) {
       const id = await leaveIdOf(res.record.id);
-      if (id && input.upload?.length) for (const f of input.upload) await uploadAttachment("leave", id, f);
+      if (id && input.upload?.length) fileWarn = await uploadAll("leave", id, input.upload);
       /* ผู้อนุมัติต้องรู้ทันทีว่ามีใบใหม่ ไม่ต้องรอเปิดแอปเอง */
       pingDoc("leave", id);
     }
     store.refresh();
-    return res.ok ? res.record : null;
+    return res.ok
+      ? { ok: true, record: res.record, fileWarn: fileWarn || undefined }
+      : { ok: false, message: say(res.reason, { detail: res.detail }) };
   }
 
   const record: LeaveRecord = {
@@ -131,7 +150,7 @@ export async function addLeaveRequest(input: {
     submittedAt: bkkStamp(),
   };
   store.update((records) => [record, ...records]);
-  return record;
+  return { ok: true, record };
 }
 
 /**
@@ -211,7 +230,8 @@ export async function rejectLeave(
   store.updateRole(role, (records) =>
     records.map((r) =>
       r.id === id && r.status === "รอการอนุมัติ"
-        ? { ...r, status: "ไม่อนุมัติ", comment: reason || r.comment, decidedAt: bkkStamp() }
+        /* เหตุผลของผู้อนุมัติลงช่องของตัวเอง ไม่ทับเหตุผลของผู้ยื่น (รายงานปัญหา APV-P14) */
+        ? { ...r, status: "ไม่อนุมัติ", decisionNote: reason, decidedAt: bkkStamp() }
         : r,
     ),
   );
@@ -225,16 +245,21 @@ export async function rejectLeave(
  * ต้องเป็นใบที่ตัดสินแล้วจริง ๆ และต้องมีเหตุผลเสมอ เพราะวันลาที่อนุมัติไปแล้ว
  * ไปโผล่ในรอบเวลาและการหักเงิน ย้อนเงียบ ๆ ไม่ได้
  */
-export async function undoLeaveDecision(role: Role, id: string, why: string): Promise<boolean> {
+export async function undoLeaveDecision(
+  role: Role,
+  id: string,
+  why: string,
+): Promise<LeaveWriteResult> {
   const reason = why.trim();
-  if (!reason) return false;
+  if (!reason) return { ok: false, message: "กรอกเหตุผลก่อนยืนยัน" };
 
   /* ฐานข้อมูลกันไว้อีกชั้นว่ารอบเงินเดือนที่ครอบคลุมวันลานี้ปิดแล้วห้ามย้อน
-     เพราะวันลาที่อนุมัติไปแล้วไปโผล่ในรอบเวลาและการหักเงินเรียบร้อยแล้ว */
+     เพราะวันลาที่อนุมัติไปแล้วไปโผล่ในรอบเวลาและการหักเงินเรียบร้อยแล้ว
+     เหตุที่ฐานข้อมูลไม่รับต้องส่งต่อให้หน้าจอ ไม่ใช่ตอบแค่ไม่สำเร็จ (รายงานปัญหา APV-P12) */
   if (store.live) {
     const res = await sbUndo(id, reason);
     store.refresh();
-    return res.ok;
+    return res.ok ? { ok: true } : { ok: false, message: say(res.reason, res) };
   }
 
   let done = false;
@@ -253,7 +278,7 @@ export async function undoLeaveDecision(role: Role, id: string, why: string): Pr
       };
     }),
   );
-  return done;
+  return done ? { ok: true } : { ok: false, message: LEAVE_REASON.not_decided };
 }
 
 export function resetLeaveRecords() {
@@ -324,7 +349,9 @@ function baseDays(type: LeaveType, period: string, empId = myEmployeeId()) {
   /* วันพ้นทดลองงาน — ตัวช่วยเดียวกับหน้าฝ่ายบุคคล (probEnd ถอยหนึ่งวัน จึงบวกกลับหนึ่งวัน) */
   const probLast = probEnd(emp.startedAt);
   probLast.setDate(probLast.getDate() + 1);
-  const okAt = probLast.toISOString().slice(0, 10);
+  /* แปลงด้วยเวลาท้องถิ่น — toISOString() แปลงเป็น UTC ก่อน วันที่จึงถอยหนึ่งวันในเขตเวลา +7
+     หน้าจอเคยบอกวันพ้นทดลองงานเร็วไปหนึ่งวันจากฐานข้อมูล (รายงานปัญหา ME-P10) */
+  const okAt = toIsoDate(probLast);
   if (set.fromProbat && okAt > end) return 0;
   if (!set.perYear) return flat;
   const years = Math.max(0, Math.floor(daysBetween(okAt, end) / 365.25));
@@ -348,7 +375,8 @@ export function rightsStartOf(type: LeaveType, empId = myEmployeeId()) {
   /* probEnd ถอยหนึ่งวัน จึงบวกกลับหนึ่งวันให้เป็น "วันแรกที่มีสิทธิ์" */
   const d = probEnd(emp.startedAt);
   d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
+  /* เวลาท้องถิ่น ไม่ใช่ UTC — ไม่งั้นได้ 1 ก.พ. ขณะที่ฐานข้อมูลนับ 2 ก.พ. (ME-P10) */
+  return toIsoDate(d);
 }
 
 /** ประเภทที่ใช้สิทธิ์ก้อนเดียวกับประเภทนี้ (รวมตัวมันเอง) — ลากิจ + พักร้อน เป็นก้อนเดียว */
@@ -492,8 +520,35 @@ export function leavesOnDate(records: LeaveRecord[], day: string) {
  * ติดลบ = ใบนี้ทำให้ลาเกินสิทธิ์ หน้าอนุมัติแสดงเป็น "เกินสิทธิ์ x วัน"
  */
 export function quotaAfterLeave(records: LeaveRecord[], v: LeaveRecord) {
+  /*
+   * ต้องคิดจากสิทธิ์และใบลาของ "เจ้าของใบ" เท่านั้น (รายงานปัญหา APV-P04)
+   *
+   * ของเดิมหน้าอนุมัติส่งใบลาของทั้งบทบาทมา และไม่ส่งรหัสพนักงานของผู้ยื่น
+   * สิทธิ์จึงเป็นของคนที่ล็อกอินอยู่ (ผู้อนุมัติ) ลบด้วยวันลาของทุกคนในบทบาทนั้น
+   * ตัวเลขไม่ตรงกับหน้าการลาของผู้ยื่น และใบที่ลาเกินสิทธิ์ไม่ขึ้นเตือน
+   *
+   * ปีสิทธิ์ใช้ปีของวันเริ่มลา ไม่ใช่ปีปัจจุบัน — ใบของปีหน้าตัดสินล่วงหน้าได้
+   */
+  const mine = records.filter((r) => sameFiler(r.employee, v.employee));
   /* ติดลบเท่ากับ excessDays() ของใบเดียวกันเสมอ — สองจอจึงพูดเลขเดียวกัน */
-  return remainingDays(records, v.type, currentPeriod()) - v.days;
+  return (
+    leaveUsage(mine, v.type, leavePeriodOf(leaveYearOf(v.date)), empIdOfName(v.employee)).remaining -
+    v.days
+  );
+}
+
+/** ใบใบนี้เป็นของคนเดียวกับใบที่กำลังตัดสินไหม — ไม่รู้ชื่อเจ้าของใบก็นับว่าใช่ (ของเดิม) */
+function sameFiler(a: string | undefined, b: string | undefined) {
+  const x = (a ?? "").trim();
+  const y = (b ?? "").trim();
+  return !x || !y ? true : x === y;
+}
+
+/** รหัสพนักงานของชื่อนี้ในทะเบียน — ไม่เจอคืนว่าง (ใช้สิทธิ์กลางของบริษัท) */
+function empIdOfName(name?: string) {
+  const want = (name ?? "").trim();
+  if (!want) return undefined;
+  return hrSnapshot().emp.find((e) => e.name.trim() === want)?.id;
 }
 
 /**

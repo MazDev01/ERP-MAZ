@@ -17,6 +17,8 @@ import {
   type OtRecord,
 } from "@/lib/ot-data";
 import { addOtRequest } from "@/lib/ot-store";
+import { settings } from "@/lib/system-settings";
+import { fetchMyPayLock } from "@/lib/supabase/payroll";
 import { ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files";
 import { recordsOfDay } from "@/lib/attendance";
 import {
@@ -93,16 +95,42 @@ export function OtDialog({
   const [dayTime, setDayTime] = useState<Record<string, { s: number; e: number }>>({});
   const [startMin, setStartMin] = useState(() => boundsOf(start).lo);
   const [endMin, setEndMin] = useState(() => boundsOf(start).lo + 60);
+  /*
+   * ทำต่อข้ามเที่ยงคืน (รายงานปัญหา ME-P13)
+   * ติ๊กแล้ว "เวลาสิ้นสุด" หมายถึงเวลาของวันถัดไป — เก็บเป็นนาทีของวันถัดไป (0–06:00)
+   * แล้วส่ง end_min ที่น้อยกว่า start_min ซึ่งฐานข้อมูลเข้าใจว่าเป็นใบข้ามคืนอยู่แล้ว
+   */
+  const [overnight, setOvernight] = useState(false);
+  /* ช่วงเวลาที่เลือกได้ของ "เวลาสิ้นสุด" — ข้ามคืนแล้วเลือกได้ถึงตีหก */
+  const endBounds = overnight ? { lo: 0, hi: 6 * 60 } : null;
   const [reason, setReason] = useState("");
   /* เหตุที่ยื่นไม่ผ่าน — ขึ้นในรายการปัญหาเดิมของกล่อง ไม่ปิดกล่องทิ้ง */
   const [failed, setFailed] = useState("");
   /* กำลังส่งอยู่ — กันกดซ้ำระหว่างรอฐานข้อมูลตอบ (ref กันคลิกรัวก่อน state อัปเดต) */
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
+  /* กดส่งครั้งแรกแล้วจึงขึ้นรายการช่องที่ขาด (ME-P18) */
+  const [tried, setTried] = useState(false);
+  /* เพดานชั่วโมงต่อใบจากหน้าตั้งค่า — ชุดเดียวกับที่ฐานข้อมูลอ่าน (ME-P05) */
+  const otMax = settings().rates.otMaxHours;
   /* ไฟล์ประกอบที่เลือกไว้ — ส่งขึ้นถังตอนยื่นสำเร็จ */
   const [picked, setPicked] = useState<File[]>([]);
   const [fileWarn, setFileWarn] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  /*
+   * วันปิดรอบเงินเดือนของตัวเอง — ยื่นโอทีของวันที่ปิดไปแล้วไม่ได้ (รายงานปัญหา ME-P01)
+   * ของเดิมยื่นได้ แต่ผู้อนุมัติกดอนุมัติไม่ได้ ใบจึงค้างในคิวตลอดกาล
+   */
+  const [payLock, setPayLock] = useState("");
+  useEffect(() => {
+    let alive = true;
+    void fetchMyPayLock().then((d) => {
+      if (alive) setPayLock(d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -121,6 +149,8 @@ export function OtDialog({
   }, [onClose]);
 
   /* ทุกวันในช่วงที่เลือก — วันเดียวก็เป็นรายการที่มีสมาชิกตัวเดียว ตรรกะข้างล่างจึงเขียนชุดเดียว */
+  /* เลือก "ถึงวันที่" ก่อนวันเริ่ม — ของเดิมตัดทิ้งเงียบ ๆ แล้วถือเป็นวันเดียว (รายงานปัญหา ME-P18) */
+  const backwards = Boolean(date && dateTo && dateTo < date);
   const days = useMemo(() => {
     if (!date) return [];
     const last = dateTo && dateTo > date ? dateTo : date;
@@ -145,7 +175,9 @@ export function OtDialog({
     : boundsOf(date);
   const kind = date ? otKindOf(date) : null;
   const hours = otHours(startMin, endMin);
-  const breakMin = endMin > startMin ? breakMinutesIn(startMin, endMin) : 0;
+  /* ข้ามคืนแล้วเวลาสิ้นสุดน้อยกว่าเวลาเริ่ม — ต้องบวกหนึ่งวันก่อนคิดช่วงพัก (ME-P13) */
+  const breakMin =
+    endMin === startMin ? 0 : breakMinutesIn(startMin, endMin < startMin ? endMin + DAY_END : endMin);
 
   /* ใบที่ทับกันของแต่ละวันในช่วง — ขอหลายวันพร้อมกันก็ต้องตรวจครบทุกวัน */
   const overlaps = useMemo(
@@ -167,21 +199,31 @@ export function OtDialog({
   );
 
   const problems: string[] = [];
+  if (backwards) problems.push("วันที่สิ้นสุดต้องไม่อยู่ก่อนวันที่เริ่ม");
   if (date) {
     /* ตรวจทีละวันด้วยเวลาของวันนั้นเอง — แต่ละวันตั้งเวลาต่างกันได้ */
     for (const d of days) {
       const { s: ds, e: de } = timeOf(d);
       const bd = boundsOf(d);
       const tag = multi ? `${thaiDate(d)} · ` : "";
-      if (de <= ds) problems.push(`${tag}เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม`);
-      if (ds < bd.lo || de > bd.hi)
+      if (!overnight && de <= ds) problems.push(`${tag}เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม`);
+      if (overnight && de >= ds)
+        problems.push(`${tag}ติ๊ก "ทำต่อหลังเที่ยงคืน" ไว้ — เวลาสิ้นสุดต้องเป็นเวลาของวันถัดไป (ก่อนเวลาเริ่ม)`);
+      /* ข้ามคืนแล้วเวลาสิ้นสุดอยู่คนละวัน ไม่ต้องเทียบกับช่วงของวันนั้น */
+      if (ds < bd.lo || (!overnight && de > bd.hi))
         problems.push(
           `${tag}วัน${isOffDayKind(otKindOf(d)) ? "หยุด" : "ทำงาน"}ขอโอทีได้ช่วง ${hhmm(bd.lo)}–${hhmm(bd.hi)} น.`,
         );
       const h = otHours(ds, de);
-      if (de > ds && h === 0) problems.push(`${tag}ช่วงที่เลือกตกอยู่ในเวลาพักทั้งหมด ไม่นับเป็นโอที`);
+      if (h === 0 && de !== ds) problems.push(`${tag}ช่วงที่เลือกตกอยู่ในเวลาพักทั้งหมด ไม่นับเป็นโอที`);
       if (h > 0 && h < OT_MIN_HOURS)
         problems.push(`${tag}โอทีขั้นต่ำ ${OT_MIN_HOURS.toFixed(2)} ชั่วโมง — ช่วงที่เลือกได้ ${h.toFixed(2)} ชั่วโมง`);
+      /* เพดานชั่วโมงต่อใบ — ฐานข้อมูลไม่รับอยู่แล้ว ต้องเตือนก่อนกดส่ง (รายงานปัญหา ME-P05) */
+      /* วันที่ปิดรอบเงินเดือนไปแล้ว — ฐานข้อมูลไม่รับ ต้องบอกก่อนกดส่ง (รายงานปัญหา ME-P01) */
+      if (payLock && d <= payLock)
+        problems.push(`${tag}วันนี้อยู่ในรอบเงินเดือนที่ปิดจ่ายไปแล้ว (ถึง ${thaiDate(payLock)}) ยื่นย้อนหลังไม่ได้`);
+      if (otMax > 0 && h > otMax)
+        problems.push(`${tag}ช่วงที่ขอยาว ${h.toFixed(2)} ชั่วโมง เกินเพดาน ${otMax} ชั่วโมงต่อใบ — ตรวจว่าสลับเวลาเริ่มกับเวลาเลิกหรือเปล่า`);
     }
     for (const o of overlaps)
       problems.push(
@@ -220,19 +262,33 @@ export function OtDialog({
     return out;
   }, [date, today, punches, leaveRecords, endMin]);
 
+  /*
+   * ช่องที่ยังไม่ได้กรอก — บอกว่าขาดอะไรหลังกดส่งครั้งแรก ไม่ใช่ปิดปุ่มเงียบ ๆ
+   * (กติกาของระบบ: ปฏิเสธเมื่อไรต้องบอกเหตุผลเสมอ · แบบเดียวกับกล่องยื่นใบลา · ME-P18)
+   */
+  const missing: string[] = [];
+  if (!date) missing.push("ยังไม่ได้เลือกวันที่");
+  if (date && hours < OT_MIN_HOURS) missing.push(`ช่วงเวลาที่เลือกยังไม่ถึงโอทีขั้นต่ำ ${OT_MIN_HOURS.toFixed(2)} ชั่วโมง`);
+  if (!reason.trim()) missing.push("ยังไม่ได้กรอกงานที่ปฏิบัติ");
+
   const canSubmit = Boolean(date) && hours >= OT_MIN_HOURS && !problems.length && reason.trim().length > 0;
 
   function submit() {
-    if (!canSubmit || sending.current) return;
+    if (!canSubmit) {
+      setTried(true);
+      return;
+    }
+    if (sending.current) return;
     sending.current = true;
     setBusy(true);
     /* ออกใบแยกทีละวัน — เรตของแต่ละวันไม่เท่ากัน และผู้อนุมัติต้องตัดสินได้ทีละวัน
        ยื่นเรียงทีละใบ ไม่ใช่ยิงพร้อมกัน เพราะเลขที่ใบต้องเดินต่อกันตามลำดับวัน */
     void (async () => {
+      let warnFiles = "";
       try {
         for (const d of days) {
           const { s, e } = timeOf(d);
-          const rec = await addOtRequest({
+          const res = await addOtRequest({
             date: d,
             startMin: s,
             endMin: e,
@@ -243,9 +299,13 @@ export function OtDialog({
           });
           /* ใบไหนพลาดก็หยุดทันที ใบที่ยื่นผ่านแล้วยังอยู่ในระบบ
              ปิดกล่องไปทั้งที่ยื่นไม่ครบจะเข้าใจผิดว่าได้ทุกวัน */
-          if (!rec) return setFailed(`ยื่นใบโอทีของวันที่ ${d} ไม่สำเร็จ ลองใหม่อีกครั้ง`);
+          /* บอกเหตุที่ระบบไม่รับ และแสดงวันที่แบบไทย ไม่ใช่ ค.ศ. (รายงานปัญหา ME-P05) */
+          if (!res.ok) return setFailed(`ใบโอทีของวันที่ ${thaiDate(d)}: ${res.message}`);
+          /* ใบผ่านแล้วแต่ไฟล์ขึ้นระบบไม่สำเร็จ — ต้องบอก (ME-P08) */
+          if (res.fileWarn) warnFiles = res.fileWarn;
         }
         onSubmitted(totalHours, date);
+        if (warnFiles) return setFailed(warnFiles);
         onClose();
       } finally {
         sending.current = false;
@@ -312,9 +372,17 @@ export function OtDialog({
               }}
             />
             <TimeField
-              label={multi ? "เวลาสิ้นสุด (ใช้ทุกวัน)" : "เวลาสิ้นสุด"}
+              label={
+                overnight
+                  ? multi
+                    ? "เวลาสิ้นสุด วันถัดไป (ใช้ทุกวัน)"
+                    : "เวลาสิ้นสุด (วันถัดไป)"
+                  : multi
+                    ? "เวลาสิ้นสุด (ใช้ทุกวัน)"
+                    : "เวลาสิ้นสุด"
+              }
               value={endMin}
-              bounds={bounds}
+              bounds={endBounds ?? bounds}
               disabled={!date}
               onChange={(v) => {
                 setEndMin(v);
@@ -322,6 +390,23 @@ export function OtDialog({
               }}
             />
           </div>
+
+          {/* ทำต่อเลยเที่ยงคืนเข้าวันถัดไป — ฐานข้อมูลรองรับใบข้ามคืนอยู่แล้ว (ME-P13) */}
+          <label className="mb-[15px] flex cursor-pointer items-center gap-2.5 text-[13px]">
+            <input
+              type="checkbox"
+              checked={overnight}
+              className="size-[17px] accent-[var(--primary)]"
+              onChange={(e) => {
+                const on = e.target.checked;
+                setOvernight(on);
+                /* สลับโหมดแล้วเวลาสิ้นสุดเดิมหลุดช่วง — ตั้งค่าที่ใช้ได้ให้ทันที */
+                setEndMin(on ? 60 : Math.max(bounds.lo + 60, otStart() + 60));
+                setDayTime({});
+              }}
+            />
+            ทำต่อหลังเที่ยงคืน (เวลาสิ้นสุดเป็นของวันถัดไป)
+          </label>
 
           {/* ขอหลายวันแล้วแต่ละวันทำคนละเวลาได้ (เจ้าของถาม 25 ก.ย. 2569) */}
           {multi && (
@@ -399,7 +484,12 @@ export function OtDialog({
                       ? `${bad.name} แนบไม่ได้ — ${bad.size > MAX_FILE_BYTES ? FILE_REASON.too_big : FILE_REASON.bad_type}`
                       : "",
                   );
-                  setPicked(bad ? [] : list);
+                  /* เก็บเฉพาะไฟล์ที่ใช้ได้ — ของเดิมมีไฟล์เสียปนมาแม้ไฟล์เดียว ไฟล์ทั้งหมดหลุด
+                     ต้องเลือกใหม่ทั้งชุดโดยที่ข้างปุ่มกลับเป็น "ยังไม่ได้เลือกไฟล์" (รายงานปัญหา ME-P18) */
+                  const okList = list.filter(
+                    (f) => f.size <= MAX_FILE_BYTES && (!f.type || ALLOWED_MIME.includes(f.type)),
+                  );
+                  setPicked(okList);
                 }}
               />
               <button
@@ -465,9 +555,9 @@ export function OtDialog({
             </p>
           )}
 
-          {[...problems, ...(failed ? [failed] : [])].length > 0 && (
+          {[...problems, ...(tried ? missing : []), ...(failed ? [failed] : [])].length > 0 && (
             <p className="mt-[9px] rounded-[11px] border border-destructive/20 bg-[var(--destructive-soft)] px-[13px] py-2.5 text-[12.5px] leading-relaxed text-destructive">
-              {[...problems, ...(failed ? [failed] : [])].map((m) => (
+              {[...problems, ...(tried ? missing : []), ...(failed ? [failed] : [])].map((m) => (
                 <span key={m} className="block">
                   {m}
                 </span>
@@ -487,7 +577,7 @@ export function OtDialog({
           <button
             type="button"
             className="btn solid btn-solid flex-1 justify-center sm:flex-none"
-            disabled={!canSubmit || busy}
+            disabled={busy}
             onClick={submit}
           >
             {busy ? "กำลังส่ง…" : "ส่งคำขอ"}

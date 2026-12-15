@@ -1005,6 +1005,8 @@ table.sheet tr.bad td { background: var(--destructive-soft); }
 @media print {
   /* หน้ากระดาษแคบกว่าเบรกพอยต์ md ถ้าไม่บังคับ ตารางจะหายกลายเป็นการ์ดมือถือ */
   .print-block { display: block !important; overflow: visible !important; }
+  /* แบบฟอร์มใบเบิกเป็น flex column — บังคับ block จะทำให้ผังในใบเพี้ยน (ME-P16) */
+  .print-flex { display: flex !important; overflow: visible !important; }
   table.sheet { min-width: 0 !important; font-size: 11px; }
   table.sheet th, table.sheet td { padding: 5px; }
   table.sheet input { height: 26px; padding: 0 4px; }

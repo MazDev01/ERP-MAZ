@@ -4,6 +4,12 @@
  *
  *   node --env-file=.env.local tools/golive-clear-demo.mjs            ← ดูอย่างเดียว ไม่ลบ
  *   node --env-file=.env.local tools/golive-clear-demo.mjs --ลบจริง   ← ลบจริง
+ *   เติม --รวมคนทดสอบ เพื่อนับคนที่ชื่อขึ้นต้น "ทดสอบ" เข้าไปด้วย (รายงานปัญหา GEN-P02)
+ *
+ * ทำไมต้องใส่ธงเอง ไม่นับให้อัตโนมัติ
+ *   คนที่ผู้ทดสอบเพิ่มผ่านหน้าเว็บไม่มีธง is_demo เครื่องมือนี้จึงไม่เคยเห็น
+ *   แต่การนับชื่อโดยไม่ถามก็เสี่ยงลบคนจริงที่บังเอิญชื่อขึ้นต้นแบบนั้น
+ *   จึงทำเป็นธงที่ต้องเติมเอง และยังขึ้นรายชื่อให้ดูก่อนลบเหมือนเดิม
  *
  * ค่าเริ่มต้นคือดูอย่างเดียวเสมอ ไม่ใส่ธงก็ไม่มีอะไรหาย
  *
@@ -32,16 +38,32 @@ if (!url) { console.error("ไม่มี DATABASE_URL — ใช้ node --env
 
 const sql = postgres(url, { max: 1, prepare: false, onnotice: () => {} });
 
-const demo = await sql`select id, emp_no, first_name, last_name, status
-  from public.employees where is_demo order by emp_no`;
+/* คนที่ผู้ทดสอบเพิ่มตามคู่มือ ชื่อขึ้นต้นว่า "ทดสอบ" (รายงานปัญหา GEN-P02) */
+const WITH_TEST = process.argv.includes("--รวมคนทดสอบ") || process.argv.includes("--with-test");
+
+const demo = WITH_TEST
+  ? await sql`select id, emp_no, first_name, last_name, status
+      from public.employees
+     where is_demo or first_name like 'ทดสอบ%' or last_name like 'ทดสอบ%'
+     order by emp_no`
+  : await sql`select id, emp_no, first_name, last_name, status
+      from public.employees where is_demo order by emp_no`;
 
 if (!demo.length) {
-  console.log("ไม่มีคนที่ติดธงข้อมูลสาธิตเหลืออยู่ — ไม่มีอะไรต้องล้าง");
+  console.log(
+    WITH_TEST
+      ? "ไม่มีคนสาธิตหรือคนทดสอบเหลืออยู่ — ไม่มีอะไรต้องล้าง"
+      : "ไม่มีคนที่ติดธงข้อมูลสาธิตเหลืออยู่ — ไม่มีอะไรต้องล้าง",
+  );
   await sql.end();
   process.exit(0);
 }
 
-console.log(`คนที่ติดธงข้อมูลสาธิต ${demo.length} คน`);
+console.log(
+  WITH_TEST
+    ? `คนที่ติดธงข้อมูลสาธิต และคนที่ชื่อขึ้นต้น "ทดสอบ" รวม ${demo.length} คน`
+    : `คนที่ติดธงข้อมูลสาธิต ${demo.length} คน`,
+);
 for (const p of demo) console.log(`  ${p.emp_no}\t${p.first_name} ${p.last_name}\t(${p.status})`);
 
 const ids = demo.map((p) => p.id);

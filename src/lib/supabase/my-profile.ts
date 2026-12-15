@@ -87,6 +87,7 @@ export const MY_PROFILE_REASON: Record<string, string> = {
   need_name: "กรอกชื่อ–สกุลก่อน",
   bad_phone: "เบอร์โทรต้องมีอย่างน้อย 9 ตัวเลข",
   too_big: "ข้อมูลยาวเกินไป ลองลดรายละเอียดลง",
+  bad_birth: "วัน/เดือน/ปีเกิดไม่ถูกต้อง",
 };
 
 export async function saveMyProfile(input: MyProfileInput): Promise<MyProfileResult> {
@@ -101,28 +102,31 @@ export async function saveMyProfile(input: MyProfileInput): Promise<MyProfileRes
   const first = cut < 0 ? full : full.slice(0, cut);
   const last = cut < 0 ? "" : full.slice(cut + 1);
 
+  /*
+   * ส่งทุกช่องที่หน้านี้ดูแลเสมอ แม้เป็นค่าว่าง — ฐานข้อมูลดูที่ "คีย์ถูกส่งมาไหม"
+   * ค่าว่างจึงหมายถึงสั่งลบ (รอบที่ 342 · save_my_profile)
+   *
+   * ของเดิมส่งเฉพาะช่องที่ไม่ว่าง ช่องที่พนักงานลบจนหมดจึงไม่เคยถูกส่ง
+   * ฐานข้อมูลคืนค่าเดิมให้ ทั้งที่หน้าจอขึ้นว่าบันทึกแล้ว (รายงานปัญหา ACT-P02)
+   */
   const { data, error } = await sb.rpc("save_my_profile", {
     p: {
       first_name: first,
       last_name: last,
       phone: input.phone,
-      ...(input.nick ? { nick: input.nick } : {}),
-      ...(input.email ? { email: input.email } : {}),
-      ...(input.birth ? { birth: input.birth } : {}),
-      ...(input.address ? { address: input.address } : {}),
-      ...(input.firstEn ? { first_en: input.firstEn } : {}),
-      ...(input.lastEn ? { last_en: input.lastEn } : {}),
-      ...(input.sex ? { sex: input.sex } : {}),
+      nick: input.nick ?? "",
+      email: input.email ?? "",
+      birth: input.birth ?? "",
+      address: input.address ?? "",
+      first_en: input.firstEn ?? "",
+      last_en: input.lastEn ?? "",
+      sex: input.sex ?? "",
       ...(input.personal ? { personal: input.personal } : {}),
-      ...(input.emergencyPhone || input.emergencyName || input.emergencyRel
-        ? {
-            sos: {
-              name: input.emergencyName ?? "",
-              rel: input.emergencyRel ?? "",
-              phone: input.emergencyPhone ?? "",
-            },
-          }
-        : {}),
+      sos: {
+        name: input.emergencyName ?? "",
+        rel: input.emergencyRel ?? "",
+        phone: input.emergencyPhone ?? "",
+      },
     },
   });
   if (error) return { ok: false, reason: error.message };

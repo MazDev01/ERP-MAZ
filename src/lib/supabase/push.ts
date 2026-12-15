@@ -39,6 +39,9 @@ export const PUSH_REASON: Record<string, string> = {
   no_account: "บัญชีนี้ยังไม่ผูกกับพนักงาน — แจ้งฝ่ายบุคคล",
   bad_subscription: "ข้อมูลเครื่องไม่ครบ",
   no_device: "เครื่องนี้ยังไม่ได้เปิดรับแจ้งเตือน",
+  /* ยังไม่ได้เข้าสู่ระบบ — ของเดิมตอบ no_account ปนกับบัญชีที่ไม่มีทะเบียนพนักงาน (ACT-P13) */
+  no_session: "เข้าสู่ระบบก่อน แล้วจึงเปิดรับแจ้งเตือนบนเครื่องนี้",
+  device_busy: "เครื่องนี้ยังเปิดรับแจ้งเตือนในชื่อบัญชีก่อนหน้า ลองใหม่อีกครั้ง",
 };
 
 type Sub = { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
@@ -49,6 +52,18 @@ async function myEmployeeId() {
   if (!sb) return null;
   const { data } = await sb.rpc("my_employee_id");
   return typeof data === "string" && data ? data : null;
+}
+
+/*
+ * บัญชีเข้าระบบของคนที่ยิงคำขอนี้มา (รายงานปัญหา ACT-P05)
+ * บัญชีผู้บริหารตั้งใจไม่ผูกทะเบียนพนักงาน จึงไม่มี employee_id ให้ใช้
+ * เครื่องรับแจ้งเตือนของเขาผูกกับบัญชีแทน (push_devices.user_id · รอบที่ 342)
+ */
+async function myUserId() {
+  const sb = await serverSupabase();
+  if (!sb) return null;
+  const { data } = await sb.auth.getUser();
+  return data.user?.id ?? null;
 }
 
 export type PushResult = { ok: true; sent?: number } | { ok: false; reason: string };
@@ -66,16 +81,41 @@ export async function saveDevice(subscription: Sub, label: string): Promise<Push
 
   const sb = await serverSupabase();
   if (!sb) return { ok: false, reason: "no_backend" };
+  /* แยก "ยังไม่ได้เข้าสู่ระบบ" ออกจาก "บัญชีไม่มีทะเบียนพนักงาน" — คำแนะนำคนละเรื่อง (ACT-P13) */
+  const { data: who } = await sb.auth.getUser();
+  if (!who.user) return { ok: false, reason: "no_session" };
+  const uid = who.user.id;
+  /* บัญชีที่ไม่มีทะเบียนพนักงาน (ผู้บริหาร) ลงทะเบียนเครื่องในชื่อบัญชีได้ (ACT-P05) */
   const me = await myEmployeeId();
-  if (!me) return { ok: false, reason: "no_account" };
+
+  /*
+   * เครื่องเดียวกันเปลี่ยนมือผู้ใช้ (ACT-P06)
+   * endpoint เป็นของเบราว์เซอร์เครื่องนี้ ไม่ใช่ของคน — คนก่อนออกจากระบบโดยไม่ปิดรับแจ้งเตือน
+   * แถวเดิมจึงค้างในชื่อเขา และนโยบาย device_own ให้แก้ได้เฉพาะแถวของตัวเอง
+   * upsert ของคนใหม่จึงถูกตีกลับเป็นข้อความอังกฤษจากฐานข้อมูล
+   * ที่นี่เป็นฝั่งเซิร์ฟเวอร์ และคำขอนี้ถือ endpoint+กุญแจของเครื่องมาด้วย (พิสูจน์ว่าเป็นเครื่องนี้จริง)
+   * จึงยกแถวเก่าออกด้วยกุญแจระบบก่อน แล้วค่อยลงใหม่ในชื่อคนที่เข้าระบบอยู่
+   */
+  const admin = adminSupabase();
+  if (admin) await admin.from("push_devices").delete().eq("endpoint", endpoint).neq("user_id", uid);
 
   const { error } = await sb
     .from("push_devices")
     .upsert(
-      { employee_id: me, endpoint, p256dh, auth_key: auth, label: label.slice(0, 80), last_seen: new Date().toISOString() },
+      {
+        employee_id: me,
+        user_id: uid,
+        endpoint,
+        p256dh,
+        auth_key: auth,
+        label: label.slice(0, 80),
+        last_seen: new Date().toISOString(),
+      },
       { onConflict: "endpoint" },
     );
-  return error ? { ok: false, reason: error.message } : { ok: true };
+  if (!error) return { ok: true };
+  /* อย่าโยนข้อความภาษาอังกฤษจากฐานข้อมูลขึ้นหน้าจอ (ACT-P06) */
+  return { ok: false, reason: error.code === "42501" ? "device_busy" : "save_failed" };
 }
 
 /** เลิกรับแจ้งเตือนบนเครื่องนี้ */
@@ -83,10 +123,47 @@ export async function dropDevice(endpoint: string): Promise<PushResult> {
   const sb = await serverSupabase();
   if (!sb) return { ok: false, reason: "no_backend" };
   const { error } = await sb.from("push_devices").delete().eq("endpoint", endpoint);
-  return error ? { ok: false, reason: error.message } : { ok: true };
+  return error ? { ok: false, reason: "drop_failed" } : { ok: true };
 }
 
-type DeviceRow = { id: string; endpoint: string; p256dh: string; auth_key: string };
+type DeviceRow = {
+  id: string;
+  endpoint: string;
+  p256dh: string;
+  auth_key: string;
+  employee_id: string | null;
+  user_id: string | null;
+};
+
+/*
+ * ค่าตั้งค่าแจ้งเตือนของผู้รับ (รายงานปัญหา ACT-P07)
+ *
+ * ของเดิมฝั่งเซิร์ฟเวอร์ส่งด้วยรูปแบบตายตัว ไม่เคยอ่านตาราง notify_settings เลย
+ * สวิตช์ "เสียง" "สั่น" และเรื่อง "ผลอนุมัติใบลา" ในหน้าโปรไฟล์จึงปิดไปก็เท่านั้น
+ * อ่านด้วยกุญแจระบบ เพราะคนส่งไม่ใช่เจ้าของค่าตั้งค่า (RLS ให้เห็นแต่ของตัวเอง)
+ */
+type Prefs = { on: boolean; channels: Record<string, Record<string, boolean>> };
+
+async function prefsOf(ids: string[]): Promise<Record<string, Prefs>> {
+  const sv = adminSupabase();
+  if (!sv || ids.length === 0) return {};
+  const { data } = await sv.from("notify_settings").select("employee_id, data").in("employee_id", ids);
+  const out: Record<string, Prefs> = {};
+  for (const row of (data ?? []) as { employee_id: string; data: unknown }[]) {
+    const d = (row.data ?? {}) as Partial<Prefs>;
+    out[row.employee_id] = {
+      on: d.on !== false,
+      channels: (d.channels ?? {}) as Record<string, Record<string, boolean>>,
+    };
+  }
+  return out;
+}
+
+/** ช่องทางนี้เปิดอยู่ไหมสำหรับเรื่องนี้ — ไม่เคยตั้งค่าถือว่าเปิด */
+function chanOn(p: Prefs | undefined, event: string | undefined, chan: string): boolean {
+  if (!p || !event) return true;
+  return p.channels[event]?.[chan] ?? true;
+}
 
 /**
  * ส่งเข้าทุกเครื่องของพนักงานกลุ่มนี้
@@ -94,25 +171,77 @@ type DeviceRow = { id: string; endpoint: string; p256dh: string; auth_key: strin
  * ตอบ 404/410 = เครื่องถอนสิทธิ์หรือลบแอปแล้ว เก็บไว้ก็ส่งไม่ถึงอีก ลบทิ้ง
  */
 export async function pushToEmployees(ids: string[], payload: Omit<PushPayload, "sentAt">): Promise<PushResult> {
+  return pushTo({ employees: ids, users: [] }, payload);
+}
+
+/**
+ * ส่งเข้าเครื่องของพนักงานกลุ่มนี้ และของบัญชีกลุ่มนี้
+ * บัญชีที่ไม่มีทะเบียนพนักงาน (ผู้บริหาร) มีเครื่องผูกกับบัญชีอย่างเดียว (ACT-P05)
+ */
+export async function pushTo(
+  target: { employees: string[]; users: string[] },
+  payload: Omit<PushPayload, "sentAt">,
+): Promise<PushResult> {
   if (!hasPush) return { ok: false, reason: "no_push" };
   const sv = adminSupabase();
   if (!sv) return { ok: false, reason: "no_backend" };
-  if (ids.length === 0) return { ok: false, reason: "no_device" };
+  const ids = target.employees.filter(Boolean);
+  const users = target.users.filter(Boolean);
+  if (ids.length === 0 && users.length === 0) return { ok: false, reason: "no_device" };
 
+  const or: string[] = [];
+  if (ids.length) or.push(`employee_id.in.(${ids.join(",")})`);
+  if (users.length) or.push(`user_id.in.(${users.join(",")})`);
   const { data } = await sv
     .from("push_devices")
-    .select("id, endpoint, p256dh, auth_key")
-    .in("employee_id", ids);
+    .select("id, endpoint, p256dh, auth_key, employee_id, user_id")
+    .or(or.join(","));
   const devices = (data ?? []) as DeviceRow[];
   if (devices.length === 0) return { ok: false, reason: "no_device" };
 
-  const body = JSON.stringify({ ...payload, sentAt: Date.now() });
+  /*
+   * ทำตามค่าตั้งค่าของผู้รับแต่ละคน (รายงานปัญหา ACT-P07)
+   *   สวิตช์ใหญ่ปิด / ป๊อปอัปของเรื่องนี้ปิด → ไม่ส่งเข้าเครื่องเขาเลย
+   *   สั่นปิด → ไม่ส่งรูปแบบสั่นไปด้วย
+   *   เสียงปิด → silent (เว็บไม่มีทางปิดเฉพาะเสียง · Android ห้าม silent คู่กับ vibrate)
+   */
+  const prefs = await prefsOf(devices.map((d) => d.employee_id).filter((x): x is string => Boolean(x)));
+  const bodyFor = new Map<string, string>();
+  const sentAt = Date.now();
+  const bodyOf = (who: string): string | null => {
+    const hit = bodyFor.get(who);
+    if (hit !== undefined) return hit || null;
+    const p = prefs[who];
+    if (p && !p.on) {
+      bodyFor.set(who, "");
+      return null;
+    }
+    if (!chanOn(p, payload.event, "popup")) {
+      bodyFor.set(who, "");
+      return null;
+    }
+    const buzz = chanOn(p, payload.event, "vibrate");
+    const sound = chanOn(p, payload.event, "sound");
+    const made = JSON.stringify({
+      ...payload,
+      sentAt,
+      vibrate: buzz ? payload.vibrate : undefined,
+      /* ช่วงพักกลางวันสั่งเงียบมาเป็น false ชัด ๆ ได้ — ?? จึงใช้ไม่ได้ ต้องเทียบ true ตรง ๆ */
+      silent: payload.silent === true || (!sound && !buzz),
+    });
+    bodyFor.set(who, made);
+    return made;
+  };
   const dead: string[] = [];
   const failed: string[] = [];
   let sent = 0;
 
   await Promise.all(
     devices.map(async (d) => {
+      /* ค่าตั้งค่าแจ้งเตือนเก็บตามพนักงาน — บัญชีที่ไม่มีทะเบียนใช้ค่าตั้งต้น */
+      const body = bodyOf(d.employee_id ?? `user:${d.user_id ?? ""}`);
+      /* เจ้าของเครื่องปิดเรื่องนี้ไว้ — ไม่ส่ง ไม่นับว่าพลาด */
+      if (!body) return;
       try {
         /* high = ปลุกเครื่องที่ล็อกจออยู่ให้ขึ้นทันที · TTL 1 ชม. เผื่อเครื่องไม่มีเน็ตชั่วคราว */
         await webpush.sendNotification(
@@ -130,6 +259,9 @@ export async function pushToEmployees(ids: string[], payload: Omit<PushPayload, 
   );
 
   if (dead.length) await sv.from("push_devices").delete().in("id", dead);
+  /* ทุกคนปิดเรื่องนี้ไว้ — เป็นไปตามที่เขาตั้ง ไม่ใช่ความผิดพลาด (ACT-P07) */
+  if (sent === 0 && failed.length === 0 && [...bodyFor.values()].every((v) => !v))
+    return { ok: true, sent: 0 };
   /* ส่งไม่ถึงเครื่องไหนเลย ต้องบอกเหตุ ไม่ใช่ตอบว่าสำเร็จแล้วเงียบ */
   if (sent === 0) return { ok: false, reason: failed[0] ?? "no_device" };
   return { ok: true, sent };
@@ -138,8 +270,11 @@ export async function pushToEmployees(ids: string[], payload: Omit<PushPayload, 
 /** ส่งเข้าเครื่องของตัวเอง — ปุ่มทดสอบในหน้าโปรไฟล์ใช้ทางนี้ */
 export async function pushToMe(payload: Omit<PushPayload, "sentAt">): Promise<PushResult> {
   const me = await myEmployeeId();
-  if (!me) return { ok: false, reason: "no_account" };
-  return pushToEmployees([me], payload);
+  if (me) return pushToEmployees([me], payload);
+  /* บัญชีที่ไม่มีทะเบียนพนักงาน — เครื่องผูกกับบัญชี (ACT-P05) */
+  const uid = await myUserId();
+  if (!uid) return { ok: false, reason: "no_session" };
+  return pushTo({ employees: [], users: [uid] }, payload);
 }
 
 /* ── แจ้งเตือนตามเหตุการณ์จริงของระบบ ────────────────────────────── */
@@ -157,17 +292,27 @@ const DOC: Record<Kind, string> = { leave: "ใบลา", ot: "ใบขอโ�
 /** หน้าที่เปิดเมื่อกดแจ้งเตือน — ผู้อนุมัติไปที่คิวงาน ผู้ยื่นไปที่ใบของตัวเอง */
 const MINE: Record<Kind, string> = { leave: "/leave", ot: "/ot", expense: "/expense" };
 
-/** พนักงานที่ถือบทบาทนี้อยู่ — ใช้กุญแจระบบ เพราะคนยื่นอ่านบัญชีคนอื่นไม่ได้ (RLS) */
-async function employeesWithRole(role: string): Promise<string[]> {
+/**
+ * บัญชีที่ถือบทบาทนี้อยู่ — ใช้กุญแจระบบ เพราะคนยื่นอ่านบัญชีคนอื่นไม่ได้ (RLS)
+ *
+ * คืนทั้งรหัสพนักงานและรหัสบัญชี (รายงานปัญหา ACT-P05)
+ * ของเดิมคัดทิ้งบัญชีที่ไม่มี employee_id บัญชีผู้บริหารจึงหลุดจากรายชื่อผู้รับทุกครั้ง
+ * ใบที่รอผู้บริหารอนุมัติเลยไม่เคยเด้งเข้าเครื่องเขา
+ */
+async function accountsWithRole(role: string): Promise<{ employees: string[]; users: string[] }> {
   const sv = adminSupabase();
-  if (!sv || !role) return [];
+  if (!sv || !role) return { employees: [], users: [] };
   const { data } = await sv
     .from("user_accounts")
-    .select("employee_id, roles, status")
+    .select("user_id, employee_id, roles, status")
     .eq("status", "active");
-  return ((data ?? []) as { employee_id: string | null; roles: string[] | null }[])
-    .filter((a) => a.employee_id && (a.roles ?? []).includes(role))
-    .map((a) => a.employee_id as string);
+  const rows = ((data ?? []) as { user_id: string; employee_id: string | null; roles: string[] | null }[])
+    .filter((a) => (a.roles ?? []).includes(role));
+  return {
+    employees: rows.map((a) => a.employee_id).filter((x): x is string => Boolean(x)),
+    /* บัญชีที่ไม่มีทะเบียนพนักงานต้องส่งทางบัญชี ส่วนคนที่มีทะเบียนส่งทางพนักงานพอ ไม่ต้องซ้ำ */
+    users: rows.filter((a) => !a.employee_id).map((a) => a.user_id),
+  };
 }
 
 /** จองสิทธิ์ส่งของคู่ (ใบ, สถานะ) นี้ — จองได้แปลว่ายังไม่มีใครส่ง */
@@ -246,11 +391,20 @@ export async function notifyDoc(kind: Kind, id: string, asSystem = false): Promi
 
   const { data, error } = await sb
     .from(TABLE[kind])
-    .select("id, no, employee_id, status, approver_role")
+    /* เวลาตัดสินและเวลาที่ถูกย้อน — ใช้แยก "รอบ" ของการตัดสิน (รายงานปัญหา APV-P18) */
+    .select("id, no, employee_id, status, approver_role, decided_at, undone_at")
     .eq("id", id)
     .maybeSingle();
   const doc = data as
-    | { id: string; no: string | null; employee_id: string; status: string; approver_role: string }
+    | {
+        id: string;
+        no: string | null;
+        employee_id: string;
+        status: string;
+        approver_role: string;
+        decided_at: string | null;
+        undone_at: string | null;
+      }
     | null;
   if (!doc) {
     /*
@@ -266,27 +420,38 @@ export async function notifyDoc(kind: Kind, id: string, asSystem = false): Promi
 
   /*
    * กันส่งซ้ำ — เรื่องเดียวกันมาได้สองทาง (หน้าจอบอกหลังกด และทริกเกอร์ของฐานข้อมูล)
-   * ใครจองคู่ (ใบ, สถานะ) นี้ได้ก่อนเป็นคนส่ง อีกทางเงียบไป เครื่องปลายทางจึงไม่สั่นสองรอบ
+   * ใครจองคู่ (ใบ, รอบ) นี้ได้ก่อนเป็นคนส่ง อีกทางเงียบไป เครื่องปลายทางจึงไม่สั่นสองรอบ
+   *
+   * "รอบ" = สถานะ + เวลาที่ตัดสิน/ถูกย้อน (รายงานปัญหา APV-P18)
+   * ของเดิมจองคู่ (ใบ, สถานะ) ไว้ถาวร พอผู้อนุมัติย้อนแล้วตัดสินใหม่เป็นผลเดิม
+   * กุญแจเดิมกันการส่งของรอบใหม่ทั้งหมด ผู้ยื่นจึงไม่ได้รับแจ้งเตือนอีกเลย
    */
-  if (!(await claimSend(doc.id, doc.status))) {
+  const round = `${doc.status}@${doc.decided_at ?? doc.undone_at ?? ""}`;
+  if (!(await claimSend(doc.id, round))) {
     /* อีกทางส่งไปแล้ว งานนี้จบแล้วเหมือนกัน ไม่ต้องให้ฐานข้อมูลยิงซ้ำ */
     await markDone(doc.id, doc.status);
     return { ok: true, sent: 0 };
   }
 
   const me = asSystem ? null : await myEmployeeId();
+  /* ไม่ส่งกลับเข้าเครื่องคนที่เพิ่งกดเอง — บัญชีที่ไม่มีทะเบียนต้องเทียบด้วยรหัสบัญชี (ACT-P05) */
+  const myUid = asSystem ? null : await myUserId();
   const who = await nameOf(doc.employee_id);
   const label = DOC[kind];
   const no = doc.no ?? "";
 
   let to: string[] = [];
+  /* บัญชีที่ไม่มีทะเบียนพนักงาน (ผู้บริหาร) — ส่งทางบัญชี (ACT-P05) */
+  let toUsers: string[] = [];
   let title = "";
   let body = "";
   let url = "";
 
   if (doc.status === "pending") {
-    to = await employeesWithRole(doc.approver_role);
-    title = `${label}รออนุมัติ`;
+    const recv = await accountsWithRole(doc.approver_role);
+    to = recv.employees;
+    toUsers = recv.users;
+    title = doc.undone_at ? `${label}ถูกดึงกลับมารออนุมัติ` : `${label}รออนุมัติ`;
     body = `${who} ยื่น${label} ${no}`.trim();
     url = `/approvals?kind=${kind}&find=${encodeURIComponent(no)}`;
   } else if (doc.status === "approved" || doc.status === "rejected") {
@@ -299,7 +464,8 @@ export async function notifyDoc(kind: Kind, id: string, asSystem = false): Promi
   }
 
   const list = to.filter((x) => x && x !== me);
-  if (list.length === 0) {
+  const users = toUsers.filter((x) => x && x !== myUid);
+  if (list.length === 0 && users.length === 0) {
     await markDone(doc.id, doc.status);
     return { ok: true, sent: 0 };
   }
@@ -311,16 +477,35 @@ export async function notifyDoc(kind: Kind, id: string, asSystem = false): Promi
    */
   void sayOnLine(title, body, url, list).catch(() => {});
 
-  const res = await pushToEmployees(list, {
-    id: `${kind}-${doc.id}-${doc.status}`,
+  const res = await pushTo({ employees: list, users }, {
+    id: `${kind}-${doc.id}-${round}`,
     title,
     body,
     url,
     /* tag เดียวกันของใบเดิมทับกัน ไม่ให้ขึ้นซ้อนกันหลายใบ */
     tag: `maz-${kind}-${doc.id}`,
     level: doc.status === "rejected" ? "late" : "info",
+    /* "ผลอนุมัติใบลา" เป็นเรื่องหนึ่งในหน้าตั้งค่าแจ้งเตือน — ผูกคีย์ไว้ให้ทำตามสวิตช์ได้ (ACT-P07)
+       ใบโอทีกับใบเบิกยังไม่มีเรื่องของตัวเองในหน้านั้น จึงทำตามแค่สวิตช์ใหญ่ */
+    event: kind === "leave" && doc.status !== "pending" ? "leave" : undefined,
     vibrate: [80, 40, 80],
   });
+
+  /*
+   * ถูกดึงกลับมารออนุมัติ — ผู้ยื่นต้องรู้ด้วย (รายงานปัญหา APV-P18)
+   * ส่งแยกใบเพราะลิงก์คนละหน้า ผู้อนุมัติไปคิวงาน ผู้ยื่นไปใบของตัวเอง
+   */
+  if (doc.undone_at && doc.employee_id !== me) {
+    void pushTo({ employees: [doc.employee_id], users: [] }, {
+      id: `${kind}-${doc.id}-undone-${doc.undone_at}`,
+      title: `${label}ถูกดึงกลับมารออนุมัติ`,
+      body: no ? `${label} ${no} — ผู้อนุมัติยกเลิกการอนุมัติ` : label,
+      url: `${MINE[kind]}?find=${encodeURIComponent(no)}`,
+      tag: `maz-${kind}-${doc.id}-undone`,
+      level: "late",
+      vibrate: [80, 40, 80],
+    }).catch(() => {});
+  }
 
   /* ปลายทางยังไม่ได้เปิดรับแจ้งเตือนบนเครื่องไหนเลย — เป็นเรื่องปกติ ไม่ใช่ความผิดพลาด
      (ถ้าตอบเป็นข้อผิดพลาด จะมีบรรทัดแดงใน console ทุกครั้งที่มีคนยื่นใบ) */
