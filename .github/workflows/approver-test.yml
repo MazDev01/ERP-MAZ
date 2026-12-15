@@ -90,6 +90,10 @@ jobs:
       - name: สูตรลงเวลาทำงานตามคู่มือ
         run: node tools/ci/attendance-rules-test.mjs
 
+      # รอบที่ 341 — ค่าที่ตั้งล่วงหน้าต้องสลับเองเมื่อถึงวัน (ผลทดสอบ ATT-SET-05)
+      - name: กติกาประวัติเวลาทำงานและจุดลงเวลา
+        run: node tools/ci/att-history-rules-test.mjs
+
       - name: เปิดฐานข้อมูลทดสอบ
         run: |
           docker run -d --name erp-maz-ci \
