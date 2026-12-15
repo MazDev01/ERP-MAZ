@@ -36,7 +36,7 @@ import {
   type PmEvent,
 } from "@/lib/pm-schedule-data";
 import { addEvent, cancelEvent, editEvent, useSchedule } from "@/lib/pm-schedule-store";
-import { usePm, useTeam } from "@/lib/pm-store";
+import { usePm, useInvitableStaff } from "@/lib/pm-store";
 import { usePsMe, psMine as mine, psWorkLink } from "@/lib/presales-work";
 import { AppointmentSheet } from "./appointment-sheet";
 import { Sheet } from "./lead-dialogs";
@@ -233,7 +233,8 @@ function PsEventForm({
    * เดิมกรอง PM ออกด้วยรหัสพนักงานจากข้อมูลสมมติ ซึ่งไม่เคยตรงกับใครเลย (เอาออกรอบที่ 160)
    * ทีมของฝ่ายโครงการสร้างจากตำแหน่งสายผลิตอยู่แล้ว ตำแหน่ง PM จึงไม่อยู่ในรายชื่อนี้ตั้งแต่ต้น
    */
-  const team = useTeam().filter((m) => !m.left && m.id !== ME.employeeId);
+  /* รายชื่อจากทะเบียนจริง (PRS-P02) — ตัดตัวเองออก */
+  const team = useInvitableStaff().filter((m) => !m.left && m.id !== ME.employeeId);
   const [ps, setPs] = useState(event?.ps ?? requests[0]?.no ?? "");
   const [title, setTitle] = useState(event?.title ?? "");
   const [kind, setKind] = useState<EventKind>(event?.kind ?? "client");
