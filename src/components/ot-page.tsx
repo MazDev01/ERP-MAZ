@@ -27,6 +27,7 @@ import {
   PlusIcon,
 } from "./icons";
 import { ApproverNote } from "./approver-note";
+import { ConfirmDialog } from "./confirm-dialog";
 import { OtDialog } from "./ot-dialog";
 
 const PER_PAGE = 10;
@@ -417,7 +418,7 @@ export function OtPage() {
           presetDate={presetDate}
           onClose={() => setDialogOpen(false)}
           onSubmitted={(hours, date) => {
-            setFlash(`ส่งคำขอโอที ${hours.toFixed(2)} ชั่วโมงเรียบร้อย — รอหัวหน้าอนุมัติ`);
+            setFlash(`ส่งคำขอโอที ${hours.toFixed(2)} ชั่วโมงเรียบร้อย — รอผู้อนุมัติ`);
             const d = new Date(`${date}T00:00:00`);
             setView(new Date(d.getFullYear(), d.getMonth(), 1));
             setTab("all");
@@ -437,15 +438,37 @@ export function OtPage() {
  * (ใบถูกตัดสินไปแล้ว หรือรอบจ่ายปิดแล้ว) พนักงานกดแล้วไม่มีอะไรเกิดขึ้นและไม่รู้ว่าทำไม
  * ใบลาบอกเหตุอยู่แล้ว ใบโอทีจึงต้องบอกด้วย (เจอตอนไล่ทดสอบ 17 พ.ย. 2569)
  */
+/*
+ * ถอนใบโอที — ถามยืนยันก่อนเสมอ (รายงานปัญหา ME-P18)
+ * ของเดิมกดปุ่ม "ยกเลิก" แล้วถอนทันที แก้คืนไม่ได้ (ใบลามีกล่องให้ใส่เหตุผลก่อนถอน)
+ */
 function useCancelOt() {
   const [err, setErr] = useState("");
+  const [ask, setAsk] = useState<string | null>(null);
   const run = (id: string) => {
     setErr("");
+    setAsk(id);
+  };
+  const go = () => {
+    const id = ask;
+    setAsk(null);
+    if (!id) return;
     void cancelOtRequest(id).then((r) => {
       if (!r.ok) setErr(r.message);
     });
   };
-  return { err, run };
+  const dialog = (
+    <ConfirmDialog
+      open={ask !== null}
+      title="ยกเลิกคำขอโอที"
+      description={`ยกเลิกคำขอ ${ask ?? ""} ใช่หรือไม่ — ยกเลิกแล้วแก้คืนไม่ได้ ต้องยื่นใหม่`}
+      confirmLabel="ยืนยันยกเลิกใบนี้"
+      cancelLabel="ไม่ใช่"
+      onCancel={() => setAsk(null)}
+      onConfirm={go}
+    />
+  );
+  return { err, run, dialog };
 }
 
 function Row({ row, hit }: { row: OtRecord; hit?: boolean }) {
@@ -481,7 +504,8 @@ function Row({ row, hit }: { row: OtRecord; hit?: boolean }) {
       </td>
       <td>
         <span className="clip">{row.reason}</span>
-        {row.comment && <span className="why">หัวหน้า: {row.comment}</span>}
+        {/* ผู้ตัดสินไม่ได้เป็นหัวหน้าเสมอไป — ใบของบางตำแหน่งส่งถึงผู้บริหาร (ME-P17) */}
+        {row.comment && <span className="why">ผู้อนุมัติ: {row.comment}</span>}
         {/* ใบที่ตัดสินแล้วต้องเห็นว่าใครเป็นคนกด (ผู้ใช้สั่ง 2 ธ.ค. 2569) */}
         {row.decidedBy && (row.status === "อนุมัติแล้ว" || row.status === "ไม่อนุมัติ") && (
           <span className="why">
@@ -506,6 +530,7 @@ function Row({ row, hit }: { row: OtRecord; hit?: boolean }) {
                 {cancel.err}
               </span>
             )}
+            {cancel.dialog}
           </>
         ) : (
           "—"
@@ -539,7 +564,7 @@ function MobileCard({ row, hit }: { row: OtRecord; hit?: boolean }) {
       {/* ชื่อคลาส rsn ไม่ใช่ wk — .wk ใน globals.css เป็นกริดปฏิทิน 7 ช่อง ทับกันแล้วข้อความแตกเป็นคำ ๆ (แก้ 5 ต.ค. 2569) */}
       <p className="rsn">
         {row.reason}
-        {row.comment && <span className="cm">หัวหน้า: {row.comment}</span>}
+        {row.comment && <span className="cm">ผู้อนุมัติ: {row.comment}</span>}
         {row.decidedBy && (row.status === "อนุมัติแล้ว" || row.status === "ไม่อนุมัติ") && (
           <span className="cm">
             {row.status === "อนุมัติแล้ว" ? "อนุมัติโดย" : "ไม่อนุมัติโดย"} {row.decidedBy}
@@ -566,6 +591,7 @@ function MobileCard({ row, hit }: { row: OtRecord; hit?: boolean }) {
               {cancel.err}
             </span>
           )}
+          {cancel.dialog}
         </div>
       )}
     </li>

@@ -75,7 +75,6 @@ export function LeavePage() {
   const findId = useSearchParams().get("find") ?? "";
   const found = records.find((r) => r.id === findId);
   const LEAVE_PERIODS = leavePeriods();
-  const CURRENT_PERIOD = currentPeriod();
   const [periodIndex, setPeriodIndex] = useState(() => {
     const periods = leavePeriods();
     const year = found ? String(leaveYearOf(found.date)) : "";
@@ -159,7 +158,9 @@ export function LeavePage() {
             </span>
             <button
               type="button"
-              disabled={periodIndex >= LEAVE_PERIODS.indexOf(CURRENT_PERIOD)}
+              /* เลื่อนไปปีหน้าได้ — ใบลาล่วงหน้ายื่นได้ถึง 365 วัน ของเดิมปิดไว้ที่ปีปัจจุบัน
+                 ใบของปีหน้าที่ยื่นไว้จึงไม่มีทางเห็นในหน้านี้ (รายงานปัญหา ME-P14) */
+              disabled={periodIndex >= LEAVE_PERIODS.length - 1}
               onClick={() => {
                 setPeriodIndex((v) => v + 1);
                 setPage(1);
@@ -184,7 +185,7 @@ export function LeavePage() {
       {flash !== null && (
         <p className="flex items-center gap-2.5 rounded-xl border border-[var(--success)]/20 bg-[var(--success-soft)] px-4 py-3 text-sm font-medium text-[var(--success)]">
           <CheckIcon className="size-4 shrink-0" strokeWidth={2.4} />
-          ส่งใบลา {flash} วันเรียบร้อย — รอหัวหน้าอนุมัติ
+          ส่งใบลา {flash} วันเรียบร้อย — รอผู้อนุมัติ
         </p>
       )}
 
@@ -204,7 +205,7 @@ export function LeavePage() {
         onNew={() => setDialogOpen(true)}
         yearLabel={pFrom.endsWith("-01-01") ? `ปี ${year + 543}` : `${shortThai(pFrom)} – ${shortThai(pTo)}`}
         canPrev={periodIndex > 0}
-        canNext={periodIndex < LEAVE_PERIODS.indexOf(CURRENT_PERIOD)}
+        canNext={periodIndex < LEAVE_PERIODS.length - 1}
         onPrev={() => {
           setPeriodIndex((v) => v - 1);
           setPage(1);
@@ -570,9 +571,10 @@ function MobileLeave({
         })}
       </div>
 
+      {/* กรองด้วยชิปแล้วว่าง = ไม่มีใบในหมวดนั้น ไม่ใช่ไม่มีใบทั้งปี (จอคอมบอกถูกอยู่แล้ว · ME-P19) */}
       <div className="m-lv-list">
         {groups.length === 0 ? (
-          <p className="m-lv-empty">ไม่มีใบลาในปีนี้</p>
+          <p className="m-lv-empty">{tab === "all" ? "ไม่มีใบลาในปีนี้" : "ไม่มีรายการในหมวดนี้"}</p>
         ) : (
           groups.map((g) => {
             const [y, m] = g.key.split("-").map(Number);

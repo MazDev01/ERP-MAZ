@@ -16,7 +16,7 @@ import {
 import { currentRole, type Role } from "./role";
 import { settings } from "./system-settings";
 import { createRoleStore } from "./role-store";
-import { bkkStamp, daysBetween, nextDocNo } from "./format";
+import { bkkStamp, daysBetween, nextDocNo, toIsoDate } from "./format";
 import { HR_INTERN_LEAVE, ROLE_EMPLOYEE, probEnd } from "./hr-data";
 import { hrSnapshot } from "./hr-store";
 import { isWorkday } from "./holidays";
@@ -53,8 +53,12 @@ const store = createRoleStore<LeaveRecord[]>(
 export type LeaveWriteResult = { ok: true } | { ok: false; message: string };
 
 /** แปลงเหตุจากฐานข้อมูลเป็นข้อความที่คนอ่านรู้เรื่อง */
-function say(reason: string, extra?: { asked?: number; left?: number }) {
-  const base = LEAVE_REASON[reason] ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง";
+/** ผลการยื่น — ปฏิเสธเมื่อไรต้องบอกเหตุผลเสมอ (รายงานปัญหา ME-P05) */
+export type LeaveFiled = { ok: true; record: LeaveRecord } | { ok: false; message: string };
+
+function say(reason: string, extra?: { asked?: number; left?: number; detail?: string }) {
+  /* ไม่มีคำแปลของรหัสนี้ ก็ใช้คำอธิบายไทยที่ฐานข้อมูลส่งมาใน hint ก่อนข้อความกลาง */
+  const base = LEAVE_REASON[reason] ?? extra?.detail ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง";
   if (reason === "over_quota" && extra?.left !== undefined) {
     return `${base} — ขอ ${extra.asked} วัน เหลือ ${extra.left} วัน`;
   }
@@ -80,7 +84,7 @@ export async function addLeaveRequest(input: {
   files?: string[];
   /** ไฟล์จริงที่จะแนบขึ้นถัง — files เก็บแค่ชื่อไว้โชว์ตอนยังไม่ได้ต่อฐานข้อมูล */
   upload?: File[];
-}): Promise<LeaveRecord | null> {
+}): Promise<LeaveFiled> {
   /* ต่อฐานข้อมูลแล้ว — เลขที่ใบและเวลาที่ยื่นออกจากฐานข้อมูล ไม่ใช่จากเบราว์เซอร์
      เลขที่ใบต้องไม่ซ้ำทั้งบริษัท สองคนกดยื่นพร้อมกันจากสองเครื่องจึงนับที่เดียวได้เท่านั้น */
   if (store.live) {
@@ -104,7 +108,7 @@ export async function addLeaveRequest(input: {
       pingDoc("leave", id);
     }
     store.refresh();
-    return res.ok ? res.record : null;
+    return res.ok ? { ok: true, record: res.record } : { ok: false, message: say(res.reason, { detail: res.detail }) };
   }
 
   const record: LeaveRecord = {
@@ -131,7 +135,7 @@ export async function addLeaveRequest(input: {
     submittedAt: bkkStamp(),
   };
   store.update((records) => [record, ...records]);
-  return record;
+  return { ok: true, record };
 }
 
 /**
@@ -324,7 +328,9 @@ function baseDays(type: LeaveType, period: string, empId = myEmployeeId()) {
   /* วันพ้นทดลองงาน — ตัวช่วยเดียวกับหน้าฝ่ายบุคคล (probEnd ถอยหนึ่งวัน จึงบวกกลับหนึ่งวัน) */
   const probLast = probEnd(emp.startedAt);
   probLast.setDate(probLast.getDate() + 1);
-  const okAt = probLast.toISOString().slice(0, 10);
+  /* แปลงด้วยเวลาท้องถิ่น — toISOString() แปลงเป็น UTC ก่อน วันที่จึงถอยหนึ่งวันในเขตเวลา +7
+     หน้าจอเคยบอกวันพ้นทดลองงานเร็วไปหนึ่งวันจากฐานข้อมูล (รายงานปัญหา ME-P10) */
+  const okAt = toIsoDate(probLast);
   if (set.fromProbat && okAt > end) return 0;
   if (!set.perYear) return flat;
   const years = Math.max(0, Math.floor(daysBetween(okAt, end) / 365.25));
@@ -348,7 +354,8 @@ export function rightsStartOf(type: LeaveType, empId = myEmployeeId()) {
   /* probEnd ถอยหนึ่งวัน จึงบวกกลับหนึ่งวันให้เป็น "วันแรกที่มีสิทธิ์" */
   const d = probEnd(emp.startedAt);
   d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
+  /* เวลาท้องถิ่น ไม่ใช่ UTC — ไม่งั้นได้ 1 ก.พ. ขณะที่ฐานข้อมูลนับ 2 ก.พ. (ME-P10) */
+  return toIsoDate(d);
 }
 
 /** ประเภทที่ใช้สิทธิ์ก้อนเดียวกับประเภทนี้ (รวมตัวมันเอง) — ลากิจ + พักร้อน เป็นก้อนเดียว */

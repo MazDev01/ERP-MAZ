@@ -124,6 +124,9 @@ export function LeaveDialog({
 
   const overlap = useMemo(() => {
     if (!from || !to) return null;
+    /* ครึ่งวันเช้ากับครึ่งวันบ่ายของวันเดียวกันไม่ถือว่าซ้อน — กติกาเดียวกับ guard_leave_request
+       ของเดิมหน้าจอเทียบแค่ช่วงวัน จึงห้ามไว้ทั้งที่ฐานข้อมูลยอม (รายงานปัญหา ME-P19) */
+    const mineHalf = span === "half" ? half : undefined;
     return (
       records.find(
         (r) =>
@@ -131,10 +134,11 @@ export function LeaveDialog({
           r.status !== "ไม่อนุมัติ" &&
           r.status !== "ยกเลิก" &&
           from <= r.toDate &&
-          to >= r.date,
+          to >= r.date &&
+          !(mineHalf && r.half && r.half !== mineHalf),
       ) ?? null
     );
-  }, [records, from, to]);
+  }, [records, from, to, span, half]);
 
   const otRecords = useOtRecords();
   const noApprover = hasNoApprover(useRole(), "leave", useApprovalRoute());
@@ -260,8 +264,9 @@ export function LeaveDialog({
       employee: currentProfile().name,
       files,
       upload: picked,
-    }).then((rec) => {
-      if (!rec) return setFailed("ยื่นใบลาไม่สำเร็จ ลองใหม่อีกครั้ง");
+    }).then((res) => {
+      /* บอกเหตุที่ระบบไม่รับเสมอ ไม่ใช่ข้อความกลาง (รายงานปัญหา ME-P05) */
+      if (!res.ok) return setFailed(res.message);
       onSubmitted(days);
       onClose();
     }).finally(() => {
@@ -324,8 +329,11 @@ export function LeaveDialog({
               label="วันที่เริ่มลา"
               value={from}
               onChange={(iso) => {
+                /* เลือกวันเริ่มใหม่แล้วให้วันสิ้นสุดเท่ากับวันเริ่มเสมอ (รายงานปัญหา ME-P19)
+                   ของเดิมเลื่อนตามเฉพาะเมื่อวันเริ่มอยู่หลังวันสิ้นสุด เลือกวันเริ่มย้อนหลัง
+                   ช่วงลาจึงยาวขึ้นเองเงียบ ๆ (เลือกเมื่อวาน กลายเป็นลาเมื่อวาน–วันนี้) */
                 setFrom(iso);
-                if (!to || to < iso || span === "half") setTo(iso);
+                setTo(iso);
               }}
             />
             <DateField
@@ -443,7 +451,11 @@ export function LeaveDialog({
                       ? `${bad.name} แนบไม่ได้ — ${bad.size > MAX_FILE_BYTES ? FILE_REASON.too_big : FILE_REASON.bad_type}`
                       : "",
                   );
-                  const okList = bad ? [] : list;
+                  /* เก็บเฉพาะไฟล์ที่ใช้ได้ — ของเดิมมีไฟล์เสียปนมาแม้ไฟล์เดียว ไฟล์ทั้งหมดหลุด
+                     ต้องเลือกใหม่ทั้งชุดโดยที่ข้างปุ่มกลับเป็น "ยังไม่ได้เลือกไฟล์" (รายงานปัญหา ME-P18) */
+                  const okList = list.filter(
+                    (f) => f.size <= MAX_FILE_BYTES && (!f.type || ALLOWED_MIME.includes(f.type)),
+                  );
                   setPicked(okList);
                   setFiles(okList.map((f) => f.name));
                 }}

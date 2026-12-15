@@ -140,6 +140,12 @@ export type RateSettings = {
    * 0 = ไม่บังคับ ยื่นวันไหนก็ได้ · นับเฉพาะวันทำงาน ข้ามเสาร์-อาทิตย์และวันหยุดบริษัทให้เอง
    */
   otAheadDays: number;
+  /*
+   * เพดานชั่วโมงต่อใบโอทีหนึ่งใบ (รายงานปัญหา ME-P05)
+   * ฐานข้อมูลอ่านค่านี้อยู่แล้ว (rates.otMaxHours ใน guard_ot_request) แต่หน้าตั้งค่าไม่มีช่อง
+   * จึงเป็น 12 ตลอดโดยไม่มีใครเห็น และกล่องขอโอทีก็ไม่เตือนก่อนกดส่ง
+   */
+  otMaxHours: number;
   socialSecurity: number;
   lateMode: LateMode;
   /** บาทต่อนาที — ใช้เมื่อ lateMode = "fixed" */
@@ -408,6 +414,7 @@ export const DEFAULT_SETTINGS: SystemSettings = {
     otHoliday: 2,
     otPublic: 3,
     otAheadDays: 1,
+    otMaxHours: 12,
     socialSecurity: 5,
     /* ปิดไว้ก่อน — เปิดแล้วเงินเดือนของทุกรอบที่เปิดดูจะถูกหัก รวมรอบที่เผยแพร่สลิปไปแล้ว */
     lateMode: "wage",

@@ -147,6 +147,13 @@ export const LEAVE_REASON: Record<string, string> = {
   need_reason: "ต้องกรอกเหตุผลเมื่อไม่อนุมัติ",
   over_quota: "วันลาเกินสิทธิ์ที่เหลือ",
   closed: "รอบเวลาที่ครอบคลุมวันนี้ปิดแล้ว ย้อนไม่ได้",
+  /* เหตุจากด่านตอนยื่น — ของเดิมไม่มีคำแปล ผู้ยื่นจึงเห็นแค่ "ไม่สำเร็จ ลองใหม่" (ME-P05) */
+  before_hire: "วันลาอยู่ก่อนวันเริ่มงานของพนักงานคนนี้",
+  before_probation: "ประเภทนี้ยังใช้สิทธิ์ไม่ได้ ต้องพ้นทดลองงานก่อน",
+  leave_overlap: "มีใบลาของช่วงวันนี้อยู่แล้ว",
+  no_workday: "ช่วงที่เลือกไม่มีวันทำงานเลย",
+  too_far: "วันลาล่วงหน้าเกินหนึ่งปี — ตรวจว่ากรอกปีถูกหรือเปล่า",
+  insert_failed: "ยื่นใบลาไม่สำเร็จ ลองใหม่อีกครั้ง",
   /* ฐานข้อมูลตอบ period_closed เมื่อวันของใบตกในรอบที่ปิดจ่ายไปแล้ว — ต้องบอกเหตุ ไม่ใช่ข้อความกลาง */
   period_closed:
     "วันของใบนี้อยู่ในรอบเวลาที่ปิดไปแล้ว ตัดสินย้อนหลังไม่ได้ — ใบที่คาบเกี่ยววันตัดรอบให้ตีกลับ แล้วยื่นใหม่เฉพาะวันหลังตัดรอบ",
@@ -209,7 +216,12 @@ export async function fileLeave(input: {
     .select(COLS)
     .single();
 
-  if (error || !data) return { ok: false, reason: "insert_failed", detail: error?.message };
+  /*
+   * ด่านของฐานข้อมูล (guard_leave_request ฯลฯ) ตอบรหัสเหตุมาใน message และคำอธิบายไทยใน hint
+   * ของเดิมกลบเป็น insert_failed หมด หน้าจอจึงขึ้นได้แค่ข้อความกลาง (รายงานปัญหา ME-P05)
+   */
+  if (error || !data)
+    return { ok: false, reason: error?.message || "insert_failed", detail: error?.hint || "" };
   return { ok: true, record: toLeave(data as unknown as Row) };
 }
 

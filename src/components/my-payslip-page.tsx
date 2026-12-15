@@ -35,7 +35,7 @@ import { countDownload, countView, useHr } from "@/lib/hr-store";
 import { ROLE_EMPLOYEE, useComSource, useHrTime, useMySlipLines } from "@/lib/hr-link";
 import { downloadCsv, toCsv } from "@/lib/report-export";
 import { useRole } from "@/lib/role";
-import { useStaffEmployeeId } from "@/lib/staff-identity";
+import { useMyEmpNo, useStaffEmployeeId } from "@/lib/staff-identity";
 import { Sheet } from "./lead-dialogs";
 import { PayslipPaper } from "./payslip-paper";
 import { PhoneCard, PhoneList } from "./acchr-phone";
@@ -54,7 +54,14 @@ export function MyPayslipPage() {
      บทบาทพนักงานสลับคนได้ตอนเข้าระบบ จึงต้องยึดคนที่เลือกไว้ ไม่ใช่คนตั้งต้นของบทบาท
      ไม่งั้นพนักงานจะเห็นเงินเดือนของคนอื่นเป็นของตัวเอง */
   const staffId = useStaffEmployeeId();
-  const myId = role === "staff" ? staffId : ROLE_EMPLOYEE[role];
+  /*
+   * ยึดรหัสพนักงานของบัญชีที่ล็อกอินก่อนทุกบทบาท (รายงานปัญหา ME-P02)
+   * ของเดิมบทบาทที่ไม่ใช่ "ทีมงาน" ใช้ ROLE_EMPLOYEE ซึ่งเป็นคนตัวอย่างของข้อมูลจำลอง
+   * (ps = E01 ที่ไม่มีในทะเบียนจริง) หน้านี้จึงขึ้นว่าบัญชียังไม่ผูกทะเบียน
+   * ทั้งที่หน้าการลาของบัญชีเดียวกันทำงานได้ตามปกติ — ทางนั้นใช้บัญชีจริงก่อนเหมือนกัน
+   */
+  const mineNo = useMyEmpNo();
+  const myId = mineNo || (role === "staff" ? staffId : ROLE_EMPLOYEE[role]);
   const me = myId ? hr.emp.find((e) => e.id === myId) : undefined;
   /* บรรทัดสลิปของตัวเองจากฐานข้อมูล — ตารางนี้ปล่อยให้เห็นเฉพาะของตัวเองและเฉพาะรอบที่เผยแพร่แล้ว */
   const mineLines = useMySlipLines();

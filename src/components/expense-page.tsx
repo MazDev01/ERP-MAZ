@@ -652,7 +652,12 @@ function FuelTable({
           </thead>
           <tbody>
             {shown.map((r, i) => {
-              const miss = fuelRowMiss(r, month);
+              /*
+               * แถวว่างที่หน้าเว็บเติมให้เองไม่ใช่สิ่งที่ผู้ใช้กรอกค้างไว้ (รายงานปัญหา ME-P21)
+               * กรอบแดงสรุปด้านบน (checkClaim) นับเฉพาะแถวที่อยู่ในสโตร์ แถวนี้จึงไม่เคยเป็นเหตุให้ยื่นไม่ได้
+               * แต่ตารางกลับทำเครื่องหมายว่า "ยังไม่ได้เลือกวันที่" ทำให้สองที่พูดไม่ตรงกัน
+               */
+              const miss: FuelMiss = r.id === blankId ? { field: "", why: "" } : fuelRowMiss(r, month);
               const why = miss.why;
               /* เกินเพดานเตือนทันที ส่วนช่องที่ยังไม่ได้กรอกรอจนกดยื่นเหมือนเดิม (FE-01) */
               const over = fuelKmOver(r);

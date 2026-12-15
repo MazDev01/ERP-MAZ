@@ -827,7 +827,10 @@ export function buildNotices(input: {
        ใบที่ยังไม่ชำระขึ้นเป็นใบแจ้งหนี้ใกล้/เกินกำหนดด้านบนแล้ว */
   }
 
-  // ── ใบลาและโอทีของเราที่ยังรอหัวหน้าอนุมัติ ──
+  /* ── ใบลาและโอทีของเราที่ยังรอผู้อนุมัติ ──
+     ใช้คำกลางว่า "ผู้อนุมัติ" ไม่ใช่ "หัวหน้า" — หลังมีสายอนุมัติรายตำแหน่ง ใบของบัญชี
+     ฝ่ายบุคคล และ GM ส่งถึงผู้บริหาร คำว่าหัวหน้าจึงไม่ถูกทุกกรณี (รายงานปัญหา ME-P17)
+     และลิงก์พาไปที่ใบนั้นด้วยเลขที่ ไม่ใช่เปิดหน้าของปีปัจจุบันเฉย ๆ (ME-P14) */
   for (const l of leaves) {
     if (l.status !== "รอการอนุมัติ") continue;
     out.push({
@@ -835,8 +838,8 @@ export function buildNotices(input: {
       level: "info",
       group: "รออนุมัติ",
       title: `ใบลา${l.type}`,
-      detail: `${thaiDate(l.date)} · ${l.days} วัน · รอหัวหน้าอนุมัติ`,
-      href: "/leave",
+      detail: `${thaiDate(l.date)} · ${l.days} วัน · รอผู้อนุมัติ`,
+      href: findLink("/leave", l.id),
       date: l.date,
     });
   }
@@ -847,8 +850,8 @@ export function buildNotices(input: {
       level: "info",
       group: "รออนุมัติ",
       title: `คำขอโอที ${o.id}`,
-      detail: `${thaiDate(o.date)} · ${o.hours.toFixed(2)} ชม. · รอหัวหน้าอนุมัติ`,
-      href: "/ot",
+      detail: `${thaiDate(o.date)} · ${o.hours.toFixed(2)} ชม. · รอผู้อนุมัติ`,
+      href: findLink("/ot", o.id),
       date: o.date,
     });
   }
@@ -875,8 +878,8 @@ export function buildNotices(input: {
         level: "info",
         group: "ใบลาอนุมัติแล้ว",
         title: `ใบลา${l.type} ${l.id}`,
-        detail: `${range} · ${l.days} วัน · หัวหน้าอนุมัติแล้ว`,
-        href: "/leave",
+        detail: `${range} · ${l.days} วัน · ผู้อนุมัติอนุมัติแล้ว`,
+        href: findLink("/leave", l.id),
         date: l.decidedAt.slice(0, 10),
       });
   }
@@ -1035,7 +1038,9 @@ export function buildNotices(input: {
         level: "info",
         group: "รออนุมัติ",
         title: `ใบเบิกค่าใช้จ่าย ${thaiMonth(c.month)}`,
-        detail: `ค่าน้ำมัน ${baht(total)} บาท · รอหัวหน้าอนุมัติ`,
+        /* ยอดนี้คือยอดรวมทั้งใบ ไม่ใช่ค่าน้ำมันอย่างเดียว — ใบเบิกมีค่าเดินทางและค่าใช้จ่ายอื่นแล้ว
+           (รายงานปัญหา ME-P17) และผู้อนุมัติไม่ได้เป็นหัวหน้าเสมอไป */
+        detail: `ยอดเบิก ${baht(total)} บาท · รอผู้อนุมัติ`,
         href: "/expense",
         date: c.month + "-01",
       });
@@ -1061,7 +1066,7 @@ export function buildNotices(input: {
         level: "info",
         group: "ใบเบิกอนุมัติแล้ว",
         title: `ใบเบิกค่าใช้จ่าย ${thaiMonth(c.month)}`,
-        detail: `${baht(total)} บาท · ${c.comment || "หัวหน้าอนุมัติแล้ว รอจ่ายพร้อมรอบเงินเดือน"}`,
+        detail: `${baht(total)} บาท · ${c.comment || "อนุมัติแล้ว รอจ่ายพร้อมรอบเงินเดือน"}`,
         href: "/expense",
         date: c.decidedAt.slice(0, 10),
       });
@@ -1071,7 +1076,7 @@ export function buildNotices(input: {
         level: "info",
         group: "ใบเบิกยังไม่ได้ยื่น",
         title: `ใบเบิกค่าใช้จ่าย ${thaiMonth(c.month)}`,
-        detail: `กรอกค่าน้ำมันไว้ ${baht(total)} บาท แต่ยังไม่ได้ส่งขออนุมัติ`,
+        detail: `กรอกยอดเบิกไว้ ${baht(total)} บาท แต่ยังไม่ได้ส่งขออนุมัติ`,
         href: "/expense",
         date: c.month + "-01",
       });
@@ -1121,7 +1126,7 @@ export function buildNotices(input: {
       level: ok ? "info" : "late",
       group: what.group,
       title: what.title,
-      detail: `${what.detail} · ${ok ? r.reason || "หัวหน้าอนุมัติแล้ว" : r.reason || "ผู้อนุมัติตีกลับ — ยื่นใหม่ได้"}`,
+      detail: `${what.detail} · ${ok ? r.reason || "อนุมัติแล้ว" : r.reason || "ผู้อนุมัติตีกลับ — ยื่นใหม่ได้"}`,
       href: what.page,
       date: r.decidedAt.slice(0, 10),
     });

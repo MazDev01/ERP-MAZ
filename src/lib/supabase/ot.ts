@@ -105,7 +105,7 @@ export async function fetchOt(): Promise<{
 
 /* ─── เขียน ────────────────────────────────────────────────────────── */
 
-export type OtWrite = { ok: true; record: OtRecord } | { ok: false; reason: string };
+export type OtWrite = { ok: true; record: OtRecord } | { ok: false; reason: string; detail?: string };
 export type OtDecided = { ok: true } | { ok: false; reason: string; asked?: number };
 
 /** ข้อความอธิบายเหตุที่ฐานข้อมูลไม่รับ */
@@ -123,6 +123,12 @@ export const OT_REASON: Record<string, string> = {
   /* ฐานข้อมูลตอบ period_closed เมื่อวันของใบตกในรอบที่ปิดจ่ายไปแล้ว — ต้องบอกเหตุ ไม่ใช่ข้อความกลาง */
   period_closed: "วันของใบนี้อยู่ในรอบเวลาที่ปิดไปแล้ว ตัดสินย้อนหลังไม่ได้",
   not_found: "ไม่พบใบนี้ในระบบ",
+  /* เหตุจากด่านตอนยื่น (ME-P05) */
+  ot_too_long: "ช่วงเวลาที่ขอยาวผิดปกติ — ตรวจว่าสลับเวลาเริ่มกับเวลาเลิกหรือเปล่า",
+  ot_overlap: "มีใบโอทีของช่วงเวลานี้อยู่แล้ว",
+  before_hire: "วันที่ขออยู่ก่อนวันเริ่มงานของพนักงานคนนี้",
+  too_far: "วันที่ขอล่วงหน้าเกินหนึ่งปี — ตรวจว่ากรอกปีถูกหรือเปล่า",
+  insert_failed: "ยื่นใบโอทีไม่สำเร็จ ลองใหม่อีกครั้ง",
 };
 
 async function routeFor(role: Role): Promise<string | null> {
@@ -172,7 +178,9 @@ export async function fileOt(input: {
     .select(COLS)
     .single();
 
-  if (error || !data) return { ok: false, reason: error?.message ?? "insert_failed" };
+  /* รหัสเหตุอยู่ใน message คำอธิบายไทยอยู่ใน hint — ต้องส่งต่อให้หน้าจอบอกผู้ยื่น (ME-P05) */
+  if (error || !data)
+    return { ok: false, reason: error?.message || "insert_failed", detail: error?.hint || "" };
   return { ok: true, record: toOt(data as unknown as Row) };
 }
 
@@ -222,12 +230,19 @@ export async function cancelOt(no: string): Promise<OtDecided> {
   const id = await idOf(no);
   if (!id) return { ok: false, reason: "not_found" };
 
-  const { error } = await sb
+  /*
+   * ต้องรู้ว่าแก้ได้จริงกี่แถว (รายงานปัญหา ME-P18)
+   * ของเดิมใบที่ถูกตัดสินไปแล้วระหว่างนั้นจะไม่ตรงเงื่อนไข status = pending
+   * แต่ไม่มี error หน้าจอจึงถือว่ายกเลิกสำเร็จ ทั้งที่ใบยังอยู่สถานะเดิม
+   */
+  const { data, error } = await sb
     .from("ot_requests")
     .update({ status: "cancelled", cancelled_at: new Date().toISOString() })
     .eq("id", id)
-    .eq("status", "pending");
-  return error ? { ok: false, reason: error.message } : { ok: true };
+    .eq("status", "pending")
+    .select("id");
+  if (error) return { ok: false, reason: error.message };
+  return (data ?? []).length > 0 ? { ok: true } : { ok: false, reason: "not_pending" };
 }
 
 /** ดึงใบที่ตัดสินแล้วกลับมารออนุมัติใหม่ — ฐานข้อมูลกันไว้ว่ารอบเงินเดือนปิดแล้วห้ามย้อน */

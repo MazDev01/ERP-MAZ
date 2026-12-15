@@ -17,6 +17,7 @@ import {
   type OtRecord,
 } from "@/lib/ot-data";
 import { addOtRequest } from "@/lib/ot-store";
+import { settings } from "@/lib/system-settings";
 import { ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files";
 import { recordsOfDay } from "@/lib/attendance";
 import {
@@ -99,6 +100,10 @@ export function OtDialog({
   /* กำลังส่งอยู่ — กันกดซ้ำระหว่างรอฐานข้อมูลตอบ (ref กันคลิกรัวก่อน state อัปเดต) */
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
+  /* กดส่งครั้งแรกแล้วจึงขึ้นรายการช่องที่ขาด (ME-P18) */
+  const [tried, setTried] = useState(false);
+  /* เพดานชั่วโมงต่อใบจากหน้าตั้งค่า — ชุดเดียวกับที่ฐานข้อมูลอ่าน (ME-P05) */
+  const otMax = settings().rates.otMaxHours;
   /* ไฟล์ประกอบที่เลือกไว้ — ส่งขึ้นถังตอนยื่นสำเร็จ */
   const [picked, setPicked] = useState<File[]>([]);
   const [fileWarn, setFileWarn] = useState("");
@@ -121,6 +126,8 @@ export function OtDialog({
   }, [onClose]);
 
   /* ทุกวันในช่วงที่เลือก — วันเดียวก็เป็นรายการที่มีสมาชิกตัวเดียว ตรรกะข้างล่างจึงเขียนชุดเดียว */
+  /* เลือก "ถึงวันที่" ก่อนวันเริ่ม — ของเดิมตัดทิ้งเงียบ ๆ แล้วถือเป็นวันเดียว (รายงานปัญหา ME-P18) */
+  const backwards = Boolean(date && dateTo && dateTo < date);
   const days = useMemo(() => {
     if (!date) return [];
     const last = dateTo && dateTo > date ? dateTo : date;
@@ -167,6 +174,7 @@ export function OtDialog({
   );
 
   const problems: string[] = [];
+  if (backwards) problems.push("วันที่สิ้นสุดต้องไม่อยู่ก่อนวันที่เริ่ม");
   if (date) {
     /* ตรวจทีละวันด้วยเวลาของวันนั้นเอง — แต่ละวันตั้งเวลาต่างกันได้ */
     for (const d of days) {
@@ -182,6 +190,9 @@ export function OtDialog({
       if (de > ds && h === 0) problems.push(`${tag}ช่วงที่เลือกตกอยู่ในเวลาพักทั้งหมด ไม่นับเป็นโอที`);
       if (h > 0 && h < OT_MIN_HOURS)
         problems.push(`${tag}โอทีขั้นต่ำ ${OT_MIN_HOURS.toFixed(2)} ชั่วโมง — ช่วงที่เลือกได้ ${h.toFixed(2)} ชั่วโมง`);
+      /* เพดานชั่วโมงต่อใบ — ฐานข้อมูลไม่รับอยู่แล้ว ต้องเตือนก่อนกดส่ง (รายงานปัญหา ME-P05) */
+      if (otMax > 0 && h > otMax)
+        problems.push(`${tag}ช่วงที่ขอยาว ${h.toFixed(2)} ชั่วโมง เกินเพดาน ${otMax} ชั่วโมงต่อใบ — ตรวจว่าสลับเวลาเริ่มกับเวลาเลิกหรือเปล่า`);
     }
     for (const o of overlaps)
       problems.push(
@@ -220,10 +231,23 @@ export function OtDialog({
     return out;
   }, [date, today, punches, leaveRecords, endMin]);
 
+  /*
+   * ช่องที่ยังไม่ได้กรอก — บอกว่าขาดอะไรหลังกดส่งครั้งแรก ไม่ใช่ปิดปุ่มเงียบ ๆ
+   * (กติกาของระบบ: ปฏิเสธเมื่อไรต้องบอกเหตุผลเสมอ · แบบเดียวกับกล่องยื่นใบลา · ME-P18)
+   */
+  const missing: string[] = [];
+  if (!date) missing.push("ยังไม่ได้เลือกวันที่");
+  if (date && hours < OT_MIN_HOURS) missing.push(`ช่วงเวลาที่เลือกยังไม่ถึงโอทีขั้นต่ำ ${OT_MIN_HOURS.toFixed(2)} ชั่วโมง`);
+  if (!reason.trim()) missing.push("ยังไม่ได้กรอกงานที่ปฏิบัติ");
+
   const canSubmit = Boolean(date) && hours >= OT_MIN_HOURS && !problems.length && reason.trim().length > 0;
 
   function submit() {
-    if (!canSubmit || sending.current) return;
+    if (!canSubmit) {
+      setTried(true);
+      return;
+    }
+    if (sending.current) return;
     sending.current = true;
     setBusy(true);
     /* ออกใบแยกทีละวัน — เรตของแต่ละวันไม่เท่ากัน และผู้อนุมัติต้องตัดสินได้ทีละวัน
@@ -232,7 +256,7 @@ export function OtDialog({
       try {
         for (const d of days) {
           const { s, e } = timeOf(d);
-          const rec = await addOtRequest({
+          const res = await addOtRequest({
             date: d,
             startMin: s,
             endMin: e,
@@ -243,7 +267,8 @@ export function OtDialog({
           });
           /* ใบไหนพลาดก็หยุดทันที ใบที่ยื่นผ่านแล้วยังอยู่ในระบบ
              ปิดกล่องไปทั้งที่ยื่นไม่ครบจะเข้าใจผิดว่าได้ทุกวัน */
-          if (!rec) return setFailed(`ยื่นใบโอทีของวันที่ ${d} ไม่สำเร็จ ลองใหม่อีกครั้ง`);
+          /* บอกเหตุที่ระบบไม่รับ และแสดงวันที่แบบไทย ไม่ใช่ ค.ศ. (รายงานปัญหา ME-P05) */
+          if (!res.ok) return setFailed(`ใบโอทีของวันที่ ${thaiDate(d)}: ${res.message}`);
         }
         onSubmitted(totalHours, date);
         onClose();
@@ -399,7 +424,12 @@ export function OtDialog({
                       ? `${bad.name} แนบไม่ได้ — ${bad.size > MAX_FILE_BYTES ? FILE_REASON.too_big : FILE_REASON.bad_type}`
                       : "",
                   );
-                  setPicked(bad ? [] : list);
+                  /* เก็บเฉพาะไฟล์ที่ใช้ได้ — ของเดิมมีไฟล์เสียปนมาแม้ไฟล์เดียว ไฟล์ทั้งหมดหลุด
+                     ต้องเลือกใหม่ทั้งชุดโดยที่ข้างปุ่มกลับเป็น "ยังไม่ได้เลือกไฟล์" (รายงานปัญหา ME-P18) */
+                  const okList = list.filter(
+                    (f) => f.size <= MAX_FILE_BYTES && (!f.type || ALLOWED_MIME.includes(f.type)),
+                  );
+                  setPicked(okList);
                 }}
               />
               <button
@@ -465,9 +495,9 @@ export function OtDialog({
             </p>
           )}
 
-          {[...problems, ...(failed ? [failed] : [])].length > 0 && (
+          {[...problems, ...(tried ? missing : []), ...(failed ? [failed] : [])].length > 0 && (
             <p className="mt-[9px] rounded-[11px] border border-destructive/20 bg-[var(--destructive-soft)] px-[13px] py-2.5 text-[12.5px] leading-relaxed text-destructive">
-              {[...problems, ...(failed ? [failed] : [])].map((m) => (
+              {[...problems, ...(tried ? missing : []), ...(failed ? [failed] : [])].map((m) => (
                 <span key={m} className="block">
                   {m}
                 </span>
@@ -487,7 +517,7 @@ export function OtDialog({
           <button
             type="button"
             className="btn solid btn-solid flex-1 justify-center sm:flex-none"
-            disabled={!canSubmit || busy}
+            disabled={busy}
             onClick={submit}
           >
             {busy ? "กำลังส่ง…" : "ส่งคำขอ"}

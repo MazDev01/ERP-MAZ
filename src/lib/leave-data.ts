@@ -125,17 +125,21 @@ export type Entitlement = {
   days: number;
 };
 
-/* รอบปีก่อน ๆ เป็นประวัติ ไม่ได้แก้จากหน้าตั้งค่า */
-const PAST_ENTITLEMENTS: (Omit<Entitlement, "period"> & { year: number })[] = [
-  { type: "ลาพักร้อน", year: 2025, entitlementType: "เพิ่มให้อัตโนมัติ", days: 10 },
-  { type: "ลาป่วย", year: 2025, entitlementType: "เพิ่มให้อัตโนมัติ", days: 30 },
-];
+/*
+ * ปี 2568 เคยมีสิทธิ์ตัวอย่างเขียนตายตัวไว้สองบรรทัด (ลาพักร้อน 10 · ลาป่วย 30)
+ * ซึ่งไม่ได้อิงวันเริ่มงานหรือสิทธิ์จริงของใคร คนที่เพิ่งเริ่มงานปี 2569
+ * ยังเห็นการ์ดสิทธิ์ของปี 2568 เป็นตัวเลขชุดนี้ (รายงานปัญหา ME-P19) จึงเอาออก
+ * ระบบเริ่มเก็บสิทธิ์จริงตั้งแต่ปีที่หน้าตั้งค่าครอบคลุม (SETTINGS_FROM_YEAR)
+ */
 
-/** สิทธิ์การลา — ตั้งแต่ปี 2026 ถึงปีปัจจุบันมาจากหน้าตั้งค่าของผู้ดูแลระบบ (/admin/leave) */
+/** สิทธิ์การลา — ตั้งแต่ปี 2026 ถึงปีหน้ามาจากหน้าตั้งค่าของผู้ดูแลระบบ (/admin/leave) */
 export function entitlements(): Entitlement[] {
   const quotas = settings().leave.filter((q) => q.days > 0);
   const now = leaveYearOf(todayIso());
-  const years = Array.from({ length: Math.max(0, now - SETTINGS_FROM_YEAR + 1) }, (_, i) => SETTINGS_FROM_YEAR + i);
+  /* ถึงปีหน้าด้วย — ใบลาล่วงหน้ายื่นได้ถึง 365 วัน (guard_leave_dates) ถ้าไม่สร้างสิทธิ์ของปีหน้า
+     การ์ดสิทธิ์ของปีหน้าจะเหลือแต่ส่วนที่คิดตามอายุงาน (รายงานปัญหา ME-P14) */
+  const last = now + 1;
+  const years = Array.from({ length: Math.max(0, last - SETTINGS_FROM_YEAR + 1) }, (_, i) => SETTINGS_FROM_YEAR + i);
   const current = years.flatMap((y) =>
     quotas.map((q) => ({
       type: q.type,
@@ -144,8 +148,7 @@ export function entitlements(): Entitlement[] {
       days: q.days,
     })),
   );
-  const past = PAST_ENTITLEMENTS.map(({ year, ...e }) => ({ ...e, period: leavePeriodOf(year) }));
-  return [...current, ...past];
+  return current;
 }
 
 export type LeaveRecord = {

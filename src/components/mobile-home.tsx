@@ -25,7 +25,7 @@ import {
 import { baht, bkkNow, daysBetween, greetNow, thaiMonth, todayIso } from "@/lib/format";
 import { currentPeriod, leaveTypes } from "@/lib/leave-data";
 /* สิทธิ์วันลาอ่านจาก leave-store — คิดรวมสิทธิ์เฉพาะคนที่ฝ่ายบุคคลตั้งไว้ด้วย */
-import { entitlementDays, leaveUsage, useLeaveRecords } from "@/lib/leave-store";
+import { entitlementDays, leavePoolTypes, leaveUsage, useLeaveRecords } from "@/lib/leave-store";
 import { useMyLeavePolicy } from "@/lib/leave-policy";
 import { useProfile } from "@/lib/profile-data";
 import { useProfilePhoto } from "@/lib/profile-store";
@@ -124,10 +124,17 @@ function useHomeStats(role: Role): { k: string; v: string; u?: string; href: str
   /* นับเฉพาะวันลาที่วางแผนใช้เองได้ — ลาป่วยกับลาไม่รับค่าจ้างไม่ใช่โควตาที่คนวางแผนล่วงหน้า
      (ต้นแบบ home-glass.html แสดง 9 วัน = พักร้อน + ลากิจ) */
   const PLANNED = ["ลาพักร้อน", "ลากิจ"];
+  /*
+   * ลาพักร้อนกับลากิจใช้สิทธิ์ก้อนเดียวกัน (รอบที่ 126) leaveUsage() ของแต่ละประเภท
+   * จึงคืนยอดคงเหลือของทั้งก้อน บวกสองประเภทจึงนับซ้ำเป็นสองเท่า (รายงานปัญหา ME-P09)
+   * นับก้อนละครั้งเดียว โดยคัดประเภทที่อยู่ก้อนเดียวกันให้เหลือตัวแรก
+   */
+  const planned = leaveTypes().filter((t) => PLANNED.includes(t) && entitlementDays(t, period) > 0);
+  const onePerPool = planned.filter(
+    (t, i) => !planned.slice(0, i).some((prev) => leavePoolTypes(prev).includes(t)),
+  );
   const leaveLeft = policy.quota
-    ? leaveTypes()
-        .filter((t) => PLANNED.includes(t) && entitlementDays(t, period) > 0)
-        .reduce((sum, t) => sum + leaveUsage(leaveRecords, t, period).remaining, 0)
+    ? onePerPool.reduce((sum, t) => sum + leaveUsage(leaveRecords, t, period).remaining, 0)
     : 0;
   const mine = { k: "วันลาคงเหลือ", v: String(Math.round(leaveLeft * 10) / 10), u: "วัน", href: "/leave" };
 

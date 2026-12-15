@@ -461,7 +461,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="hidden min-w-0 md:block">
             {/* เส้นทางของหน้า — บอกว่าอยู่ชั้นไหน ชื่อหน้าซ้ำกันข้ามเมนูได้ (รอบที่ 297) */}
-            {crumbs.length > 1 && (
+            {/* หน้าที่บทบาทนี้เข้าไม่ได้ ไม่ต้องอ้างกลุ่มเมนูที่บทบาทนั้นไม่มี
+                (ผู้บริหารเห็น "ของฉัน › การลา" ทั้งที่ไม่มีกลุ่มนี้ · รายงานปัญหา ME-P19) */}
+            {!blocked && crumbs.length > 1 && (
               <nav aria-label="เส้นทางของหน้า" className="mb-0.5 flex items-center gap-1 text-[11.5px] text-muted-foreground">
                 {crumbs.map((c, i) => (
                   <Fragment key={`${c.label}-${i}`}>

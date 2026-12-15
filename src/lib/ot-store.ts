@@ -29,8 +29,12 @@ const store = createRoleStore<OtRecord[]>(
 /* ต่อฐานข้อมูลแล้วการเขียนพลาดได้จริง หน้าจอต้องได้รู้ว่าพลาดเพราะอะไร */
 export type OtWriteResult = { ok: true } | { ok: false; message: string };
 
-function say(reason: string, extra?: { asked?: number }) {
-  const base = OT_REASON[reason] ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง";
+/** ผลการยื่น — ปฏิเสธเมื่อไรต้องบอกเหตุผลเสมอ (รายงานปัญหา ME-P05) */
+export type OtFiled = { ok: true; record: OtRecord } | { ok: false; message: string };
+
+function say(reason: string, extra?: { asked?: number; detail?: string }) {
+  /* ไม่มีคำแปลของรหัสนี้ ก็ใช้คำอธิบายไทยที่ฐานข้อมูลส่งมาใน hint ก่อนข้อความกลาง */
+  const base = OT_REASON[reason] ?? extra?.detail ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง";
   if (reason === "bad_hours" && extra?.asked !== undefined) {
     return `${base} — ขอไว้ ${extra.asked} ชม.`;
   }
@@ -49,7 +53,7 @@ export async function addOtRequest(input: {
   reason: string;
   /** ไฟล์ประกอบ เช่นภาพงานที่ทำนอกเวลา — แนบเข้ากับใบหลังยื่นสำเร็จ */
   upload?: File[];
-}): Promise<OtRecord | null> {
+}): Promise<OtFiled> {
   /* เลขที่ใบและเวลาที่ยื่นออกจากฐานข้อมูล ไม่ใช่จากเบราว์เซอร์
      เลขที่ต้องไม่ซ้ำทั้งบริษัท สองคนยื่นพร้อมกันจึงนับที่เดียวได้เท่านั้น */
   if (store.live) {
@@ -67,7 +71,7 @@ export async function addOtRequest(input: {
       pingDoc("ot", id);
     }
     store.refresh();
-    return res.ok ? res.record : null;
+    return res.ok ? { ok: true, record: res.record } : { ok: false, message: say(res.reason, { detail: res.detail }) };
   }
 
   const record: OtRecord = {
@@ -84,7 +88,7 @@ export async function addOtRequest(input: {
     submittedAt: bkkStamp(),
   };
   store.update((rs) => [record, ...rs]);
-  return record;
+  return { ok: true, record };
 }
 
 /*
