@@ -49,11 +49,12 @@ export function CustomerCombo({
   }, [open]);
 
   const { shown, total } = useMemo(() => {
-    const q = text.trim().toLowerCase();
+    /* ตัดช่องว่างและขีดทั้งคำค้นและข้อมูล — พิมพ์เบอร์ติดกันจึงเจอเบอร์ที่เก็บแบบมีขีด (SAL-P25) */
+    const q = text.trim().toLowerCase().replace(/[\s-]/g, "");
     const all = !q
       ? customers
       : customers.filter((c) =>
-          `${c.name} ${c.contact} ${c.phone} ${c.code}`.toLowerCase().includes(q),
+          `${c.name} ${c.contact} ${c.phone} ${c.code}`.toLowerCase().replace(/[\s-]/g, "").includes(q),
         );
     return { shown: all.slice(0, LIMIT), total: all.length };
   }, [customers, text]);

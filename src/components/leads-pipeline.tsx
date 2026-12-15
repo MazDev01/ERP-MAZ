@@ -30,7 +30,7 @@ export const STAGES: { key: StageKey; label: string; hint: string; cls: string }
   { key: "contacted", label: "ติดต่อแล้ว", hint: "มีบันทึกการติดต่อ", cls: "t-info" },
   { key: "presales", label: "ขอทำข้อเสนอ", hint: "ส่งคำขอก่อนการขายแล้ว", cls: "t-job" },
   { key: "quoted", label: "สร้างใบเสนอราคา", hint: "ใบเสนอราคารอลูกค้าตัดสิน", cls: "t-early" },
-  { key: "lost", label: "ปฏิเสธ", hint: "ลูกค้าไม่ไปต่อ", cls: "t-late" },
+  { key: "lost", label: "ไม่ไปต่อ", hint: "ลูกค้าปฏิเสธ หรือเราไม่เสนองาน", cls: "t-late" },
 ];
 
 type Card = {
@@ -63,7 +63,8 @@ function buildCards(crm: CrmState, rows: Customer[], today: string): Card[] {
     const openPs = ps.filter((p) => p.status !== "ปิดคำขอ");
 
     let stage: StageKey;
-    if (c.status === "ปฏิเสธ") stage = "lost";
+    /* ทั้ง "ปฏิเสธ" (ลูกค้าไม่เอา) และ "ไม่เสนองาน" (เราไม่เสนอ) จบสายแล้ว ไม่ค้างในคอลัมน์ติดต่อแล้ว (SAL-P10) */
+    if (c.status === "ปฏิเสธ" || c.status === "ไม่เสนองาน") stage = "lost";
     else if (pending) stage = "quoted";
     else if (openPs.length) stage = "presales";
     else if (acts.length) stage = "contacted";
