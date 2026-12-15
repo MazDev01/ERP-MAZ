@@ -180,7 +180,8 @@ export function PresalesWorkPage() {
               const late = r.due < today && bucket(r) !== "done";
               const urg = URGENCY_PILL[r.urgency] ?? URGENCY_PILL["ปกติ"];
               /* ปุ่มบนการ์ด — รอรับงานกดรับได้ทันที กำลังทำกดแล้วขึ้นฟอร์มส่งงานเลย (ต้นแบบ psw-send) */
-              const act = ro ? "" : r.status === "รอรับงาน" ? "take" : bucket(r) === "doing" ? "send" : "";
+              /* ปุ่ม "ส่งงาน" เฉพาะคำขอ BD — คำขอ SA ไม่ต้องส่งข้อเสนอ เปิดใบดู/ขอข้อมูลเพิ่มได้ (PRS-P03) */
+              const act = ro ? "" : r.status === "รอรับงาน" ? "take" : bucket(r) === "doing" && r.kind === "BD" ? "send" : "";
               return (
                 <li
                   key={r.id}
@@ -401,7 +402,16 @@ function WorkDialog({
   const [took, setTook] = useState(false);
   const working = r.status === "กำลังทำ" || r.status === "รอข้อมูลเพิ่ม";
 
+  /* ส่งข้อเสนอได้เฉพาะคำขอ BD — คำขอ SA ฝ่ายขายออกใบเสนอราคาเอง (ตรงกับทริกเกอร์ proposal_bd_only ของฐานข้อมูล) */
+  const canSendProposal = r.kind === "BD";
+
   function send() {
+    /* กันพลาด: ถ้าหลุดมาส่งคำขอ SA ให้บอกเหตุในฟอร์มเลย ไม่ยิงไปโดนทริกเกอร์แล้วเงียบ (PRS-P04) */
+    if (!canSendProposal) {
+      setForm("send");
+      setSendFail("ส่งข้อเสนอได้เฉพาะคำขอของ BD — คำขอ SA ฝ่ายขายออกใบเสนอราคาได้เลย");
+      return;
+    }
     if (form !== "send") {
       setForm("send");
       return;
@@ -531,9 +541,12 @@ function WorkDialog({
                 <button type="button" className="btn glass-thin flex-1 justify-center sm:flex-none" onClick={askMore}>
                   ขอข้อมูลเพิ่ม
                 </button>
-                <button type="button" className="btn solid btn-solid flex-1 justify-center sm:flex-none" onClick={send}>
-                  ส่งงาน
-                </button>
+                {/* คำขอ SA ไม่มีปุ่มส่งข้อเสนอ — ฝ่ายขายออกใบเสนอราคาเอง (PRS-P03) */}
+                {canSendProposal && (
+                  <button type="button" className="btn solid btn-solid flex-1 justify-center sm:flex-none" onClick={send}>
+                    ส่งงาน
+                  </button>
+                )}
               </>
             )}
           </>
@@ -547,8 +560,18 @@ function WorkDialog({
         >
           รับงาน {r.no} แล้ว · ย้ายไปแท็บ “กำลังทำ” และบันทึกผู้รับผิดชอบเป็น {ME.name} แล้ว
           <span className="mt-0.5 block font-normal">
-            ทำต่อได้เลยจากหน้าต่างนี้ — กด “ส่งงาน” เมื่อมีข้อเสนอ หรือ “ขอข้อมูลเพิ่ม” ถ้าโจทย์ยังไม่พอ
+            {canSendProposal
+              ? "ทำต่อได้เลยจากหน้าต่างนี้ — กด “ส่งงาน” เมื่อมีข้อเสนอ หรือ “ขอข้อมูลเพิ่ม” ถ้าโจทย์ยังไม่พอ"
+              : "คำขอ SA ฝ่ายขายออกใบเสนอราคาเอง — กด “ขอข้อมูลเพิ่ม” ได้ถ้าโจทย์ยังไม่พอ"}
           </span>
+        </p>
+      )}
+
+      {/* คำขอ SA บอกล่วงหน้าว่าไม่ต้องส่งข้อเสนอ กันงงว่าทำไมไม่มีปุ่มส่งงาน (PRS-P03) */}
+      {form === null && working && !canSendProposal && (
+        <p className="mb-3.5 rounded-[11px] bg-[var(--info-soft,#eef3fb)] px-3.5 py-3 text-[12.5px] leading-relaxed text-[#1F6FD0]">
+          คำขอ <b>SA</b> เป็นการสรุปขอบเขตทางเทคนิค ฝ่ายขายนำไปออกใบเสนอราคาได้เลย ทีมก่อนการขายไม่ต้องส่งข้อเสนอ —
+          ถ้าโจทย์ยังไม่พอ กด “ขอข้อมูลเพิ่ม” ได้
         </p>
       )}
 
@@ -965,20 +988,24 @@ function ProposalPlan({ request, readOnly }: { request: PresalesRequest; readOnl
                 ))}
                 {addRole.option}
               </select>
+              {/* ลบให้ว่างได้ชั่วคราว (0 = ยังพิมพ์ไม่เสร็จ แสดงเป็นช่องว่าง) แล้วเติมเป็น 1 ตอนออกจากช่อง
+                  ของเดิมดันเป็น 1 ทันทีที่ลบ ทำให้พิมพ์ตัวใหม่ต่อกลายเป็นเลขสองหลัก (PRS-P15) */}
               <input
                 type="number"
                 min={1}
-                value={x.fromWeek}
+                value={x.fromWeek === 0 ? "" : x.fromWeek}
                 aria-label={`สัปดาห์เริ่มของเฟสที่ ${i + 1}`}
-                onChange={(e) => set(i, { fromWeek: Number(e.target.value) || 1 })}
+                onChange={(e) => set(i, { fromWeek: Math.max(0, Math.floor(Number(e.target.value))) })}
+                onBlur={() => x.fromWeek < 1 && set(i, { fromWeek: 1 })}
                 className="field-control num"
               />
               <input
                 type="number"
                 min={1}
-                value={x.toWeek}
+                value={x.toWeek === 0 ? "" : x.toWeek}
                 aria-label={`สัปดาห์จบของเฟสที่ ${i + 1}`}
-                onChange={(e) => set(i, { toWeek: Number(e.target.value) || 1 })}
+                onChange={(e) => set(i, { toWeek: Math.max(0, Math.floor(Number(e.target.value))) })}
+                onBlur={() => x.toWeek < 1 && set(i, { toWeek: 1 })}
                 className="field-control num"
               />
               <button
@@ -1017,7 +1044,11 @@ function ProposalPlan({ request, readOnly }: { request: PresalesRequest; readOnl
               type="button"
               className="btn solid btn-solid"
               onClick={() => {
-                savePresalesPlan(request.no, rows);
+                /* กันเฟสที่ยังค้างช่องสัปดาห์ว่าง (0) ให้เป็นอย่างน้อย 1 ก่อนบันทึก (PRS-P15) */
+                savePresalesPlan(
+                  request.no,
+                  rows.map((x) => ({ ...x, fromWeek: x.fromWeek || 1, toWeek: x.toWeek || 1 })),
+                );
                 setEditing(false);
               }}
             >
