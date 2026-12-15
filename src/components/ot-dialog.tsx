@@ -94,6 +94,14 @@ export function OtDialog({
   const [dayTime, setDayTime] = useState<Record<string, { s: number; e: number }>>({});
   const [startMin, setStartMin] = useState(() => boundsOf(start).lo);
   const [endMin, setEndMin] = useState(() => boundsOf(start).lo + 60);
+  /*
+   * ทำต่อข้ามเที่ยงคืน (รายงานปัญหา ME-P13)
+   * ติ๊กแล้ว "เวลาสิ้นสุด" หมายถึงเวลาของวันถัดไป — เก็บเป็นนาทีของวันถัดไป (0–06:00)
+   * แล้วส่ง end_min ที่น้อยกว่า start_min ซึ่งฐานข้อมูลเข้าใจว่าเป็นใบข้ามคืนอยู่แล้ว
+   */
+  const [overnight, setOvernight] = useState(false);
+  /* ช่วงเวลาที่เลือกได้ของ "เวลาสิ้นสุด" — ข้ามคืนแล้วเลือกได้ถึงตีหก */
+  const endBounds = overnight ? { lo: 0, hi: 6 * 60 } : null;
   const [reason, setReason] = useState("");
   /* เหตุที่ยื่นไม่ผ่าน — ขึ้นในรายการปัญหาเดิมของกล่อง ไม่ปิดกล่องทิ้ง */
   const [failed, setFailed] = useState("");
@@ -152,7 +160,9 @@ export function OtDialog({
     : boundsOf(date);
   const kind = date ? otKindOf(date) : null;
   const hours = otHours(startMin, endMin);
-  const breakMin = endMin > startMin ? breakMinutesIn(startMin, endMin) : 0;
+  /* ข้ามคืนแล้วเวลาสิ้นสุดน้อยกว่าเวลาเริ่ม — ต้องบวกหนึ่งวันก่อนคิดช่วงพัก (ME-P13) */
+  const breakMin =
+    endMin === startMin ? 0 : breakMinutesIn(startMin, endMin < startMin ? endMin + DAY_END : endMin);
 
   /* ใบที่ทับกันของแต่ละวันในช่วง — ขอหลายวันพร้อมกันก็ต้องตรวจครบทุกวัน */
   const overlaps = useMemo(
@@ -181,13 +191,16 @@ export function OtDialog({
       const { s: ds, e: de } = timeOf(d);
       const bd = boundsOf(d);
       const tag = multi ? `${thaiDate(d)} · ` : "";
-      if (de <= ds) problems.push(`${tag}เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม`);
-      if (ds < bd.lo || de > bd.hi)
+      if (!overnight && de <= ds) problems.push(`${tag}เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม`);
+      if (overnight && de >= ds)
+        problems.push(`${tag}ติ๊ก "ทำต่อหลังเที่ยงคืน" ไว้ — เวลาสิ้นสุดต้องเป็นเวลาของวันถัดไป (ก่อนเวลาเริ่ม)`);
+      /* ข้ามคืนแล้วเวลาสิ้นสุดอยู่คนละวัน ไม่ต้องเทียบกับช่วงของวันนั้น */
+      if (ds < bd.lo || (!overnight && de > bd.hi))
         problems.push(
           `${tag}วัน${isOffDayKind(otKindOf(d)) ? "หยุด" : "ทำงาน"}ขอโอทีได้ช่วง ${hhmm(bd.lo)}–${hhmm(bd.hi)} น.`,
         );
       const h = otHours(ds, de);
-      if (de > ds && h === 0) problems.push(`${tag}ช่วงที่เลือกตกอยู่ในเวลาพักทั้งหมด ไม่นับเป็นโอที`);
+      if (h === 0 && de !== ds) problems.push(`${tag}ช่วงที่เลือกตกอยู่ในเวลาพักทั้งหมด ไม่นับเป็นโอที`);
       if (h > 0 && h < OT_MIN_HOURS)
         problems.push(`${tag}โอทีขั้นต่ำ ${OT_MIN_HOURS.toFixed(2)} ชั่วโมง — ช่วงที่เลือกได้ ${h.toFixed(2)} ชั่วโมง`);
       /* เพดานชั่วโมงต่อใบ — ฐานข้อมูลไม่รับอยู่แล้ว ต้องเตือนก่อนกดส่ง (รายงานปัญหา ME-P05) */
@@ -253,6 +266,7 @@ export function OtDialog({
     /* ออกใบแยกทีละวัน — เรตของแต่ละวันไม่เท่ากัน และผู้อนุมัติต้องตัดสินได้ทีละวัน
        ยื่นเรียงทีละใบ ไม่ใช่ยิงพร้อมกัน เพราะเลขที่ใบต้องเดินต่อกันตามลำดับวัน */
     void (async () => {
+      let warnFiles = "";
       try {
         for (const d of days) {
           const { s, e } = timeOf(d);
@@ -269,8 +283,11 @@ export function OtDialog({
              ปิดกล่องไปทั้งที่ยื่นไม่ครบจะเข้าใจผิดว่าได้ทุกวัน */
           /* บอกเหตุที่ระบบไม่รับ และแสดงวันที่แบบไทย ไม่ใช่ ค.ศ. (รายงานปัญหา ME-P05) */
           if (!res.ok) return setFailed(`ใบโอทีของวันที่ ${thaiDate(d)}: ${res.message}`);
+          /* ใบผ่านแล้วแต่ไฟล์ขึ้นระบบไม่สำเร็จ — ต้องบอก (ME-P08) */
+          if (res.fileWarn) warnFiles = res.fileWarn;
         }
         onSubmitted(totalHours, date);
+        if (warnFiles) return setFailed(warnFiles);
         onClose();
       } finally {
         sending.current = false;
@@ -337,9 +354,17 @@ export function OtDialog({
               }}
             />
             <TimeField
-              label={multi ? "เวลาสิ้นสุด (ใช้ทุกวัน)" : "เวลาสิ้นสุด"}
+              label={
+                overnight
+                  ? multi
+                    ? "เวลาสิ้นสุด วันถัดไป (ใช้ทุกวัน)"
+                    : "เวลาสิ้นสุด (วันถัดไป)"
+                  : multi
+                    ? "เวลาสิ้นสุด (ใช้ทุกวัน)"
+                    : "เวลาสิ้นสุด"
+              }
               value={endMin}
-              bounds={bounds}
+              bounds={endBounds ?? bounds}
               disabled={!date}
               onChange={(v) => {
                 setEndMin(v);
@@ -347,6 +372,23 @@ export function OtDialog({
               }}
             />
           </div>
+
+          {/* ทำต่อเลยเที่ยงคืนเข้าวันถัดไป — ฐานข้อมูลรองรับใบข้ามคืนอยู่แล้ว (ME-P13) */}
+          <label className="mb-[15px] flex cursor-pointer items-center gap-2.5 text-[13px]">
+            <input
+              type="checkbox"
+              checked={overnight}
+              className="size-[17px] accent-[var(--primary)]"
+              onChange={(e) => {
+                const on = e.target.checked;
+                setOvernight(on);
+                /* สลับโหมดแล้วเวลาสิ้นสุดเดิมหลุดช่วง — ตั้งค่าที่ใช้ได้ให้ทันที */
+                setEndMin(on ? 60 : Math.max(bounds.lo + 60, otStart() + 60));
+                setDayTime({});
+              }}
+            />
+            ทำต่อหลังเที่ยงคืน (เวลาสิ้นสุดเป็นของวันถัดไป)
+          </label>
 
           {/* ขอหลายวันแล้วแต่ละวันทำคนละเวลาได้ (เจ้าของถาม 25 ก.ย. 2569) */}
           {multi && (

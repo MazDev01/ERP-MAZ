@@ -286,6 +286,9 @@ export function LeaveDialog({
       /* บอกเหตุที่ระบบไม่รับเสมอ ไม่ใช่ข้อความกลาง (รายงานปัญหา ME-P05) */
       if (!res.ok) return setFailed(res.message);
       onSubmitted(days);
+      /* ใบยื่นผ่านแล้ว แต่ไฟล์บางไฟล์ขึ้นระบบไม่สำเร็จ — ต้องบอก ไม่ใช่ปิดกล่องเงียบ (ME-P08)
+         กล่องยังเปิดไว้ให้อ่านข้อความ ผู้ใช้กดปิดเอง */
+      if (res.fileWarn) return setFailed(res.fileWarn);
       onClose();
     }).finally(() => {
       sending.current = false;

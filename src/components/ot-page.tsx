@@ -29,6 +29,7 @@ import {
 import { ApproverNote } from "./approver-note";
 import { ConfirmDialog } from "./confirm-dialog";
 import { OtDialog } from "./ot-dialog";
+import { DocFiles } from "./doc-files";
 
 const PER_PAGE = 10;
 
@@ -506,6 +507,8 @@ function Row({ row, hit }: { row: OtRecord; hit?: boolean }) {
         <span className="clip">{row.reason}</span>
         {/* ผู้ตัดสินไม่ได้เป็นหัวหน้าเสมอไป — ใบของบางตำแหน่งส่งถึงผู้บริหาร (ME-P17) */}
         {row.comment && <span className="why">ผู้อนุมัติ: {row.comment}</span>}
+        {/* ไฟล์ที่แนบไว้ของใบนี้ — ผู้ยื่นต้องเห็นของตัวเอง (รายงานปัญหา ME-P08) */}
+        <DocFiles kind="ot" no={row.id} />
         {/* ใบที่ตัดสินแล้วต้องเห็นว่าใครเป็นคนกด (ผู้ใช้สั่ง 2 ธ.ค. 2569) */}
         {row.decidedBy && (row.status === "อนุมัติแล้ว" || row.status === "ไม่อนุมัติ") && (
           <span className="why">
@@ -565,6 +568,7 @@ function MobileCard({ row, hit }: { row: OtRecord; hit?: boolean }) {
       <p className="rsn">
         {row.reason}
         {row.comment && <span className="cm">ผู้อนุมัติ: {row.comment}</span>}
+        <DocFiles kind="ot" no={row.id} className="cm flex flex-wrap items-center gap-1.5" />
         {row.decidedBy && (row.status === "อนุมัติแล้ว" || row.status === "ไม่อนุมัติ") && (
           <span className="cm">
             {row.status === "อนุมัติแล้ว" ? "อนุมัติโดย" : "ไม่อนุมัติโดย"} {row.decidedBy}

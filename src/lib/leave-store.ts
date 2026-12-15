@@ -22,7 +22,7 @@ import { hrSnapshot } from "./hr-store";
 import { isWorkday } from "./holidays";
 import { myEmpNo, staffEmployeeId } from "./staff-identity";
 import { empRequestIds } from "./emp-requests";
-import { uploadAttachment } from "./supabase/files";
+import { FILE_REASON, uploadAttachment } from "./supabase/files";
 import { pingDoc } from "./push-notify";
 import {
   LEAVE_REASON,
@@ -54,7 +54,19 @@ export type LeaveWriteResult = { ok: true } | { ok: false; message: string };
 
 /** แปลงเหตุจากฐานข้อมูลเป็นข้อความที่คนอ่านรู้เรื่อง */
 /** ผลการยื่น — ปฏิเสธเมื่อไรต้องบอกเหตุผลเสมอ (รายงานปัญหา ME-P05) */
-export type LeaveFiled = { ok: true; record: LeaveRecord } | { ok: false; message: string };
+export type LeaveFiled =
+  | { ok: true; record: LeaveRecord; fileWarn?: string }
+  | { ok: false; message: string };
+
+/** ไฟล์ที่ขึ้นระบบไม่สำเร็จ — ต้องบอกชื่อไฟล์และเหตุผล ไม่ใช่หายเงียบ (รายงานปัญหา ME-P08) */
+async function uploadAll(kind: "leave" | "ot" | "expense", id: string, files: File[]) {
+  const bad: string[] = [];
+  for (const f of files) {
+    const res = await uploadAttachment(kind, id, f);
+    if (!res.ok) bad.push(`${f.name} (${FILE_REASON[res.reason] ?? "ขึ้นระบบไม่สำเร็จ"})`);
+  }
+  return bad.length ? `ไฟล์ที่แนบไม่ขึ้นระบบ: ${bad.join(" · ")} — เปิดใบนี้แล้วแนบใหม่ได้` : "";
+}
 
 function say(reason: string, extra?: { asked?: number; left?: number; detail?: string }) {
   /* ไม่มีคำแปลของรหัสนี้ ก็ใช้คำอธิบายไทยที่ฐานข้อมูลส่งมาใน hint ก่อนข้อความกลาง */
@@ -101,14 +113,17 @@ export async function addLeaveRequest(input: {
     });
     /* ไฟล์ต้องขึ้นถังจริง ไม่ใช่เก็บแค่ชื่อไว้โชว์ — ผู้อนุมัติต้องกดเปิดดูได้
        ใบยื่นไปแล้ว ถ้าไฟล์พลาดจึงไม่ถอนใบ ผู้ยื่นแนบเพิ่มทีหลังได้ */
+    let fileWarn = "";
     if (res.ok) {
       const id = await leaveIdOf(res.record.id);
-      if (id && input.upload?.length) for (const f of input.upload) await uploadAttachment("leave", id, f);
+      if (id && input.upload?.length) fileWarn = await uploadAll("leave", id, input.upload);
       /* ผู้อนุมัติต้องรู้ทันทีว่ามีใบใหม่ ไม่ต้องรอเปิดแอปเอง */
       pingDoc("leave", id);
     }
     store.refresh();
-    return res.ok ? { ok: true, record: res.record } : { ok: false, message: say(res.reason, { detail: res.detail }) };
+    return res.ok
+      ? { ok: true, record: res.record, fileWarn: fileWarn || undefined }
+      : { ok: false, message: say(res.reason, { detail: res.detail }) };
   }
 
   const record: LeaveRecord = {

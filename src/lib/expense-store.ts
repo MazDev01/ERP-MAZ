@@ -15,7 +15,7 @@ import { empRequestIds } from "./emp-requests";
 import { HR_REIMB } from "./hr-data";
 import { myEmpNo } from "./staff-identity";
 import { createRoleStore } from "./role-store";
-import { uploadAttachment } from "./supabase/files";
+import { FILE_REASON, uploadAttachment } from "./supabase/files";
 import { pingDoc } from "./push-notify";
 import {
   CLAIM_REASON,
@@ -107,7 +107,17 @@ function claimDrafts() {
 }
 
 /** ต่อฐานข้อมูลแล้วการเขียนพลาดได้จริง หน้าจอต้องได้รู้ว่าพลาดเพราะอะไร */
-export type ClaimWriteResult = { ok: true } | { ok: false; message: string };
+export type ClaimWriteResult = { ok: true; fileWarn?: string } | { ok: false; message: string };
+
+/** ไฟล์ที่ขึ้นระบบไม่สำเร็จ — ต้องบอกชื่อไฟล์และเหตุผล ไม่ใช่หายเงียบ (รายงานปัญหา ME-P08) */
+async function uploadAll(id: string, files: File[]) {
+  const bad: string[] = [];
+  for (const f of files) {
+    const res = await uploadAttachment("expense", id, f);
+    if (!res.ok) bad.push(`${f.name} (${FILE_REASON[res.reason] ?? "ขึ้นระบบไม่สำเร็จ"})`);
+  }
+  return bad.length ? `ไฟล์ที่แนบไม่ขึ้นระบบ: ${bad.join(" · ")}` : "";
+}
 
 function say(reason: string, extra?: { paidIn?: string }) {
   const base = CLAIM_REASON[reason] ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง";
@@ -314,12 +324,12 @@ export async function submitClaim(month: string): Promise<ClaimWriteResult> {
        ใบยื่นไปแล้ว ถ้าไฟล์พลาดจึงไม่ถอนใบ — แนบเพิ่มทีหลังได้ */
     const waiting = filesOf(month);
     const id = await claimIdOfMonth(month);
-    if (id && waiting.length) for (const f of waiting) await uploadAttachment("expense", id, f);
+    const fileWarn = id && waiting.length ? await uploadAll(id, waiting) : "";
     pingDoc("expense", id);
     clearFiles(month);
     dropDraft(month);
     store.refresh();
-    return { ok: true };
+    return { ok: true, fileWarn: fileWarn || undefined };
   }
 
   const stamp = bkkNow();

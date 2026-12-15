@@ -14,6 +14,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files";
 import {
   CLAIM_STATUS,
   checkClaim,
@@ -44,6 +45,7 @@ import { baht, bkkNow, thaiMonth } from "@/lib/format";
 import { ChevronLeftIcon, ChevronRightIcon, CommissionIcon, PlusIcon, TrashIcon } from "./icons";
 import { Sheet } from "./lead-dialogs";
 import { DateField } from "./thai-date-picker";
+import { DocFiles } from "./doc-files";
 import { Select } from "./ui";
 
 type Kind = "fuel" | "other";
@@ -218,7 +220,9 @@ export function ExpenseMobile() {
           month={open.month}
           kind={open.kind}
           onClose={() => setOpen(null)}
-          onSent={(name) => setToast(`ส่งขออนุมัติ${name}แล้ว`)}
+          onSent={(name, warn) =>
+            setToast(warn ? `ส่งขออนุมัติ${name}แล้ว · ${warn}` : `ส่งขออนุมัติ${name}แล้ว`)
+          }
         />
       )}
 
@@ -244,7 +248,7 @@ function ClaimForm({
   month: string;
   kind: Kind;
   onClose: () => void;
-  onSent: (name: string) => void;
+  onSent: (name: string, warn?: string) => void;
 }) {
   const claims = useExpenseClaims();
   const claim = claimOf(claims, month);
@@ -291,7 +295,8 @@ function ClaimForm({
     /* ต่อฐานข้อมูลแล้วต้องรอให้ฐานข้อมูลรับก่อน ปิดกล่องทันทีจะดูเหมือนยื่นสำเร็จทั้งที่ไม่ */
     void submitClaim(month).then((res) => {
       if (!res.ok) return setErr(res.message);
-      onSent(k.name);
+      /* ไฟล์แนบขึ้นไม่สำเร็จต้องบอก ไม่ใช่หายเงียบ (รายงานปัญหา ME-P08) */
+      onSent(k.name, res.fileWarn);
       onClose();
     });
   }
@@ -322,6 +327,15 @@ function ClaimForm({
               {claim.status}
             </span>
           </p>
+        )}
+
+        {/* ยื่นแล้วต้องเห็นไฟล์ที่ขึ้นระบบจริง ไม่ใช่เห็นแค่ชื่อไฟล์ตอนกรอก (รายงานปัญหา ME-P08) */}
+        {claim.id && (
+          <DocFiles
+            kind="expense"
+            claimId={claim.id}
+            className="mb-2.5 flex flex-wrap items-center justify-center gap-1.5 text-[12px]"
+          />
         )}
 
         {kind === "fuel" && (
@@ -486,6 +500,8 @@ function OtherFields({
   locked: boolean;
   kinds: string[];
 }) {
+  /* ไฟล์หลักฐานที่แนบไม่ได้ — บอกตั้งแต่ตอนเลือก (ME-P08) */
+  const [fileWarn, setFileWarn] = useState("");
   return (
     <>
       <div className="grid grid-cols-2 gap-2.5">
@@ -553,12 +569,32 @@ function OtherFields({
             className="absolute inset-x-0 bottom-0 h-11 opacity-0"
             onChange={(e) => {
               const f = e.target.files?.[0] ?? null;
+              /* ตรวจชนิดและขนาดตั้งแต่ตอนเลือก — ตอนยื่นถังรับเฉพาะรูปกับ PDF (ME-P08) */
+              const why = !f
+                ? ""
+                : f.size > MAX_FILE_BYTES
+                  ? FILE_REASON.too_big
+                  : f.type && !ALLOWED_MIME.includes(f.type)
+                    ? FILE_REASON.bad_type
+                    : "";
+              setFileWarn(why ? `${f?.name} แนบไม่ได้ — ${why}` : "");
+              if (why) {
+                e.target.value = "";
+                holdClaimFile(month, row.id, null);
+                updateOtherRow(month, row.id, { file: "" });
+                return;
+              }
               holdClaimFile(month, row.id, f);
               updateOtherRow(month, row.id, { file: f?.name ?? "" });
             }}
           />
         )}
       </label>
+      {fileWarn && (
+        <p role="alert" className="mt-1 text-[12px] font-semibold text-[#c8102e]">
+          {fileWarn}
+        </p>
+      )}
 
       <div className="mt-2.5 flex items-center justify-between rounded-[12px] bg-muted/60 px-3 py-2.5 text-[13px] text-muted-foreground">
         <span>จำนวนเงิน</span>

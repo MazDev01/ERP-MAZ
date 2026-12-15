@@ -24,6 +24,7 @@ import { formatMinutesOfDay } from "@/lib/work-schedule";
 import { useMyLeavePolicy } from "@/lib/leave-policy";
 import { ApproverNote } from "./approver-note";
 import { LeaveDialog } from "./leave-dialog";
+import { DocFiles } from "./doc-files";
 import { Sheet } from "./lead-dialogs";
 import { CalendarIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, LeaveIcon, PlusIcon } from "./icons";
 import "@/styles/mobile/leave.css";
@@ -462,6 +463,8 @@ function LeaveRow({ row, hit, onCancel }: { row: LeaveRecord; hit?: boolean; onC
             {row.cancelledBy ? ` · โดย ${row.cancelledBy}` : ""}
           </span>
         )}
+        {/* ไฟล์ที่ขึ้นระบบแล้วของใบนี้ — ผู้ยื่นต้องเห็นของตัวเองเหมือนที่ผู้อนุมัติเห็น (ME-P08) */}
+        <DocFiles kind="leave" no={row.id} />
       </td>
       <td>
         <span className={`tag ${STATUS_CLASS[row.status]}`}>
@@ -547,6 +550,12 @@ function MobileLeave({
         <button type="button" disabled={!canNext} onClick={onNext} aria-label="ปีถัดไป">
           <ChevronRightIcon strokeWidth={2.4} />
         </button>
+      </div>
+
+      {/* บอกว่าใบลาไปถึงใคร — ส่วนหัวของจอคอมถูกซ่อนบนมือถือทั้งก้อน บรรทัดนี้จึงหายไปด้วย
+          หน้าโอทีบนมือถือมีบรรทัดนี้อยู่แล้ว (รายงานปัญหา ME-P20) */}
+      <div className="m-lv-approver">
+        <ApproverNote kind="leave" />
       </div>
 
       {/* วันลาคงเหลือ — กล่องเดียวแบ่งคอลัมน์ ตัวเลขมาจาก leaveUsage() ตัวเดียวกับจอคอม */}
@@ -637,9 +646,9 @@ function MobileLeaveCard({ row, hit, onCancel }: { row: LeaveRecord; hit?: boole
             ยกเลิก: {row.cancelReason || "—"}
             {row.cancelledBy ? ` · โดย ${row.cancelledBy}` : ""}
           </span>
-        ) : row.files && row.files.length > 0 ? (
-          <span className="why">แนบ {row.files.length} ไฟล์</span>
         ) : null}
+        {/* อ่านรายชื่อไฟล์จริงจากระบบ — row.files มีเฉพาะใบที่ยังอยู่ในเครื่อง (ME-P08) */}
+        <DocFiles kind="leave" no={row.id} className="why flex flex-wrap items-center gap-1.5" />
       </div>
       <hr className="line" />
       <div className="rg num">

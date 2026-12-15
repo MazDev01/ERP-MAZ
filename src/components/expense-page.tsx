@@ -57,7 +57,9 @@ import {
   TrashIcon,
 } from "./icons";
 import { ApproverNote } from "./approver-note";
+import { DocFiles } from "./doc-files";
 import { fetchApprover } from "@/lib/supabase/approver";
+import { ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files";
 import { ExpenseMobile } from "./expense-mobile";
 
 import { DateField } from "./thai-date-picker";
@@ -126,6 +128,8 @@ export function ExpensePage() {
     void submitClaim(month).then((res) => {
       if (!res.ok) return setFailed(res.message);
       setTried(false);
+      /* ไฟล์แนบขึ้นไม่สำเร็จต้องบอก ไม่ใช่หายเงียบ (รายงานปัญหา ME-P08) */
+      if (res.fileWarn) setFailed(res.fileWarn);
     });
   }
 
@@ -231,6 +235,15 @@ export function ExpensePage() {
           ยื่นแล้วเมื่อ {thaiStamp(claim.submittedAt)} · แก้ไม่ได้จนกว่าจะกด “ขอแก้ไข”
           เพื่อดึงกลับมาเป็นร่าง
         </p>
+      )}
+
+      {/* ยื่นแล้วต้องเห็นไฟล์ที่แนบขึ้นระบบจริง ไม่ใช่เห็นแค่ชื่อไฟล์ตอนกรอก (รายงานปัญหา ME-P08) */}
+      {claim.id && (
+        <DocFiles
+          kind="expense"
+          claimId={claim.id}
+          className="no-print flex flex-wrap items-center gap-1.5 px-1 text-[12px]"
+        />
       )}
 
       {/* ใบที่มีค่าใช้จ่ายอื่นปน ต้องขึ้นผู้บริหารทั้งใบ (รอบที่ 149 · BusinessRules ฉบับ 2) */}
@@ -425,6 +438,8 @@ function OtherCard({
   const kinds = optionsOf("expenseKind");
   /* เพิ่มประเภทค่าใช้จ่ายใหม่ได้จากใบเบิกเลย — เพิ่มแล้วเลือกให้แถวที่กำลังกรอก */
   const [adding, setAdding] = useState("");
+  /* ไฟล์หลักฐานที่แนบไม่ได้ — บอกตั้งแต่ตอนเลือก (ME-P08) */
+  const [fileWarn, setFileWarn] = useState("");
   const addKind = useAddOption({ list: "expenseKind" }, (v) => adding && updateOtherRow(month, adding, { kind: v }));
   const { min, max } = monthRange(month);
 
@@ -531,6 +546,25 @@ function OtherCard({
                       /* ชื่อไฟล์เก็บไว้โชว์บนใบ ส่วนตัวไฟล์พักไว้แล้วส่งขึ้นถังตอนกดยื่น */
                       onChange={(e) => {
                         const f = e.target.files?.[0] ?? null;
+                        /*
+                         * ตรวจชนิดและขนาดตั้งแต่ตอนเลือก แบบเดียวกับกล่องยื่นใบลาและกล่องโอที
+                         * ของเดิมรับทุกไฟล์ แล้วตอนยื่นถังปฏิเสธเงียบ ๆ (รายงานปัญหา ME-P08)
+                         */
+                        const why =
+                          !f
+                            ? ""
+                            : f.size > MAX_FILE_BYTES
+                              ? FILE_REASON.too_big
+                              : f.type && !ALLOWED_MIME.includes(f.type)
+                                ? FILE_REASON.bad_type
+                                : "";
+                        setFileWarn(why ? `${f?.name} แนบไม่ได้ — ${why}` : "");
+                        if (why) {
+                          e.target.value = "";
+                          holdClaimFile(month, r.id, null);
+                          updateOtherRow(month, r.id, { file: "" });
+                          return;
+                        }
                         holdClaimFile(month, r.id, f);
                         updateOtherRow(month, r.id, { file: f?.name ?? "" });
                       }}
@@ -540,6 +574,11 @@ function OtherCard({
                 </label>
                 {((tried && why) || over) && (
                   <p className="text-[12px] text-destructive sm:col-span-4">{over ? amountOverWhy() : why}</p>
+                )}
+                {fileWarn && (
+                  <p role="alert" className="text-[12px] font-semibold text-destructive sm:col-span-4">
+                    {fileWarn}
+                  </p>
                 )}
               </li>
             );

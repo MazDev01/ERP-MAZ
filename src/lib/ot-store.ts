@@ -4,7 +4,7 @@ import { bkkStamp, nextDocNo } from "./format";
 import { OT_RECORDS, type OtRecord } from "./ot-data";
 import type { Role } from "./role";
 import { createRoleStore } from "./role-store";
-import { uploadAttachment } from "./supabase/files";
+import { FILE_REASON, uploadAttachment } from "./supabase/files";
 import { pingDoc } from "./push-notify";
 import {
   OT_REASON,
@@ -30,7 +30,17 @@ const store = createRoleStore<OtRecord[]>(
 export type OtWriteResult = { ok: true } | { ok: false; message: string };
 
 /** ผลการยื่น — ปฏิเสธเมื่อไรต้องบอกเหตุผลเสมอ (รายงานปัญหา ME-P05) */
-export type OtFiled = { ok: true; record: OtRecord } | { ok: false; message: string };
+export type OtFiled = { ok: true; record: OtRecord; fileWarn?: string } | { ok: false; message: string };
+
+/** ไฟล์ที่ขึ้นระบบไม่สำเร็จ — ต้องบอกชื่อไฟล์และเหตุผล ไม่ใช่หายเงียบ (รายงานปัญหา ME-P08) */
+async function uploadAll(kind: "leave" | "ot" | "expense", id: string, files: File[]) {
+  const bad: string[] = [];
+  for (const f of files) {
+    const res = await uploadAttachment(kind, id, f);
+    if (!res.ok) bad.push(`${f.name} (${FILE_REASON[res.reason] ?? "ขึ้นระบบไม่สำเร็จ"})`);
+  }
+  return bad.length ? `ไฟล์ที่แนบไม่ขึ้นระบบ: ${bad.join(" · ")} — เปิดใบนี้แล้วแนบใหม่ได้` : "";
+}
 
 function say(reason: string, extra?: { asked?: number; detail?: string }) {
   /* ไม่มีคำแปลของรหัสนี้ ก็ใช้คำอธิบายไทยที่ฐานข้อมูลส่งมาใน hint ก่อนข้อความกลาง */
@@ -65,13 +75,16 @@ export async function addOtRequest(input: {
       reason: input.reason,
     });
     /* ไฟล์ต้องขึ้นถังจริง ไม่ใช่เก็บแค่ชื่อ — ใบยื่นไปแล้ว ไฟล์พลาดไม่ถอนใบ */
+    let fileWarn = "";
     if (res.ok) {
       const id = await otIdOf(res.record.id);
-      if (id && input.upload?.length) for (const f of input.upload) await uploadAttachment("ot", id, f);
+      if (id && input.upload?.length) fileWarn = await uploadAll("ot", id, input.upload);
       pingDoc("ot", id);
     }
     store.refresh();
-    return res.ok ? { ok: true, record: res.record } : { ok: false, message: say(res.reason, { detail: res.detail }) };
+    return res.ok
+      ? { ok: true, record: res.record, fileWarn: fileWarn || undefined }
+      : { ok: false, message: say(res.reason, { detail: res.detail }) };
   }
 
   const record: OtRecord = {
