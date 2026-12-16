@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { AreaMap } from "./area-map";
 import { otIdOf } from "@/lib/supabase/ot";
 import { fetchOtSelfieReview, type SelfieCheck, type SelfieReview } from "@/lib/supabase/ot-selfie-review";
 
@@ -64,6 +65,33 @@ function ZoomOverlay({ src, alt, onClose }: { src: string; alt: string; onClose:
   );
 }
 
+/** แผนที่หมุดจุดบริษัท + คำตัดสินรูปแรก — ใช้เฉพาะงานแบบ office (รอบ 367) */
+function OfficePin({
+  office,
+  seq0,
+}: {
+  office: { lat: number; lng: number; radius: number };
+  seq0: SelfieCheck | null;
+}) {
+  const verdict =
+    !seq0 || seq0.state !== "done"
+      ? null
+      : seq0.geo === "inside"
+        ? { t: "✓ รูปแรกอยู่ในจุดบริษัท", c: "text-[var(--info)]" }
+        : seq0.flagged
+          ? { t: "✗ รูปแรกอยู่นอกจุดบริษัท/ยืนยันตำแหน่งไม่ได้", c: "text-destructive" }
+          : { t: "ยืนยันตำแหน่งไม่ได้", c: "text-muted-foreground" };
+  return (
+    <div className="overflow-hidden rounded-[12px] border border-border">
+      <AreaMap lat={office.lat} lng={office.lng} radius={office.radius} className="h-[180px] w-full" />
+      <p className="px-3 py-2 text-[12px] leading-relaxed text-muted-foreground">
+        จุดบริษัท · รูปแรกต้องถ่ายในรัศมี {Math.round(office.radius)} ม. ถึงจะนับว่าอยู่หน้างาน
+        {verdict && <span className={`ml-1 font-semibold ${verdict.c}`}>{verdict.t}</span>}
+      </p>
+    </div>
+  );
+}
+
 export function OtSelfieReview({ otNo }: { otNo: string }) {
   const [state, setState] = useState<{ loading: boolean; data: SelfieReview | null }>({
     loading: true,
@@ -109,6 +137,11 @@ export function OtSelfieReview({ otNo }: { otNo: string }) {
           {data.flaggedCount > 0 ? `ติดธง ${data.flaggedCount} ครั้ง` : "ผ่านทุกครั้ง"}
         </span>
       </div>
+
+      {/* หมุดจุดบริษัท — เฉพาะงานแบบ office (home/site ไม่ปักหมุด กันเผยตำแหน่งส่วนตัว) */}
+      {data.office && (
+        <OfficePin office={data.office} seq0={data.checks.find((c) => c.seq === 0) ?? null} />
+      )}
 
       {/* เทียบหน้า: รูปโปรไฟล์ + รูปเซลฟี่ที่ถ่าย */}
       <div className="flex gap-2.5 overflow-x-auto pb-1">
