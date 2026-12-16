@@ -150,6 +150,22 @@ export function OtPage() {
       window.removeEventListener("focus", onFocus);
     };
   }, []);
+  /* DEMO-ONLY preview — ลบออกก่อน commit (ลองเสียง+จอถ่าย /ot?demoselfie=1) */
+  const demoSelfie = params.get("demoselfie");
+  useEffect(() => {
+    if (!demoSelfie) return;
+    playSelfieAlert();
+    setNeedConsent(demoSelfie === "consent");
+    setActiveSelfie({
+      id: "demo", otId: "demo", otNo: "OT-2569-0034", seq: 2, kind: "random",
+      place: "office", dueAt: new Date().toISOString(),
+      deadlineAt: new Date(Date.now() + 582_000).toISOString(),
+    });
+    const replay = () => playSelfieAlert();
+    window.addEventListener("click", replay);
+    return () => window.removeEventListener("click", replay);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demoSelfie]);
   /* เปิดจอถ่ายอัตโนมัติจากลิงก์แจ้งเตือน — ครั้งเดียวต่อลิงก์ */
   if (selfieId && openedFor !== selfieId && !activeSelfie) {
     const hit = prompts.find((p) => p.id === selfieId);
