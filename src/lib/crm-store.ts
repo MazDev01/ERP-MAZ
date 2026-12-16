@@ -643,17 +643,19 @@ function editPresales(no: string, fn: (p: PresalesRequest) => PresalesRequest) {
 }
 
 /** รับงาน — by = ชื่อในคิวของคนที่กดรับ (เช่น "ปิยะวัฒน์ (SA)") ไม่ส่งมาคงผู้รับผิดชอบเดิม */
-export async function acceptPresales(no: string, by?: string) {
+/** คืน true เมื่อรับงานสำเร็จ — ฝั่งหน้าจอต้องรู้ผลก่อนบอกว่ารับแล้ว ไม่ใช่ย้ายแท็บทันทีแล้วเงียบ (PRS-P13) */
+export async function acceptPresales(no: string, by?: string): Promise<boolean> {
   if (live) {
     const now = snapshot().presales.find((p) => p.no === no);
-    if (!now || now.status !== "รอรับงาน") return;
-    await sbEditPresales(no, { status: "กำลังทำ", ...(by ? { assignee: by } : {}) });
+    if (!now || now.status !== "รอรับงาน") return false;
+    const res = await sbEditPresales(no, { status: "กำลังทำ", ...(by ? { assignee: by } : {}) });
     refreshParties();
-    return;
+    return res.ok;
   }
   editPresales(no, (p) =>
     p.status === "รอรับงาน" ? { ...p, status: "กำลังทำ", ...(by ? { assignee: by } : {}) } : p,
   );
+  return true;
 }
 
 export async function askPresalesInfo(no: string, ask: string) {
