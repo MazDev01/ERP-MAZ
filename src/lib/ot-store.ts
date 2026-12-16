@@ -61,6 +61,8 @@ export async function addOtRequest(input: {
   endMin: number;
   hours: number;
   reason: string;
+  /** สถานที่ทำโอที — office/home/site (ใช้คู่กับการสุ่มถ่ายเซลฟี่) */
+  place?: "office" | "home" | "site";
   /** ไฟล์ประกอบ เช่นภาพงานที่ทำนอกเวลา — แนบเข้ากับใบหลังยื่นสำเร็จ */
   upload?: File[];
 }): Promise<OtFiled> {
@@ -73,6 +75,7 @@ export async function addOtRequest(input: {
       endMin: input.endMin,
       hours: input.hours,
       reason: input.reason,
+      place: input.place,
     });
     /* ไฟล์ต้องขึ้นถังจริง ไม่ใช่เก็บแค่ชื่อ — ใบยื่นไปแล้ว ไฟล์พลาดไม่ถอนใบ */
     let fileWarn = "";
@@ -99,6 +102,7 @@ export async function addOtRequest(input: {
     status: "รออนุมัติ",
     comment: "",
     submittedAt: bkkStamp(),
+    ...(input.place ? { place: input.place } : {}),
   };
   store.update((rs) => [record, ...rs]);
   return { ok: true, record };
