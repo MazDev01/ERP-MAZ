@@ -213,8 +213,11 @@ export function PresalesWorkPage() {
                         className="h-[38px] rounded-xl bg-primary px-[18px] text-[13.5px] font-bold text-white"
                         onClick={() => {
                           if (act === "take") {
-                            acceptPresales(r.no, ME.name);
-                            setTab("doing");
+                            /* รอผลก่อนย้ายแท็บ — รับไม่สำเร็จให้เปิดใบดูเพื่อกดรับใหม่ ไม่ใช่ย้ายแท็บทั้งที่งานยังค้าง (PRS-P13) */
+                            void acceptPresales(r.no, ME.name).then((ok) => {
+                              if (ok) setTab("doing");
+                              else setOpen(r.no);
+                            });
                             return;
                           }
                           setOpen(r.no);
@@ -400,6 +403,9 @@ function WorkDialog({
   const [askErr, setAskErr] = useState(false);
   /* เพิ่งกดรับงานในหน้าต่างนี้ — ต้องบอกว่าเกิดอะไรขึ้นและทำอะไรต่อ ไม่ใช่ให้แถวหายไปเฉย ๆ */
   const [took, setTook] = useState(false);
+  /* กำลังรับงาน / รับไม่สำเร็จ — รอผลฐานข้อมูลก่อนย้ายแท็บ กันกดซ้ำและกันบอกว่ารับแล้วทั้งที่ไม่ผ่าน (PRS-P13) */
+  const [taking, setTaking] = useState(false);
+  const [takeFail, setTakeFail] = useState(false);
   const working = r.status === "กำลังทำ" || r.status === "รอข้อมูลเพิ่ม";
 
   /* ส่งข้อเสนอได้เฉพาะคำขอ BD — คำขอ SA ฝ่ายขายออกใบเสนอราคาเอง (ตรงกับทริกเกอร์ proposal_bd_only ของฐานข้อมูล) */
@@ -498,16 +504,27 @@ function WorkDialog({
         ) : r.status === "รอรับงาน" ? (
           <button
             type="button"
+            disabled={taking}
             className="btn solid btn-solid flex-1 justify-center sm:flex-none"
             onClick={() => {
-              acceptPresales(r.no, ME.name);
-              setTook(true);
-              /* รับแล้วงานหายจากแท็บที่ยืนอยู่ — พาไปแท็บ "กำลังทำ" พร้อมคาใบเดิมไว้ตรงหน้า
-                 หน้าต่างนี้จะกลายเป็นชุดปุ่มของขั้นถัดไป (ขอข้อมูลเพิ่ม / ส่งงาน) ทันที */
-              onMoved("doing", true);
+              if (taking) return;
+              setTakeFail(false);
+              setTaking(true);
+              /* รอผลฐานข้อมูลก่อน — รับไม่สำเร็จแล้วย้ายแท็บบอกว่ารับแล้ว คืองานยังค้างในคิวแต่ทีมคิดว่าถือไว้แล้ว (PRS-P13) */
+              void acceptPresales(r.no, ME.name).then((ok) => {
+                if (!ok) {
+                  setTaking(false);
+                  setTakeFail(true);
+                  return;
+                }
+                setTook(true);
+                /* รับแล้วงานหายจากแท็บที่ยืนอยู่ — พาไปแท็บ "กำลังทำ" พร้อมคาใบเดิมไว้ตรงหน้า
+                   หน้าต่างนี้จะกลายเป็นชุดปุ่มของขั้นถัดไป (ขอข้อมูลเพิ่ม / ส่งงาน) ทันที */
+                onMoved("doing", true);
+              });
             }}
           >
-            รับงาน
+            {taking ? "กำลังรับงาน…" : "รับงาน"}
           </button>
         ) : working ? (
           <>
@@ -553,6 +570,15 @@ function WorkDialog({
         ) : null
       }
     >
+      {takeFail && (
+        <p
+          role="alert"
+          className="mb-3.5 rounded-[11px] bg-[var(--destructive-soft)] px-3.5 py-3 text-[12.5px] leading-relaxed font-semibold text-destructive"
+        >
+          รับงานไม่สำเร็จ ระบบยังไม่ได้บันทึก — คำขออาจถูกคนอื่นรับไปแล้ว หรือเชื่อมต่อไม่ติด ลองกด “รับงาน” อีกครั้ง
+        </p>
+      )}
+
       {took && (
         <p
           role="status"
