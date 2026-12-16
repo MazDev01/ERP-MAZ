@@ -33,6 +33,7 @@ import { OtSelfieCapture } from "./ot-selfie-capture";
 import { OtTodayCard } from "./ot-today-card";
 import { DocFiles } from "./doc-files";
 import { dueOtPrompts, hasOtConsent, type OtPrompt } from "@/lib/supabase/ot-selfie";
+import { playSelfieAlert } from "@/lib/alert-sound";
 import { otIdOf } from "@/lib/supabase/ot";
 import { fetchOtSelfieMine, type MineReview } from "@/lib/supabase/ot-selfie-mine";
 
@@ -123,11 +124,18 @@ export function OtPage() {
   const [activeSelfie, setActiveSelfie] = useState<OtPrompt | null>(null);
   const [openedFor, setOpenedFor] = useState("");
   const refreshPrompts = useRef(() => {});
+  /* คิวที่เคยส่งเสียงเตือนแล้ว — กันเตือนซ้ำคิวเดิมทุกครั้งที่ดึงข้อมูล (ทุก 30 วิ) */
+  const alertedPrompts = useRef<Set<string>>(new Set());
   useEffect(() => {
     let alive = true;
     const load = async () => {
       const [due, consent] = await Promise.all([dueOtPrompts(), hasOtConsent()]);
       if (!alive) return;
+      /* มีคิวสุ่มถึงเวลาใหม่ตอนเปิดหน้าอยู่ → เตือนด้วยเสียง (push เงียบเมื่อแอปโฟกัส) */
+      if (due.some((p) => !alertedPrompts.current.has(p.id))) {
+        for (const p of due) alertedPrompts.current.add(p.id);
+        playSelfieAlert();
+      }
       setPrompts(due);
       setNeedConsent(!consent);
     };
