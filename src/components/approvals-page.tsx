@@ -60,6 +60,7 @@ import { useSearchParams } from "next/navigation";
 import { formatMinutesOfDay, minutesOfDay } from "@/lib/work-schedule";
 import { Sheet } from "./lead-dialogs";
 import { OT_MIN_HOURS, OtActualFields, useOtDecision, type OtReq } from "./ot-actual-fields";
+import { OtSelfieReview } from "./ot-selfie-review";
 import { SearchBox } from "./sales-ui";
 import { EyeIcon } from "./icons";
 
@@ -1034,6 +1035,12 @@ function RequestDialog({
       {!done && item.kind === "ot" && item.ot && !rejecting && (
         <div className="mt-4 border-t border-border pt-3.5">
           <OtActualFields d={ot} idPrefix={`appr-${item.key}`} fixed={fixedOt} />
+        </div>
+      )}
+
+      {item.kind === "ot" && !rejecting && (
+        <div className="mt-4 border-t border-border pt-3.5">
+          <OtSelfieReview otNo={item.no} />
         </div>
       )}
 
