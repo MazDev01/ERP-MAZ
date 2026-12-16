@@ -6,7 +6,9 @@ import { CRM_REASON } from "@/lib/supabase/crm";
 import { rejectQuotation, useCrm } from "@/lib/crm-store";
 import { acceptQuotationFlow } from "@/lib/flow";
 import { baht, todayIso } from "@/lib/format";
-import { Sheet } from "./lead-dialogs";
+import { optionsOf } from "@/lib/options";
+import { useAddOption } from "./add-option";
+import { Field, Sheet } from "./lead-dialogs";
 
 /*
  * กล่องยืนยันของหน้าใบเสนอราคา ตามต้นแบบ quotations.html / quotation-view.html (.sxd-*)
@@ -122,7 +124,9 @@ export function IssueNumberDialog({
 
 /**
  * ลูกค้าปฏิเสธ — กดบันทึกได้อย่างเดียว ที่เหลือระบบอนุมานเอง
- * เหตุผลเป็นข้อความอิสระตามต้นแบบ ไปขึ้นในรายงาน "เหตุผลที่ไม่ตกลง"
+ * เหตุผลเลือกจากรายการ "เหตุผลที่ลูกค้าปฏิเสธใบเสนอราคา" ในหน้าตั้งค่าระบบ (quoteReject)
+ * เพื่อให้รายงาน "เหตุผลที่ไม่ตกลง" นับหมวดเดียวกันรวมกัน ไม่แยกตามข้อความที่พิมพ์ต่างกัน (SAL-P28)
+ * ถ้ามีหมายเหตุ ต่อท้ายหมวดด้วย " — " ตามแบบเดียวกับกล่องปฏิเสธผู้สนใจ
  */
 export function RejectQuotationDialog({
   quotation,
@@ -133,7 +137,9 @@ export function RejectQuotationDialog({
   customerName: string;
   onClose: () => void;
 }) {
-  const [why, setWhy] = useState("");
+  const [reason, setReason] = useState("");
+  const addReason = useAddOption({ list: "quoteReject" }, setReason);
+  const [note, setNote] = useState("");
   /* ฐานข้อมูลไม่รับการบันทึก ต้องค้างกล่องไว้แล้วบอกเหตุ (รายงานปัญหา SAL-P17) */
   const [failed, setFailed] = useState("");
   return (
@@ -146,28 +152,42 @@ export function RejectQuotationDialog({
       go="บันทึก"
       failed={failed}
       onGo={async () => {
-        if (!why.trim()) return setFailed("ใส่เหตุผลก่อนบันทึก");
+        if (!reason) return setFailed("ใส่เหตุผลก่อนบันทึก");
         setFailed("");
-        const w = await rejectQuotation(quotation.id, why.trim());
+        /* หมวดจากรายการตั้งค่า + หมายเหตุ (ถ้ามี) — รายงานนับตามหมวดส่วนหน้า */
+        const why = note.trim() ? `${reason} — ${note.trim()}` : reason;
+        const w = await rejectQuotation(quotation.id, why);
         if (w) return setFailed(w);
         onClose();
       }}
       onClose={onClose}
     >
-      <label htmlFor="qr-why" className="mt-4 mb-1.5 block text-[12.5px] font-semibold text-muted-foreground">
-        เหตุผลที่ลูกค้าไม่เอา
-      </label>
-      <textarea
-        id="qr-why"
-        autoFocus
-        value={why}
-        onChange={(e) => {
-          setWhy(e.target.value);
-          if (failed) setFailed("");
-        }}
-        placeholder="เช่น ราคาสูงกว่าคู่แข่ง หรือเลื่อนโครงการออกไป"
-        className="field-control h-[88px] resize-y py-2.5 leading-relaxed"
-      />
+      <Field label="เหตุผลที่ลูกค้าไม่เอา" required>
+        <select
+          value={reason}
+          onChange={(e) => {
+            if (!addReason.pick(e.target.value)) setReason(e.target.value);
+            if (failed) setFailed("");
+          }}
+          className="field-control cursor-pointer"
+        >
+          <option value="">— เลือกเหตุผล —</option>
+          {optionsOf("quoteReject").map((r) => (
+            <option key={r}>{r}</option>
+          ))}
+          {addReason.option}
+        </select>
+      </Field>
+      {addReason.dialog}
+
+      <Field label="รายละเอียดเพิ่มเติม" labelNote="ถ้ามี">
+        <textarea
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="เช่น ราคาสูงกว่าคู่แข่ง หรือเลื่อนโครงการออกไป"
+          className="field-control h-[72px] resize-y py-2.5 leading-relaxed"
+        />
+      </Field>
       {failed.trim() && <p className="mt-1.5 text-[12.5px] text-destructive">{failed}</p>}
     </KvSheet>
   );
