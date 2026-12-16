@@ -129,6 +129,7 @@ export function OtPage() {
   useEffect(() => {
     let alive = true;
     const load = async () => {
+      if (params.get("demoselfie")) return; // DEMO-ONLY: อย่าทับคิวที่เดโมฉีด (ลบก่อน merge)
       const [due, consent] = await Promise.all([dueOtPrompts(), hasOtConsent()]);
       if (!alive) return;
       /* มีคิวสุ่มถึงเวลาใหม่ตอนเปิดหน้าอยู่ → เตือนด้วยเสียง (push เงียบเมื่อแอปโฟกัส) */
@@ -150,17 +151,21 @@ export function OtPage() {
       window.removeEventListener("focus", onFocus);
     };
   }, []);
-  /* DEMO-ONLY preview — ลบออกก่อน commit (ลองเสียง+จอถ่าย /ot?demoselfie=1) */
+  /* DEMO-ONLY preview — ลบออกก่อน commit (ลองลำดับจริง /ot?demoselfie=1)
+     ฉีดคิวเข้า prompts (ไม่ลัดเปิดกล้อง) → โชว์ เสียง+แถบเตือน "ถึงเวลาถ่าย" ก่อน
+     แล้วกดปุ่ม "ถ่ายเซลฟี่" ถึงเปิดกล้อง (=ลำดับจริงตอนเปิดแอปอยู่) */
   const demoSelfie = params.get("demoselfie");
   useEffect(() => {
     if (!demoSelfie) return;
     playSelfieAlert();
     setNeedConsent(demoSelfie === "consent");
-    setActiveSelfie({
-      id: "demo", otId: "demo", otNo: "OT-2569-0034", seq: 2, kind: "random",
-      place: "office", dueAt: new Date().toISOString(),
-      deadlineAt: new Date(Date.now() + 582_000).toISOString(),
-    });
+    setPrompts([
+      {
+        id: "demo", otId: "demo", otNo: "OT-2569-0034", seq: 2, kind: "random",
+        place: "office", dueAt: new Date().toISOString(),
+        deadlineAt: new Date(Date.now() + 582_000).toISOString(),
+      },
+    ]);
     const replay = () => playSelfieAlert();
     window.addEventListener("click", replay);
     return () => window.removeEventListener("click", replay);
