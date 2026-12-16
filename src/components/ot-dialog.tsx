@@ -10,16 +10,19 @@ import { lockScroll } from "@/lib/scroll-lock";
 import {
   breakMinutesIn,
   OT_KIND,
+  OT_PLACE,
+  OT_PLACE_ORDER,
   otHours,
   otKindOf,
   otAheadDeadline,
+  otSelfieCount,
   isOffDayKind,
+  type OtPlace,
   type OtRecord,
 } from "@/lib/ot-data";
 import { addOtRequest } from "@/lib/ot-store";
 import { settings } from "@/lib/system-settings";
 import { fetchMyPayLock } from "@/lib/supabase/payroll";
-import { ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files";
 import { recordsOfDay } from "@/lib/attendance";
 import {
   getRecordsServerSnapshot,
@@ -104,6 +107,8 @@ export function OtDialog({
   /* ช่วงเวลาที่เลือกได้ของ "เวลาสิ้นสุด" — ข้ามคืนแล้วเลือกได้ถึงตีหก */
   const endBounds = overnight ? { lo: 0, hi: 6 * 60 } : null;
   const [reason, setReason] = useState("");
+  /* สถานที่ทำโอที — ต้องเลือกก่อนยื่น (ใช้ตัดสินการสุ่มถ่ายเซลฟี่ยืนยัน) */
+  const [place, setPlace] = useState<OtPlace | "">("");
   /* เหตุที่ยื่นไม่ผ่าน — ขึ้นในรายการปัญหาเดิมของกล่อง ไม่ปิดกล่องทิ้ง */
   const [failed, setFailed] = useState("");
   /* กำลังส่งอยู่ — กันกดซ้ำระหว่างรอฐานข้อมูลตอบ (ref กันคลิกรัวก่อน state อัปเดต) */
@@ -113,10 +118,6 @@ export function OtDialog({
   const [tried, setTried] = useState(false);
   /* เพดานชั่วโมงต่อใบจากหน้าตั้งค่า — ชุดเดียวกับที่ฐานข้อมูลอ่าน (ME-P05) */
   const otMax = settings().rates.otMaxHours;
-  /* ไฟล์ประกอบที่เลือกไว้ — ส่งขึ้นถังตอนยื่นสำเร็จ */
-  const [picked, setPicked] = useState<File[]>([]);
-  const [fileWarn, setFileWarn] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
   /*
    * วันปิดรอบเงินเดือนของตัวเอง — ยื่นโอทีของวันที่ปิดไปแล้วไม่ได้ (รายงานปัญหา ME-P01)
    * ของเดิมยื่นได้ แต่ผู้อนุมัติกดอนุมัติไม่ได้ ใบจึงค้างในคิวตลอดกาล
@@ -269,9 +270,11 @@ export function OtDialog({
   const missing: string[] = [];
   if (!date) missing.push("ยังไม่ได้เลือกวันที่");
   if (date && hours < OT_MIN_HOURS) missing.push(`ช่วงเวลาที่เลือกยังไม่ถึงโอทีขั้นต่ำ ${OT_MIN_HOURS.toFixed(2)} ชั่วโมง`);
+  if (!place) missing.push("ยังไม่ได้เลือกสถานที่ทำโอที");
   if (!reason.trim()) missing.push("ยังไม่ได้กรอกงานที่ปฏิบัติ");
 
-  const canSubmit = Boolean(date) && hours >= OT_MIN_HOURS && !problems.length && reason.trim().length > 0;
+  const canSubmit =
+    Boolean(date) && Boolean(place) && hours >= OT_MIN_HOURS && !problems.length && reason.trim().length > 0;
 
   function submit() {
     if (!canSubmit) {
@@ -284,7 +287,6 @@ export function OtDialog({
     /* ออกใบแยกทีละวัน — เรตของแต่ละวันไม่เท่ากัน และผู้อนุมัติต้องตัดสินได้ทีละวัน
        ยื่นเรียงทีละใบ ไม่ใช่ยิงพร้อมกัน เพราะเลขที่ใบต้องเดินต่อกันตามลำดับวัน */
     void (async () => {
-      let warnFiles = "";
       try {
         for (const d of days) {
           const { s, e } = timeOf(d);
@@ -294,18 +296,15 @@ export function OtDialog({
             endMin: e,
             hours: otHours(s, e),
             reason: reason.trim(),
-            /* แนบไฟล์ชุดเดียวกับทุกวันที่ยื่นในครั้งนี้ */
-            upload: picked,
+            /* สถานที่ชุดเดียวกับทุกวันที่ยื่นในครั้งนี้ */
+            place: place || undefined,
           });
           /* ใบไหนพลาดก็หยุดทันที ใบที่ยื่นผ่านแล้วยังอยู่ในระบบ
              ปิดกล่องไปทั้งที่ยื่นไม่ครบจะเข้าใจผิดว่าได้ทุกวัน */
           /* บอกเหตุที่ระบบไม่รับ และแสดงวันที่แบบไทย ไม่ใช่ ค.ศ. (รายงานปัญหา ME-P05) */
           if (!res.ok) return setFailed(`ใบโอทีของวันที่ ${thaiDate(d)}: ${res.message}`);
-          /* ใบผ่านแล้วแต่ไฟล์ขึ้นระบบไม่สำเร็จ — ต้องบอก (ME-P08) */
-          if (res.fileWarn) warnFiles = res.fileWarn;
         }
         onSubmitted(totalHours, date);
-        if (warnFiles) return setFailed(warnFiles);
         onClose();
       } finally {
         sending.current = false;
@@ -444,6 +443,35 @@ export function OtDialog({
               </div>
             </div>
           )}
+          {/* สถานที่ทำโอที — ตัดสินการสุ่มถ่ายเซลฟี่ (ออฟฟิศต้องอยู่ในจุดบริษัท) */}
+          <div className="mb-[15px]">
+            <span className="mb-1.5 block text-[12.5px] font-semibold text-muted-foreground">
+              สถานที่ทำโอที
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              {OT_PLACE_ORDER.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={place === k}
+                  onClick={() => setPlace(k)}
+                  className={`rounded-[11px] px-2 py-2.5 text-center text-[12.5px] font-medium transition-colors ${
+                    place === k
+                      ? "bg-accent font-semibold text-primary ring-1 ring-primary/30"
+                      : "glass-thin text-muted-foreground hover:text-primary"
+                  }`}
+                >
+                  {OT_PLACE[k].label}
+                </button>
+              ))}
+            </div>
+            {place && (
+              <p className="mt-1.5 text-[11.5px] leading-relaxed text-muted-foreground">
+                {OT_PLACE[place].hint}
+              </p>
+            )}
+          </div>
+
           <div className="mb-[15px]">
             <label
               htmlFor="ot-reason"
@@ -458,60 +486,6 @@ export function OtDialog({
               placeholder="ระบุงานที่ปฏิบัติของเวลาที่ขอ"
               className="field-control h-[78px] resize-y py-2.5 leading-relaxed"
             />
-          </div>
-
-          {/* เอกสารประกอบ — เช่นภาพงานที่ทำนอกเวลา หรือใบสั่งงานจากหัวหน้า */}
-          <div className="mb-[15px]">
-            <span className="mb-1.5 block text-[12.5px] font-semibold text-muted-foreground">
-              เอกสารประกอบ (ถ้ามี)
-            </span>
-            <div className="flex items-center gap-2.5">
-              <input
-                ref={fileRef}
-                type="file"
-                multiple
-                accept="image/*,application/pdf"
-                aria-label="เลือกเอกสารประกอบ"
-                className="sr-only"
-                onChange={(e) => {
-                  const list = Array.from(e.target.files ?? []);
-                  /* บอกตั้งแต่ตอนเลือกว่าไฟล์ไหนแนบไม่ได้ ไม่ปล่อยไปเด้งตอนกดยื่น */
-                  const bad = list.find(
-                    (f) => f.size > MAX_FILE_BYTES || (f.type && !ALLOWED_MIME.includes(f.type)),
-                  );
-                  setFileWarn(
-                    bad
-                      ? `${bad.name} แนบไม่ได้ — ${bad.size > MAX_FILE_BYTES ? FILE_REASON.too_big : FILE_REASON.bad_type}`
-                      : "",
-                  );
-                  /* เก็บเฉพาะไฟล์ที่ใช้ได้ — ของเดิมมีไฟล์เสียปนมาแม้ไฟล์เดียว ไฟล์ทั้งหมดหลุด
-                     ต้องเลือกใหม่ทั้งชุดโดยที่ข้างปุ่มกลับเป็น "ยังไม่ได้เลือกไฟล์" (รายงานปัญหา ME-P18) */
-                  const okList = list.filter(
-                    (f) => f.size <= MAX_FILE_BYTES && (!f.type || ALLOWED_MIME.includes(f.type)),
-                  );
-                  setPicked(okList);
-                }}
-              />
-              <button
-                type="button"
-                className="btn glass-thin"
-                onClick={() => fileRef.current?.click()}
-              >
-                เลือกไฟล์
-              </button>
-              <span className="truncate text-[12.5px] text-muted-foreground">
-                {picked.length === 0
-                  ? "ยังไม่ได้เลือกไฟล์"
-                  : picked.length === 1
-                    ? picked[0].name
-                    : `เลือกแล้ว ${picked.length} ไฟล์`}
-              </span>
-            </div>
-            {fileWarn && (
-              <p role="alert" className="mt-1.5 text-[12.5px] text-destructive">
-                {fileWarn}
-              </p>
-            )}
           </div>
 
           <div className="glass-thin rounded-[11px] px-[13px] py-[11px] text-[13px]">
@@ -544,6 +518,17 @@ export function OtDialog({
               </p>
             )}
           </div>
+
+          {/* บอกล่วงหน้าว่าต้องถ่ายเซลฟี่ยืนยันกี่ครั้ง — ชั่วโมงละ 1 ครั้ง (รอบที่ 353) */}
+          {date && hours >= OT_MIN_HOURS && (
+            <p className="mt-[9px] rounded-[11px] border border-[var(--info)]/20 bg-[var(--info-soft)] px-[13px] py-2.5 text-[12.5px] leading-relaxed text-[var(--info)]">
+              ระหว่างทำโอทีต้องถ่ายเซลฟี่ยืนยัน
+              {multi
+                ? " — รูปแรกตอนเริ่ม แล้วระบบสุ่มให้ถ่ายชั่วโมงละครั้ง (แต่ละวันตามชั่วโมงที่ทำ)"
+                : ` ประมาณ ${otSelfieCount(startMin, endMin)} ครั้ง — รูปแรกตอนเริ่ม แล้วระบบสุ่มให้ถ่ายชั่วโมงละครั้ง`}
+              {" "}ต้องถ่ายภายใน 10 นาทีที่ระบบเตือน ไม่งั้นจะติดธง
+            </p>
+          )}
 
           {problems.length === 0 && notes.length > 0 && (
             <p className="mt-[9px] rounded-[11px] border border-[var(--info)]/20 bg-[var(--info-soft)] px-[13px] py-2.5 text-[12.5px] leading-relaxed text-[var(--info)]">

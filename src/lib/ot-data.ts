@@ -64,6 +64,28 @@ export function otHours(startMin: number, endMin: number) {
 
 export type OtStatus = "รออนุมัติ" | "อนุมัติแล้ว" | "ไม่อนุมัติ" | "ยกเลิก";
 
+/** สถานที่ทำโอที — ใช้คู่กับการสุ่มถ่ายเซลฟี่ยืนยัน (รอบที่ 353) */
+export type OtPlace = "office" | "home" | "site";
+
+/** ป้ายและคำอธิบายของแต่ละสถานที่ — ตรงกับ mockup Mobile-Request */
+export const OT_PLACE: Record<OtPlace, { label: string; hint: string }> = {
+  office: { label: "ออฟฟิศ MAZ", hint: "รูปแรกต้องอยู่ในจุดทำงานของบริษัท ไม่อย่างนั้นติดธง" },
+  home: { label: "ทำที่บ้าน", hint: "รูปแรกเป็นจุดตั้งต้น รูปถัดไปวัดระยะจากจุดนั้น" },
+  site: { label: "หน้างานลูกค้า", hint: "รูปแรกเป็นจุดตั้งต้น รูปถัดไปวัดระยะจากจุดนั้น" },
+};
+
+export const OT_PLACE_ORDER: OtPlace[] = ["office", "home", "site"];
+
+/**
+ * จำนวนครั้งที่ต้องถ่ายเซลฟี่ของใบโอที — รูปแรก + สุ่มชั่วโมงละครั้ง
+ * ข้ามเที่ยงคืน (endMin น้อยกว่า startMin) นับต่อเป็นนาทีที่เกิน 1440
+ * ตรงกับ ot_selfie_plan ฝั่งฐานข้อมูล (ชั่วโมงละ 1 ครั้ง)
+ */
+export function otSelfieCount(startMin: number, endMin: number) {
+  const mins = (endMin <= startMin ? endMin + DAY_MINUTES : endMin) - startMin;
+  return Math.max(1, Math.ceil(mins / 60));
+}
+
 /** ประเภทโอทีคิดจากวันที่ ไม่ให้พนักงานเลือกเอง จะได้ไม่ขัดกับปฏิทิน */
 export type OtKind = "weekday" | "holiday" | "public";
 
@@ -94,6 +116,8 @@ export type OtRecord = {
   /** คำอธิบายจากผู้อนุมัติ */
   comment: string;
   submittedAt: string;
+  /** สถานที่ทำโอที — ว่างคือใบเก่าก่อนมีฟีเจอร์สุ่มเซลฟี่ */
+  place?: OtPlace;
   /** "yyyy-mm-dd hh:mm" เวลาที่ผู้อนุมัติตัดสิน */
   decidedAt?: string;
   /** ชื่อคนที่กดอนุมัติ/ตีกลับ — ผู้บริหารไม่มีแฟ้มพนักงาน จึงเก็บเป็นชื่อ (รอบที่ 195) */

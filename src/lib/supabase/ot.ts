@@ -37,11 +37,12 @@ type Row = {
   undone_why: string;
   submitted_at: string;
   edited_at: string | null;
+  place: string | null;
 };
 
 const COLS =
   "id, no, employee_id, work_date, start_min, end_min, hours, approved_hours, reason," +
-  " status, decision_note, decided_at, decided_by_name, undone_at, undone_why, submitted_at, edited_at";
+  " status, decision_note, decided_at, decided_by_name, undone_at, undone_why, submitted_at, edited_at, place";
 
 export function toOt(row: Row): OtRecord {
   return {
@@ -55,6 +56,9 @@ export function toOt(row: Row): OtRecord {
     status: TO_TH[row.status] ?? "รออนุมัติ",
     comment: row.decision_note,
     submittedAt: stamp(row.submitted_at) ?? "",
+    ...(row.place === "office" || row.place === "home" || row.place === "site"
+      ? { place: row.place }
+      : {}),
     ...(row.decided_at ? { decidedAt: stamp(row.decided_at) } : {}),
     ...(row.decided_by_name ? { decidedBy: row.decided_by_name } : {}),
     ...(row.edited_at ? { editedAt: stamp(row.edited_at) } : {}),
@@ -153,6 +157,8 @@ export async function fileOt(input: {
   endMin: number;
   hours: number;
   reason: string;
+  /** สถานที่ทำโอที — ใช้ตัดสินการสุ่มถ่ายเซลฟี่ (office ต้องอยู่ในจุดบริษัท) */
+  place?: "office" | "home" | "site";
   /** ยื่นแทนคนที่ยังไม่มีบัญชี — ไม่ส่งมาคือยื่นของตัวเอง */
   employeeId?: string;
 }): Promise<OtWrite> {
@@ -175,6 +181,7 @@ export async function fileOt(input: {
       end_min: input.endMin,
       hours: input.hours,
       reason: input.reason,
+      ...(input.place ? { place: input.place } : {}),
       approver_role: route,
       filed_by: myId(),
     })
