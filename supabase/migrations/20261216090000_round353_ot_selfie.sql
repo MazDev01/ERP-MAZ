@@ -438,6 +438,17 @@ comment on function public.ot_selfie_submit(uuid, double precision, double preci
 
 grant execute on function public.ot_selfie_submit(uuid, double precision, double precision, double precision, text, text, text) to authenticated;
 
+-- ─── สิทธิ์อ่านให้บัญชีสำรองข้อมูล (รอบที่ 283) ───────────────────
+/* ตารางที่อยู่ในชุดสำรอง backup_reader ต้องอ่านได้ (ot_selfie_sent ไม่สำรอง จึงไม่ให้) */
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'backup_reader') then
+    grant select on public.ot_consent to backup_reader;
+    grant select on public.ot_selfie_prompts to backup_reader;
+    grant select on public.ot_selfie_shots to backup_reader;
+  end if;
+end $$;
+
 -- ─── ตั้ง pg_cron ทุกนาที (เหมือน punch-reminders) ────────────────
 select cron.schedule('ot-selfie', '* * * * *', 'select public.ot_selfie_tick()');
 
