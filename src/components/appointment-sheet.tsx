@@ -11,6 +11,7 @@
  */
 
 import { thaiDate } from "@/lib/format";
+import { useCrm } from "@/lib/crm-store";
 import { useHr } from "@/lib/hr-store";
 import { isRef } from "@/lib/pm-data";
 import { usePm } from "@/lib/pm-store";
@@ -24,6 +25,14 @@ const longDate = (iso: string) => `วัน${DW_FULL[new Date(`${iso}T00:00:00`
 
 /** ตัวคั่นบรรทัด — แยกเป็นค่าคงที่ เพราะสตริงขึ้นบรรทัดใหม่ใน JSX อ่านยาก */
 const NEWLINE = String.fromCharCode(10);
+
+/** ชื่อฝ่ายที่ตั้งนัด — ครบทุกบทบาทที่สร้างนัดได้ ไม่ใช่เดาจาก gm/pm สองทางเท่านั้น (รอบที่ 363) */
+const BY_LABEL: Record<NonNullable<PmEvent["by"]>, string> = {
+  pm: "ผู้จัดการโครงการ",
+  gm: "ผู้จัดการทั่วไป",
+  ps: "ทีมก่อนการขาย",
+  sales: "ฝ่ายขาย",
+};
 
 /** ช่วงวันในประวัติการแก้เก็บเป็น "เริ่ม~สิ้นสุด" — แปลงกลับเป็นวันไทยให้คนอ่าน */
 const spanText = (v: string) => v.split("~").map(thaiDate).join(" – ");
@@ -57,9 +66,12 @@ export function AppointmentSheet({
   const kind = eventKind(event.kind);
   /* ชื่อผู้เข้าร่วมอ่านจากทะเบียนฝ่ายบุคคล — ครอบคลุมคนที่ไม่ได้อยู่ในทีมผลิตงาน เช่น PM และ GM */
   const emp = useHr().emp;
+  /* นัดฝ่ายขาย/ก่อนการขายเก็บผู้เข้าร่วมเป็นรหัสผู้สนใจ (LEAD-…) ไม่ใช่รหัสพนักงาน จึงต้องเทียบทะเบียนลูกค้าด้วย (รอบที่ 363) */
+  const customers = useCrm().customers;
   const project = usePm().projects.find((p) => isRef(p, event.pj));
   const end = endOf(event);
-  const nameOf = (id: string) => emp.find((e) => e.id === id)?.name ?? id;
+  const nameOf = (id: string) =>
+    emp.find((e) => e.id === id)?.name ?? customers.find((c) => c.code === id)?.name ?? id;
   /* บอกการแก้ครั้งล่าสุดครั้งเดียว — คนอ่านอยากรู้ว่า "ตกลงตอนนี้เป็นยังไง" ไม่ได้อยากอ่านประวัติทั้งเส้น */
   const edit = event.cancel ? undefined : lastEdit(event);
   const cal = calOf(event, event.who.map(nameOf).join(" · "), note);
@@ -113,9 +125,9 @@ export function AppointmentSheet({
         {project && <Kv k="โปรเจค" v={project.name || project.cus} />}
         <Kv
           k="ผู้เข้าร่วม"
-          v={event.who.map((id) => emp.find((e) => e.id === id)?.name ?? id).join("\n") || "ไม่ระบุ"}
+          v={event.who.map(nameOf).join("\n") || "ไม่ระบุ"}
         />
-        <Kv k="ผู้ตั้งนัด" v={event.by === "gm" ? "ผู้จัดการทั่วไป" : "ผู้จัดการโครงการ"} />
+        <Kv k="ผู้ตั้งนัด" v={(event.by && BY_LABEL[event.by]) || "ผู้จัดการโครงการ"} />
         {note?.trim() && <Kv k="บันทึก" v={note} />}
         {editLines.length > 0 && <Kv k="แก้ล่าสุด" v={editLines.join(NEWLINE)} />}
         {event.cancel && (
