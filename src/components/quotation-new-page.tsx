@@ -296,6 +296,8 @@ function QuotationForm({
   }, [hr.emp]);
   const [touched, setTouched] = useState(false);
   const [preview, setPreview] = useState(false);
+  /* กำลังออกใบ — ล็อกปุ่มจนบันทึกเสร็จ กันกดซ้ำแล้วได้เลขที่ใบซ้อนสองใบ (SAL-P14) */
+  const [saving, setSaving] = useState(false);
   const summaryRef = useRef<HTMLParagraphElement>(null);
 
   const days = Number(validDays.replace(/\D/g, "")) || 0;
@@ -390,27 +392,41 @@ function QuotationForm({
 
   /* ออกใบเสนอราคา — ออกเลขที่ทันที แก้ไม่ได้อีก (เจ้าของแจ้ง 5 ต.ค. 2569 จึงไม่มีกล่องยืนยันคั่น) */
   async function issueNow() {
+    /* กันกดซ้ำระหว่างรอฐานข้อมูล — ออกเลขที่ใบไม่ได้แล้วย้อนไม่ได้ ซ้อนสองใบจึงเสียหายกว่าคำขอ (SAL-P14) */
+    if (saving) return;
     const ok = ready();
     if (!ok) return;
-    /* เลขที่ใบออกจากฐานข้อมูล ต้องรอคำตอบก่อนจึงบอกผู้ใช้ได้ */
-    const no = await addQuotation(inputOf(ok.customer, ok.issuer, ok.service));
-    /*
-     * ออกจากคำขอของ PM (?req=BR-…) — ผูกเลขที่ที่ออกกลับไปปิดคำขอให้เลย (รอบที่ 139)
-     * ปิดไม่สำเร็จก็ไม่ย้อนใบที่ออกแล้ว บัญชีผูกเลขเองได้จากการ์ดคำขอ
-     */
-    if (req && no) await closeBilling(req, no);
-    onSaved(
-      <>
-        ออกเลขที่ <b className="num">{no}</b> แล้ว · รวมทั้งสิ้น {baht(totals.grand)} บาท · แก้ไขไม่ได้อีก
-        <Link href={`${home}/${encodeURIComponent(no)}`} className="font-semibold underline">
-          เปิดเอกสารไปส่งลูกค้า
-        </Link>
-        <Link href={home} className="font-semibold underline">
-          กลับไปรายการใบเสนอราคา
-        </Link>
-      </>,
-      false,
-    );
+    setSaving(true);
+    try {
+      /* เลขที่ใบออกจากฐานข้อมูล ต้องรอคำตอบก่อนจึงบอกผู้ใช้ได้ */
+      const no = await addQuotation(inputOf(ok.customer, ok.issuer, ok.service));
+      /* เลขที่ว่าง = ฐานข้อมูลไม่รับ ปลดล็อกปุ่มให้ลองใหม่ ไม่ขึ้นลิงก์ใบที่ไม่มีจริง */
+      if (!no) {
+        setSaving(false);
+        return;
+      }
+      /*
+       * ออกจากคำขอของ PM (?req=BR-…) — ผูกเลขที่ที่ออกกลับไปปิดคำขอให้เลย (รอบที่ 139)
+       * ปิดไม่สำเร็จก็ไม่ย้อนใบที่ออกแล้ว บัญชีผูกเลขเองได้จากการ์ดคำขอ
+       */
+      if (req && no) await closeBilling(req, no);
+      onSaved(
+        <>
+          ออกเลขที่ <b className="num">{no}</b> แล้ว · รวมทั้งสิ้น {baht(totals.grand)} บาท · แก้ไขไม่ได้อีก
+          <Link href={`${home}/${encodeURIComponent(no)}`} className="font-semibold underline">
+            เปิดเอกสารไปส่งลูกค้า
+          </Link>
+          <Link href={home} className="font-semibold underline">
+            กลับไปรายการใบเสนอราคา
+          </Link>
+        </>,
+        false,
+      );
+      /* สำเร็จแล้วฟอร์มถูกล้าง (remount) ปุ่มจึงรีเซ็ตเอง ไม่ต้องปลด saving ตรงนี้ */
+    } catch {
+      /* บันทึกพลาดกลางคัน — ปลดล็อกให้ลองใหม่ ยังไม่ได้ออกเลขที่ */
+      setSaving(false);
+    }
   }
 
   function submit(e: React.FormEvent) {
@@ -827,8 +843,15 @@ function QuotationForm({
                 ดูตัวอย่างเอกสาร
               </button>
               {/* ทางที่ย้อนได้อยู่ก่อน — เก็บเป็นร่างไว้ไม่กินเลขที่ */}
-              <button type="submit" className="btn solid btn-solid w-full justify-center">
-                ออกใบเสนอราคา
+              <button type="submit" disabled={saving} className="btn solid btn-solid w-full justify-center">
+                {saving ? (
+                  <span
+                    aria-label="กำลังออกใบเสนอราคา"
+                    className="block size-[18px] animate-spin rounded-full border-[2.5px] border-white/30 border-t-white"
+                  />
+                ) : (
+                  "ออกใบเสนอราคา"
+                )}
               </button>
             </div>
             {touched && miss.length > 0 && (
@@ -861,8 +884,15 @@ function QuotationForm({
           <b className="num block truncate text-[17px] font-bold">{baht(totals.grand)}</b>
         </span>
         {/* มือถือ: ปุ่มเดียว ชุดเดียวกับในการ์ดสรุปยอด */}
-        <button type="submit" className="btn solid btn-solid h-11 shrink-0 justify-center px-4">
-          ออกใบเสนอราคา
+        <button type="submit" disabled={saving} className="btn solid btn-solid h-11 shrink-0 justify-center px-4">
+          {saving ? (
+            <span
+              aria-label="กำลังออกใบเสนอราคา"
+              className="block size-[18px] animate-spin rounded-full border-[2.5px] border-white/30 border-t-white"
+            />
+          ) : (
+            "ออกใบเสนอราคา"
+          )}
         </button>
       </div>
 
