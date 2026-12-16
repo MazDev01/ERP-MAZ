@@ -29,7 +29,9 @@ import {
 import { ApproverNote } from "./approver-note";
 import { ConfirmDialog } from "./confirm-dialog";
 import { OtDialog } from "./ot-dialog";
+import { OtSelfieCapture } from "./ot-selfie-capture";
 import { DocFiles } from "./doc-files";
+import { dueOtPrompts, hasOtConsent, type OtPrompt } from "@/lib/supabase/ot-selfie";
 
 const PER_PAGE = 10;
 
@@ -107,6 +109,45 @@ export function OtPage() {
     [],
   );
 
+  /*
+   * คิวสุ่มถ่ายเซลฟี่ที่ถึงเวลาแล้ว (รอบที่ 355)
+   * ฐานข้อมูลเผยเฉพาะคิวที่ถึงเวลา (RLS) — ดึงซ้ำทุกครึ่งนาทีและตอนกลับมาโฟกัสหน้า
+   * ลิงก์จากแจ้งเตือน /ot?selfie=<id> เปิดจอถ่ายให้เลยเมื่อเจอคิวนั้น
+   */
+  const selfieId = params.get("selfie") ?? "";
+  const [prompts, setPrompts] = useState<OtPrompt[]>([]);
+  const [needConsent, setNeedConsent] = useState(false);
+  const [activeSelfie, setActiveSelfie] = useState<OtPrompt | null>(null);
+  const [openedFor, setOpenedFor] = useState("");
+  const refreshPrompts = useRef(() => {});
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      const [due, consent] = await Promise.all([dueOtPrompts(), hasOtConsent()]);
+      if (!alive) return;
+      setPrompts(due);
+      setNeedConsent(!consent);
+    };
+    refreshPrompts.current = () => void load();
+    void load();
+    const timer = setInterval(() => void load(), 30_000);
+    const onFocus = () => void load();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, []);
+  /* เปิดจอถ่ายอัตโนมัติจากลิงก์แจ้งเตือน — ครั้งเดียวต่อลิงก์ */
+  if (selfieId && openedFor !== selfieId && !activeSelfie) {
+    const hit = prompts.find((p) => p.id === selfieId);
+    if (hit) {
+      setOpenedFor(selfieId);
+      setActiveSelfie(hit);
+    }
+  }
+
   const inMonth = useMemo(() => {
     const prefix = `${view.getFullYear()}-${pad(view.getMonth() + 1)}`;
     return records.filter((r) => r.date.startsWith(prefix));
@@ -137,6 +178,30 @@ export function OtPage() {
 
   return (
     <>
+    {/* แถบเตือนคิวสุ่มถ่ายเซลฟี่ที่ถึงเวลาแล้ว — ขึ้นทั้งจอคอมและมือถือ (รอบที่ 355) */}
+    {prompts.length > 0 && (
+      <div className="mb-3 rounded-[14px] border border-[var(--warn)]/25 bg-[var(--warn-soft)] px-4 py-3">
+        <p className="text-[13.5px] font-semibold text-[var(--warn)]">
+          ถึงเวลาถ่ายเซลฟี่ยืนยันโอที {prompts.length} รายการ
+        </p>
+        <p className="mt-0.5 text-[12px] text-[var(--warn)]/90">
+          ถ่ายภายใน 10 นาทีที่ระบบเตือน ไม่งั้นจะติดธงว่าพลาด
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {prompts.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setActiveSelfie(p)}
+              className="btn solid btn-solid text-[12.5px]"
+            >
+              {p.seq === 0 ? "ถ่ายรูปแรก" : "ถ่ายเซลฟี่"} · ใบ {p.otNo}
+            </button>
+          ))}
+        </div>
+      </div>
+    )}
+
     {/* จอคอม (md ขึ้นไป) — หน้าตาเดิมทุกอย่าง · มือถืออยู่ในกล่อง .m-ot ข้างล่าง */}
     <div className="hidden space-y-4 md:block">
       <div className="bar">
@@ -427,6 +492,29 @@ export function OtPage() {
             setPage(1);
             if (flashTimer.current) clearTimeout(flashTimer.current);
             flashTimer.current = setTimeout(() => setFlash(null), 6000);
+          }}
+        />
+      )}
+
+      {activeSelfie && (
+        <OtSelfieCapture
+          prompt={activeSelfie}
+          needConsent={needConsent}
+          onClose={() => {
+            setActiveSelfie(null);
+            refreshPrompts.current();
+          }}
+          onDone={(r) => {
+            if (r.ok) {
+              setFlash(
+                r.flagged
+                  ? "ส่งเซลฟี่แล้ว — รูปถูกติดธงให้ผู้อนุมัติตรวจเพิ่มเติม"
+                  : "ส่งเซลฟี่ยืนยันโอทีเรียบร้อย",
+              );
+              if (flashTimer.current) clearTimeout(flashTimer.current);
+              flashTimer.current = setTimeout(() => setFlash(null), 6000);
+            }
+            refreshPrompts.current();
           }}
         />
       )}
