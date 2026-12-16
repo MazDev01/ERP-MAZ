@@ -17,8 +17,7 @@ function hhmmOfMin(min: number) {
   const m = min % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
-function hhmmOfIso(iso: string | null) {
-  if (!iso) return "—";
+function hhmmOfIso(iso: string) {
   const d = new Date(iso);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
@@ -28,13 +27,12 @@ function thaiDateShort(iso: string) {
   return `${TH_WEEKDAYS[wd]} ${d} ${TH_MONTHS_SHORT[m - 1]}`;
 }
 
-/* กติกา — ตามม็อก Desktop-Check (สุ่มถ่ายรูประหว่างโอที) */
+/* กติกาสั้น ๆ — เท่าที่พนักงานต้องรู้ */
 const RULES = [
-  "ถึงเวลาเริ่มโอที ระบบเรียกถ่ายรูปแรก ใช้เป็นจุดตั้งต้น ทำที่ออฟฟิศ บ้าน หรือหน้างานก็ได้",
-  "หลังจากนั้นสุ่มเรียกชั่วโมงละ 1 ครั้ง ไม่บอกล่วงหน้า",
-  "ใบที่ยังรออนุมัติก็ต้องถ่าย ตามเวลาที่ขอไว้",
-  "ทุกรูปเป็นเซลฟี่ ต้องเห็นหน้าคนถ่าย กันฝากคนอื่นถ่ายแทน",
-  "ย้ายออกจากที่เดิมเกิน 100 ม. หรือพลาด ระบบติดธงให้ผู้อนุมัติดู ไม่ตัดชั่วโมงเอง",
+  "เริ่มโอที ระบบเรียกถ่ายรูปแรกเป็นจุดตั้งต้น ทำที่ไหนก็ได้",
+  "ระหว่างทำ สุ่มเรียกถ่ายเป็นระยะ ไม่บอกล่วงหน้า",
+  "ถ่ายภายใน 10 นาทีที่เตือน ไม่งั้นติดธงว่าพลาด",
+  "ต้องเป็นเซลฟี่เห็นหน้า และอยู่ในรัศมี 100 ม. จากจุดตั้งต้น",
 ];
 
 const STATUS_DOT: Record<OtStatus, string> = {
@@ -44,28 +42,18 @@ const STATUS_DOT: Record<OtStatus, string> = {
   ยกเลิก: "var(--neutral)",
 };
 
-function slotLook(s: MineSlot): { dot: string; text: string; src: string } {
-  const src = s.device === "desktop" ? "โน้ตบุ๊ก · อ้างอิง" : s.device === "mobile" ? "มือถือ" : "";
-  if (s.seq === 0 && s.state === "done")
-    return { dot: "var(--info)", text: "รูปแรก (ตอนเริ่ม) · จุดตั้งต้น", src };
-  if (s.state === "missed")
-    return { dot: "var(--destructive)", text: "ไม่ได้ถ่ายภายใน 10 นาที", src: "" };
-  if (s.state === "due")
-    return { dot: "var(--primary)", text: "รอถ่าย", src: "" };
-  if (s.state === "waiting")
-    return { dot: "var(--neutral)", text: "ยังไม่ถึงเวลา (สุ่ม)", src: "" };
-  /* done */
-  if (s.flagged)
-    return {
-      dot: "var(--warning)",
-      text: s.distM != null ? `ห่าง ${s.distM} ม. (นอกรัศมี)` : "ติดธงให้ตรวจ",
-      src,
-    };
-  return {
-    dot: "var(--success)",
-    text: s.distM != null ? `ห่าง ${s.distM} ม. · ในรัศมี` : "ถ่ายแล้ว",
-    src,
-  };
+function pipColor(s: MineSlot) {
+  if (s.state === "done") return s.flagged ? "var(--warning)" : "var(--success)";
+  if (s.state === "missed") return "var(--destructive)";
+  if (s.state === "due") return "var(--primary)";
+  return "var(--border)";
+}
+function pipTitle(s: MineSlot) {
+  if (s.state === "done")
+    return `${s.shownAt ? hhmmOfIso(s.shownAt) + " · " : ""}${s.flagged ? "ติดธง" : "ในรัศมี"}${s.distM != null ? ` · ห่าง ${s.distM} ม.` : ""}`;
+  if (s.state === "missed") return "พลาด — ไม่ได้ถ่ายใน 10 นาที";
+  if (s.state === "due") return "ถึงคิว — รอถ่าย";
+  return "ยังไม่ถึงเวลา (สุ่ม)";
 }
 
 function Countdown({ deadlineAt }: { deadlineAt: string }) {
@@ -83,8 +71,8 @@ function Countdown({ deadlineAt }: { deadlineAt: string }) {
 }
 
 /**
- * "โอทีวันนี้" — กลืนเข้าหน้า /ot (รอบที่ 364) ใช้การ์ด glass แบบเดียวกับหน้า
- * presentational: ข้อมูลไทม์ไลน์ (review) ดึงที่หน้า /ot แล้วส่งเข้ามา
+ * "โอทีวันนี้" บนหน้า /ot (รอบที่ 364) — เน้นใช้ง่าย: ดูสถานะแวบเดียว + ปุ่มถ่ายเด่นตอนถึงคิว
+ * ไทม์ไลน์ย่อเป็นจุดวงกลมบอกความคืบหน้า (รายละเอียดเต็มอยู่ฝั่งผู้อนุมัติ)
  */
 export function OtTodayCard({
   record,
@@ -106,43 +94,16 @@ export function OtTodayCard({
   const statusDot = working ? "var(--success)" : STATUS_DOT[record.status];
   const placeLabel = record.place ? OT_PLACE[record.place].label : "";
 
+  const slots = review?.slots ?? [];
   const total = review?.total ?? 0;
-  const seqText = due ? (total ? `ครั้งที่ ${due.seq + 1} จาก ${total}` : `ครั้งที่ ${due.seq + 1}`) : "";
-  const hasSlots = Boolean(review && review.slots.length > 0);
+  const done = slots.filter((s) => s.state === "done").length;
+  const flagged = review?.flaggedCount ?? 0;
+  const seqText = due ? (total ? `ครั้งที่ ${due.seq + 1}/${total}` : `ครั้งที่ ${due.seq + 1}`) : "";
 
   return (
-    <section aria-label="โอทีวันนี้" className="space-y-3">
-      {/* แถบเตือน — เมื่อถึงคิวถ่าย */}
-      {due && (
-        <div
-          role="alert"
-          className="glass flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--primary)]/35 bg-[var(--accent)] px-[17px] py-3"
-        >
-          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" strokeWidth="2">
-            <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
-            <circle cx="12" cy="13" r="3.5" />
-          </svg>
-          <div className="min-w-[180px] flex-1">
-            <div className="text-[14px] font-bold text-[var(--primary)]">
-              ถึงเวลาถ่ายเซลฟี่ยืนยันโอที{seqText ? ` · ${seqText}` : ""}
-            </div>
-            <div className="text-[12px] text-muted-foreground">
-              ถ่ายภายใน 10 นาที (ถึง {hhmmOfIso(due.deadlineAt)}) · ระบบส่งแจ้งเตือนไปที่มือถือด้วย
-            </div>
-          </div>
-          <Countdown deadlineAt={due.deadlineAt} />
-          <button
-            type="button"
-            onClick={() => onShoot(due)}
-            className="btn solid btn-solid shrink-0 text-[13px]"
-          >
-            ถ่ายรูปเลย
-          </button>
-        </div>
-      )}
-
-      {/* การ์ดสรุปวันนี้ — สไตล์เดียวกับการ์ดเรตด้านล่าง */}
-      <div className="glass rounded-2xl px-[17px] py-[15px]">
+    <section aria-label="โอทีวันนี้">
+      <div className="glass space-y-3 rounded-2xl px-[17px] py-[15px]">
+        {/* หัว + สถานะ */}
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <b className="text-[15px] font-semibold">โอทีวันนี้</b>
@@ -157,61 +118,65 @@ export function OtTodayCard({
           </span>
         </div>
 
-        {/* ไทม์ไลน์การยืนยัน */}
-        <div className="mt-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12.5px] font-semibold text-muted-foreground">การยืนยันระหว่างโอที</span>
-            {hasSlots && (
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                  review!.flaggedCount > 0
-                    ? "bg-[var(--warning-soft)] text-[var(--warning)]"
-                    : "bg-[var(--success-soft)] text-[var(--success)]"
-                }`}
-              >
-                {review!.flaggedCount > 0 ? `ติดธง ${review!.flaggedCount} ครั้ง` : "ผ่านทุกครั้ง"}
+        {/* แถวหลัก — เปลี่ยนตามสถานการณ์ */}
+        {due ? (
+          /* ถึงคิวถ่าย = ปุ่มเด่น นับถอยหลัง */
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--primary)]/30 bg-[var(--accent)] px-3.5 py-2.5">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" strokeWidth="2">
+              <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+              <circle cx="12" cy="13" r="3.5" />
+            </svg>
+            <div className="min-w-[150px] flex-1">
+              <div className="text-[14px] font-bold text-[var(--primary)]">
+                ถึงเวลาถ่ายเซลฟี่ยืนยัน{seqText ? ` · ${seqText}` : ""}
+              </div>
+              <div className="text-[12px] text-muted-foreground">ถ่ายภายใน 10 นาที (ถึง {hhmmOfIso(due.deadlineAt)})</div>
+            </div>
+            <Countdown deadlineAt={due.deadlineAt} />
+            <button type="button" onClick={() => onShoot(due)} className="btn solid btn-solid shrink-0 text-[13px]">
+              ถ่ายเลย
+            </button>
+          </div>
+        ) : total > 0 ? (
+          /* กำลังทำ/ถ่ายไปแล้วบางครั้ง = จุดความคืบหน้า + ตัวเลข */
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <div className="flex items-center gap-1.5">
+              {slots.map((s) => (
+                <span
+                  key={s.seq}
+                  className="size-2.5 rounded-full ring-1 ring-black/5"
+                  style={{ background: pipColor(s) }}
+                  title={pipTitle(s)}
+                />
+              ))}
+            </div>
+            <span className="text-[13px] font-medium">ยืนยันแล้ว {done}/{total} ครั้ง</span>
+            {flagged > 0 && (
+              <span className="rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--warning)]">
+                ติดธง {flagged}
               </span>
             )}
           </div>
-          {!hasSlots ? (
-            <p className="mt-1.5 text-[12.5px] text-muted-foreground">
-              ยังไม่มีการสุ่มถ่ายในกะนี้ — ระบบจะเรียกถ่ายรูปแรกเมื่อถึงเวลาเริ่มโอที แล้วสุ่มเรียกชั่วโมงละครั้ง · รัศมี 100 ม.
-            </p>
-          ) : (
-            <ul className="mt-1">
-              {review!.slots.map((s) => {
-                const v = slotLook(s);
-                return (
-                  <li
-                    key={s.seq}
-                    className="flex items-center gap-3 border-t border-[var(--border)] py-2 text-[13.5px] first:border-t-0"
-                  >
-                    <span className="size-2.5 shrink-0 rounded-full" style={{ background: v.dot }} />
-                    <span className="num w-[48px] shrink-0 font-semibold">
-                      {s.shownAt ? hhmmOfIso(s.shownAt) : "—"}
-                    </span>
-                    <span className="flex-1">{v.text}</span>
-                    {v.src && <span className="shrink-0 text-[11.5px] text-muted-foreground">{v.src}</span>}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+        ) : (
+          /* ยังไม่ถึงเวลา/ยังไม่มีข้อมูล = บรรทัดเดียวใจเย็น */
+          <p className="text-[12.5px] text-muted-foreground">
+            ระบบจะสุ่มให้ถ่ายเซลฟี่ยืนยันระหว่างทำโอที — ถ่ายภายใน 10 นาทีที่เตือน
+          </p>
+        )}
 
-        {/* กติกา — พับไว้ ไม่ให้บังเนื้อหน้า */}
-        <details className="mt-3 border-t border-[var(--border)] pt-2.5">
-          <summary className="cursor-pointer list-none text-[12.5px] font-semibold text-muted-foreground marker:content-['']">
-            กติกาการสุ่มถ่ายเซลฟี่ ▾
+        {/* กติกาย่อ — พับไว้ ไม่เกะกะ */}
+        <details className="text-muted-foreground">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-[12px] marker:content-['']">
+            <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 8h.01" />
+            </svg>
+            วิธีถ่าย/กติกา
           </summary>
-          <div className="mt-2 space-y-1.5 text-[12px] leading-relaxed text-muted-foreground">
+          <ul className="mt-2 space-y-1 text-[11.5px] leading-relaxed">
             {RULES.map((r) => (
-              <div key={r}>· {r}</div>
+              <li key={r}>· {r}</li>
             ))}
-            <div className="text-[var(--warning)]">
-              · ตำแหน่งจากโน้ตบุ๊กใช้อ้างอิงเท่านั้น (คลาดและปลอมได้ง่ายกว่ามือถือ) ผู้อนุมัติจะเห็นป้าย &quot;โน้ตบุ๊ก · อ้างอิง&quot;
-            </div>
-          </div>
+          </ul>
         </details>
       </div>
     </section>
