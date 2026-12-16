@@ -9,6 +9,12 @@
       "why": "เตือนให้ลงวันหยุดปีหน้า ตั้งแต่ 1 ธ.ค. ของทุกปี — 09:40 ไทย"
     },
     {
+      "jobname": "ot-selfie",
+      "schedule": "* * * * *",
+      "command": "select public.ot_selfie_tick()",
+      "why": "สุ่มเตือนถ่ายเซลฟี่ระหว่างโอที วางคิว/ปิดคิวที่พลาด/ยิง push — ตัวฟังก์ชันเช็กเองว่าถึงคิวใคร (รอบที่ 353)"
+    },
+    {
       "jobname": "punch-reminders",
       "schedule": "* * * * *",
       "command": "select public.punch_tick()",
