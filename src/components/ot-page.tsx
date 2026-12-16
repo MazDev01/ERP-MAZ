@@ -33,6 +33,8 @@ import { OtSelfieCapture } from "./ot-selfie-capture";
 import { OtTodayCard } from "./ot-today-card";
 import { DocFiles } from "./doc-files";
 import { dueOtPrompts, hasOtConsent, type OtPrompt } from "@/lib/supabase/ot-selfie";
+import { otIdOf } from "@/lib/supabase/ot";
+import { fetchOtSelfieMine, type MineReview } from "@/lib/supabase/ot-selfie-mine";
 
 const PER_PAGE = 10;
 
@@ -190,11 +192,36 @@ export function OtPage() {
   const todayDue = activeToday ? prompts.find((p) => p.otNo === activeToday.id) ?? null : null;
   const otherPrompts = activeToday ? prompts.filter((p) => p.otNo !== activeToday.id) : prompts;
 
+  /* ไทม์ไลน์สุ่มถ่ายของใบวันนี้ — ดึงที่นี่ครั้งเดียว ส่งให้การ์ดทั้งจอคอมและมือถือ */
+  const [todayReview, setTodayReview] = useState<MineReview | null>(null);
+  const activeId = activeToday?.id ?? "";
+  const dueId = todayDue?.id ?? "";
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      if (!activeId) {
+        if (alive) setTodayReview(null);
+        return;
+      }
+      const id = await otIdOf(activeId);
+      const data = id ? await fetchOtSelfieMine(id) : null;
+      if (alive) setTodayReview(data);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [activeId, dueId]);
+  const todayCard = activeToday ? (
+    <OtTodayCard
+      record={activeToday}
+      due={todayDue}
+      review={todayReview}
+      onShoot={(p) => setActiveSelfie(p)}
+    />
+  ) : null;
+
   return (
     <>
-    {activeToday && (
-      <OtTodayCard record={activeToday} due={todayDue} onShoot={(p) => setActiveSelfie(p)} />
-    )}
     {/* แถบเตือนคิวสุ่มถ่ายเซลฟี่ที่ถึงเวลาแล้ว — ขึ้นทั้งจอคอมและมือถือ (รอบที่ 355) */}
     {otherPrompts.length > 0 && (
       <div className="mb-3 rounded-[14px] border border-[var(--warn)]/25 bg-[var(--warn-soft)] px-4 py-3">
@@ -269,6 +296,8 @@ export function OtPage() {
           {flash}
         </p>
       )}
+
+      {todayCard}
 
       {/* ── ชั่วโมงที่อนุมัติแล้วแยกตามเรต ── */}
       <div className="hidden gap-3.5 sm:grid sm:grid-cols-3">
@@ -418,6 +447,8 @@ export function OtPage() {
       <div className="m-ot-approver">
         <ApproverNote kind="ot" />
       </div>
+
+      {todayCard && <div className="mb-3">{todayCard}</div>}
 
       {day && (
         <div className="m-ot-pill">

@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { bkkNow } from "@/lib/format";
-import { otIdOf } from "@/lib/supabase/ot";
-import { fetchOtSelfieMine, type MineReview, type MineSlot } from "@/lib/supabase/ot-selfie-mine";
-import { OT_PLACE, type OtRecord } from "@/lib/ot-data";
+import { OT_PLACE, type OtRecord, type OtStatus } from "@/lib/ot-data";
 import type { OtPrompt } from "@/lib/supabase/ot-selfie";
+import type { MineReview, MineSlot } from "@/lib/supabase/ot-selfie-mine";
 
 const TH_MONTHS_SHORT = [
   "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
@@ -34,11 +33,16 @@ const RULES = [
   "ถึงเวลาเริ่มโอที ระบบเรียกถ่ายรูปแรก ใช้เป็นจุดตั้งต้น ทำที่ออฟฟิศ บ้าน หรือหน้างานก็ได้",
   "หลังจากนั้นสุ่มเรียกชั่วโมงละ 1 ครั้ง ไม่บอกล่วงหน้า",
   "ใบที่ยังรออนุมัติก็ต้องถ่าย ตามเวลาที่ขอไว้",
-  "ถ่ายได้ทั้งมือถือและโน้ตบุ๊ก เครื่องไหนก็ได้",
   "ทุกรูปเป็นเซลฟี่ ต้องเห็นหน้าคนถ่าย กันฝากคนอื่นถ่ายแทน",
-  "กดถ่ายครั้งเดียว ระบบเก็บรูป ตำแหน่ง และเวลาให้",
   "ย้ายออกจากที่เดิมเกิน 100 ม. หรือพลาด ระบบติดธงให้ผู้อนุมัติดู ไม่ตัดชั่วโมงเอง",
 ];
+
+const STATUS_DOT: Record<OtStatus, string> = {
+  รออนุมัติ: "var(--warning)",
+  อนุมัติแล้ว: "var(--success)",
+  ไม่อนุมัติ: "var(--destructive)",
+  ยกเลิก: "var(--neutral)",
+};
 
 function slotLook(s: MineSlot): { dot: string; text: string; src: string } {
   const src = s.device === "desktop" ? "โน้ตบุ๊ก · อ้างอิง" : s.device === "mobile" ? "มือถือ" : "";
@@ -49,7 +53,7 @@ function slotLook(s: MineSlot): { dot: string; text: string; src: string } {
   if (s.state === "due")
     return { dot: "var(--primary)", text: "รอถ่าย", src: "" };
   if (s.state === "waiting")
-    return { dot: "var(--muted-foreground)", text: "ยังไม่ถึงเวลา (สุ่ม)", src: "" };
+    return { dot: "var(--neutral)", text: "ยังไม่ถึงเวลา (สุ่ม)", src: "" };
   /* done */
   if (s.flagged)
     return {
@@ -75,76 +79,54 @@ function Countdown({ deadlineAt }: { deadlineAt: string }) {
   const total = Math.floor(left / 1000);
   const mm = String(Math.floor(total / 60)).padStart(2, "0");
   const ss = String(total % 60).padStart(2, "0");
-  return (
-    <span className="num text-[15px] font-bold text-[var(--primary)]">
-      เหลือ {mm}:{ss}
-    </span>
-  );
+  return <span className="num shrink-0 text-[14px] font-bold text-[var(--primary)]">เหลือ {mm}:{ss}</span>;
 }
 
 /**
- * หน้า "โอทีวันนี้" ฝั่งพนักงาน — แถบเตือนเต็ม + ไทม์ไลน์สุ่มถ่าย + กติกา
- * (ตามม็อก Desktop-Check / Mobile-Check รอบที่ 364)
- *
- * record = ใบโอทีของวันนี้ · due = คิวที่ถึงเวลาแล้วของใบนี้ (ถ้ามี)
- * ไทม์ไลน์เต็มมาจาก ot_selfie_mine() — ยังไม่ต่อฐานข้อมูลจะว่าง โชว์แค่หัว+กติกา
+ * "โอทีวันนี้" — กลืนเข้าหน้า /ot (รอบที่ 364) ใช้การ์ด glass แบบเดียวกับหน้า
+ * presentational: ข้อมูลไทม์ไลน์ (review) ดึงที่หน้า /ot แล้วส่งเข้ามา
  */
 export function OtTodayCard({
   record,
   due,
+  review,
   onShoot,
 }: {
   record: OtRecord;
   due: OtPrompt | null;
+  review: MineReview | null;
   onShoot: (p: OtPrompt) => void;
 }) {
-  const [review, setReview] = useState<MineReview | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    void (async () => {
-      const id = await otIdOf(record.id);
-      if (!id) {
-        if (alive) setReview(null);
-        return;
-      }
-      const data = await fetchOtSelfieMine(id);
-      if (alive) setReview(data);
-    })();
-    return () => {
-      alive = false;
-    };
-    /* ดึงใหม่เมื่อเปลี่ยนใบ หรือเพิ่งถ่ายเสร็จ (due เปลี่ยน) */
-  }, [record.id, due?.id]);
-
   const nowMin = (() => {
     const n = bkkNow();
     return n.getHours() * 60 + n.getMinutes();
   })();
   const working = nowMin >= record.startMin && nowMin < record.endMin;
   const statusLabel = working ? "กำลังทำ" : record.status;
+  const statusDot = working ? "var(--success)" : STATUS_DOT[record.status];
   const placeLabel = record.place ? OT_PLACE[record.place].label : "";
 
   const total = review?.total ?? 0;
   const seqText = due ? (total ? `ครั้งที่ ${due.seq + 1} จาก ${total}` : `ครั้งที่ ${due.seq + 1}`) : "";
+  const hasSlots = Boolean(review && review.slots.length > 0);
 
   return (
-    <section className="mb-4 space-y-4" aria-label="โอทีวันนี้">
-      {/* แถบเตือนเต็ม — เมื่อมีคิวถึงเวลาแล้ว */}
+    <section aria-label="โอทีวันนี้" className="space-y-3">
+      {/* แถบเตือน — เมื่อถึงคิวถ่าย */}
       {due && (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-[16px] border-[1.5px] border-[var(--primary)] bg-[var(--accent)] px-4 py-3.5"
+          className="glass flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--primary)]/35 bg-[var(--accent)] px-[17px] py-3"
         >
-          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" strokeWidth="2">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" strokeWidth="2">
             <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
             <circle cx="12" cy="13" r="3.5" />
           </svg>
-          <div className="min-w-[200px] flex-1">
-            <div className="text-[15px] font-bold text-[var(--primary)]">
+          <div className="min-w-[180px] flex-1">
+            <div className="text-[14px] font-bold text-[var(--primary)]">
               ถึงเวลาถ่ายเซลฟี่ยืนยันโอที{seqText ? ` · ${seqText}` : ""}
             </div>
-            <div className="text-[13px] text-muted-foreground">
+            <div className="text-[12px] text-muted-foreground">
               ถ่ายภายใน 10 นาที (ถึง {hhmmOfIso(due.deadlineAt)}) · ระบบส่งแจ้งเตือนไปที่มือถือด้วย
             </div>
           </div>
@@ -152,48 +134,64 @@ export function OtTodayCard({
           <button
             type="button"
             onClick={() => onShoot(due)}
-            className="h-11 rounded-[12px] bg-[var(--primary)] px-5 text-[15px] font-semibold text-[var(--primary-foreground)]"
+            className="btn solid btn-solid shrink-0 text-[13px]"
           >
             ถ่ายรูปเลย
           </button>
         </div>
       )}
 
-      {/* หัวข้อ โอทีวันนี้ */}
-      <div>
-        <h2 className="text-[20px] font-bold">โอทีวันนี้</h2>
-        <div className="mt-0.5 text-[13px] text-muted-foreground">
-          {record.id} · {thaiDateShort(record.date)} · {hhmmOfMin(record.startMin)}–{hhmmOfMin(record.endMin)} · {statusLabel}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-start gap-4">
-        {/* ไทม์ไลน์การยืนยัน */}
-        <div className="min-w-0 flex-[2_1_440px] rounded-[16px] bg-card p-5 ring-1 ring-border">
-          <div className="text-[15px] font-semibold">การยืนยันระหว่างโอที</div>
-          <div className="mb-2 mt-0.5 text-[12.5px] text-muted-foreground">
-            จุดตั้งต้น: รูปแรก ถ่ายตอนเริ่มโอที {hhmmOfMin(record.startMin)} · รัศมี 100 ม.
-            {placeLabel ? ` · ${placeLabel}` : ""}
+      {/* การ์ดสรุปวันนี้ — สไตล์เดียวกับการ์ดเรตด้านล่าง */}
+      <div className="glass rounded-2xl px-[17px] py-[15px]">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <b className="text-[15px] font-semibold">โอทีวันนี้</b>
+            <p className="num mt-0.5 text-[12.5px] text-muted-foreground">
+              {record.id} · {thaiDateShort(record.date)} · {hhmmOfMin(record.startMin)}–{hhmmOfMin(record.endMin)}
+              {placeLabel ? ` · ${placeLabel}` : ""}
+            </p>
           </div>
-          {!review || review.slots.length === 0 ? (
-            <p className="py-3 text-[12.5px] text-muted-foreground">
-              ยังไม่มีข้อมูลการสุ่มถ่ายในกะนี้ — ระบบจะสุ่มเรียกถ่ายเมื่อถึงเวลาทำโอที
+          <span className="glass-thin inline-flex items-center gap-1.5 rounded-full px-[10px] py-0.5 text-[11.5px] font-semibold">
+            <span className="size-1.5 rounded-full" style={{ background: statusDot }} />
+            {statusLabel}
+          </span>
+        </div>
+
+        {/* ไทม์ไลน์การยืนยัน */}
+        <div className="mt-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12.5px] font-semibold text-muted-foreground">การยืนยันระหว่างโอที</span>
+            {hasSlots && (
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                  review!.flaggedCount > 0
+                    ? "bg-[var(--warning-soft)] text-[var(--warning)]"
+                    : "bg-[var(--success-soft)] text-[var(--success)]"
+                }`}
+              >
+                {review!.flaggedCount > 0 ? `ติดธง ${review!.flaggedCount} ครั้ง` : "ผ่านทุกครั้ง"}
+              </span>
+            )}
+          </div>
+          {!hasSlots ? (
+            <p className="mt-1.5 text-[12.5px] text-muted-foreground">
+              ยังไม่มีการสุ่มถ่ายในกะนี้ — ระบบจะเรียกถ่ายรูปแรกเมื่อถึงเวลาเริ่มโอที แล้วสุ่มเรียกชั่วโมงละครั้ง · รัศมี 100 ม.
             </p>
           ) : (
-            <ul>
-              {review.slots.map((s) => {
+            <ul className="mt-1">
+              {review!.slots.map((s) => {
                 const v = slotLook(s);
                 return (
                   <li
                     key={s.seq}
-                    className="flex items-center gap-3 border-t border-[var(--border)] py-2.5 text-[14px] first:border-t-0"
+                    className="flex items-center gap-3 border-t border-[var(--border)] py-2 text-[13.5px] first:border-t-0"
                   >
-                    <span className="size-3 shrink-0 rounded-full" style={{ background: v.dot }} />
-                    <span className="num w-[52px] shrink-0 font-semibold">
+                    <span className="size-2.5 shrink-0 rounded-full" style={{ background: v.dot }} />
+                    <span className="num w-[48px] shrink-0 font-semibold">
                       {s.shownAt ? hhmmOfIso(s.shownAt) : "—"}
                     </span>
                     <span className="flex-1">{v.text}</span>
-                    {v.src && <span className="shrink-0 text-[12px] text-muted-foreground">{v.src}</span>}
+                    {v.src && <span className="shrink-0 text-[11.5px] text-muted-foreground">{v.src}</span>}
                   </li>
                 );
               })}
@@ -201,16 +199,20 @@ export function OtTodayCard({
           )}
         </div>
 
-        {/* กติกา */}
-        <div className="min-w-0 flex-[1_1_260px] space-y-2 rounded-[16px] bg-card p-5 text-[13.5px] ring-1 ring-border">
-          <div className="text-[15px] font-semibold">กติกา</div>
-          {RULES.map((r) => (
-            <div key={r} className="leading-relaxed">· {r}</div>
-          ))}
-          <div className="leading-relaxed text-[var(--warning)]">
-            ตำแหน่งจากโน้ตบุ๊กใช้อ้างอิงเท่านั้น (คลาดและปลอมได้ง่ายกว่ามือถือ) ผู้อนุมัติจะเห็นป้าย &quot;โน้ตบุ๊ก · อ้างอิง&quot;
+        {/* กติกา — พับไว้ ไม่ให้บังเนื้อหน้า */}
+        <details className="mt-3 border-t border-[var(--border)] pt-2.5">
+          <summary className="cursor-pointer list-none text-[12.5px] font-semibold text-muted-foreground marker:content-['']">
+            กติกาการสุ่มถ่ายเซลฟี่ ▾
+          </summary>
+          <div className="mt-2 space-y-1.5 text-[12px] leading-relaxed text-muted-foreground">
+            {RULES.map((r) => (
+              <div key={r}>· {r}</div>
+            ))}
+            <div className="text-[var(--warning)]">
+              · ตำแหน่งจากโน้ตบุ๊กใช้อ้างอิงเท่านั้น (คลาดและปลอมได้ง่ายกว่ามือถือ) ผู้อนุมัติจะเห็นป้าย &quot;โน้ตบุ๊ก · อ้างอิง&quot;
+            </div>
           </div>
-        </div>
+        </details>
       </div>
     </section>
   );
