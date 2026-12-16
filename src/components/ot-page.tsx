@@ -65,6 +65,23 @@ const TABS: { key: "all" | OtStatus; label: string }[] = [
 
 const TH_WEEKDAYS = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
 
+/* นับถอยหลังเวลาถ่าย ตั้งแต่ระบบแจ้งเตือนจนหมดกำหนด (รอบที่ 365) */
+function AlertCountdown({ deadlineAt }: { deadlineAt: string }) {
+  const [left, setLeft] = useState(() => Math.max(0, new Date(deadlineAt).getTime() - Date.now()));
+  useEffect(() => {
+    const t = setInterval(() => setLeft(Math.max(0, new Date(deadlineAt).getTime() - Date.now())), 1000);
+    return () => clearInterval(t);
+  }, [deadlineAt]);
+  const s = Math.floor(left / 1000);
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return (
+    <span className="num">
+      {mm}:{ss}
+    </span>
+  );
+}
+
 export function OtPage() {
   const records = useOtRecords();
   /* ลิงก์จากแจ้งเตือน LINE — /ot?find=OT-2569-0123 เปิดเดือนของคำขอนั้นแล้วไฮไลต์ให้ */
@@ -220,6 +237,11 @@ export function OtPage() {
   );
   const todayDue = activeToday ? prompts.find((p) => p.otNo === activeToday.id) ?? null : null;
   const otherPrompts = activeToday ? prompts.filter((p) => p.otNo !== activeToday.id) : prompts;
+  /* คิวที่ใกล้หมดเวลาถ่ายสุด — ใช้โชว์ตัวนับถอยหลังรวมบนหัวแถบเตือน */
+  const nearestPrompt =
+    otherPrompts.length > 0
+      ? otherPrompts.reduce((a, b) => (new Date(a.deadlineAt) < new Date(b.deadlineAt) ? a : b))
+      : null;
 
   /* ไทม์ไลน์สุ่มถ่ายของใบวันนี้ — ดึงที่นี่ครั้งเดียว ส่งให้การ์ดทั้งจอคอมและมือถือ */
   const [todayReview, setTodayReview] = useState<MineReview | null>(null);
@@ -254,11 +276,18 @@ export function OtPage() {
     {/* แถบเตือนคิวสุ่มถ่ายเซลฟี่ที่ถึงเวลาแล้ว — ขึ้นทั้งจอคอมและมือถือ (รอบที่ 355) */}
     {otherPrompts.length > 0 && (
       <div className="mb-3 rounded-[14px] border border-[var(--warn)]/25 bg-[var(--warn-soft)] px-4 py-3">
-        <p className="text-[13.5px] font-semibold text-[var(--warn)]">
-          ถึงเวลาถ่ายเซลฟี่ยืนยันโอที {otherPrompts.length} รายการ
-        </p>
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-[13.5px] font-semibold text-[var(--warn)]">
+            ถึงเวลาถ่ายเซลฟี่ยืนยันโอที {otherPrompts.length} รายการ
+          </p>
+          {nearestPrompt && (
+            <span className="shrink-0 rounded-full bg-[var(--primary)] px-2.5 py-0.5 text-[12.5px] font-bold text-[var(--primary-foreground)]">
+              เหลือ <AlertCountdown deadlineAt={nearestPrompt.deadlineAt} />
+            </span>
+          )}
+        </div>
         <p className="mt-0.5 text-[12px] text-[var(--warn)]/90">
-          ถ่ายภายใน 10 นาทีที่ระบบเตือน ไม่งั้นจะติดธงว่าพลาด
+          นับถอยหลังตั้งแต่ระบบเตือน — ถ่ายให้ทันก่อนหมดเวลา ไม่งั้นจะติดธงว่าพลาด
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
           {otherPrompts.map((p) => (
@@ -268,7 +297,8 @@ export function OtPage() {
               onClick={() => setActiveSelfie(p)}
               className="btn solid btn-solid text-[12.5px]"
             >
-              {p.seq === 0 ? "ถ่ายรูปแรก" : "ถ่ายเซลฟี่"} · ใบ {p.otNo}
+              {p.seq === 0 ? "ถ่ายรูปแรก" : "ถ่ายเซลฟี่"} · ใบ {p.otNo} · เหลือ{" "}
+              <AlertCountdown deadlineAt={p.deadlineAt} />
             </button>
           ))}
         </div>
