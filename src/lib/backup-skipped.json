@@ -8,6 +8,7 @@
   ],
   "ephemeral": [
     "punch_sent",
+    "ot_selfie_sent",
     "push_outbox",
     "push_sent",
     "task_due_sent",
