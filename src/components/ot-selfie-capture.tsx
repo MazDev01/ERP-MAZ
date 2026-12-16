@@ -149,7 +149,7 @@ export function OtSelfieCapture({
           </button>
         </div>
 
-        <div className="scroll-stable min-h-0 flex-1 overflow-auto px-4 py-4">
+        <div className="min-h-0 flex-1 overflow-auto px-4 py-4 [scrollbar-gutter:stable_both-edges]">
           {/* ── ขั้นยินยอม PDPA ── */}
           {phase === "consent" && (
             <div className="space-y-3 text-[13px] leading-relaxed">
@@ -191,7 +191,7 @@ export function OtSelfieCapture({
                 </span>
               </div>
 
-              <div className="relative aspect-square w-full overflow-hidden rounded-[14px] bg-black">
+              <div className="relative -mx-4 aspect-square w-[calc(100%+2rem)] overflow-hidden bg-black">
                 {/* กล้องหน้าแบบกระจก (mirror) ให้เหมือนส่องกระจก */}
                 <video
                   ref={videoRef}
