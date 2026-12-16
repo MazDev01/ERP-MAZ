@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { otIdOf } from "@/lib/supabase/ot";
 import { fetchOtSelfieReview, type SelfieCheck, type SelfieReview } from "@/lib/supabase/ot-selfie-review";
 
@@ -24,11 +25,51 @@ function look(c: SelfieCheck): { dot: string; text: string; src: string } {
   return { dot: "bg-[var(--ok)]", text: c.distM != null ? `ห่าง ${c.distM} ม.` : "ถ่ายแล้ว", src };
 }
 
+/** กดรูปย่อแล้วเปิดดูเต็มจอ — portal ไป body กันกรอบ backdrop-filter ของโมดัลที่ครอบอยู่ */
+function ZoomOverlay({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="ดูรูปเต็มจอ"
+    >
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="ปิด"
+        className="absolute right-4 top-4 grid size-10 place-items-center rounded-full bg-white/15 text-2xl leading-none text-white hover:bg-white/25"
+      >
+        ×
+      </button>
+      {/* กดที่รูปไม่ปิด เพื่อให้เทียบใบหน้าได้ — ปิดด้วยพื้นหลัง/ปุ่ม ×/Esc */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={alt}
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[90vh] max-w-[92vw] rounded-[14px] object-contain shadow-2xl"
+      />
+    </div>,
+    document.body,
+  );
+}
+
 export function OtSelfieReview({ otNo }: { otNo: string }) {
   const [state, setState] = useState<{ loading: boolean; data: SelfieReview | null }>({
     loading: true,
     data: null,
   });
+  const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -73,26 +114,38 @@ export function OtSelfieReview({ otNo }: { otNo: string }) {
       <div className="flex gap-2.5 overflow-x-auto pb-1">
         {data.photoUrl && (
           <figure className="shrink-0">
-            {/* รูปโปรไฟล์สำหรับเทียบใบหน้า */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={data.photoUrl}
-              alt="รูปโปรไฟล์"
-              className="size-[72px] rounded-[10px] object-cover ring-1 ring-border"
-            />
+            {/* รูปโปรไฟล์สำหรับเทียบใบหน้า — กดเพื่อซูมเต็มจอ */}
+            <button
+              type="button"
+              onClick={() => setZoom({ src: data.photoUrl!, alt: "รูปโปรไฟล์" })}
+              className="block cursor-zoom-in rounded-[10px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--info)]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={data.photoUrl}
+                alt="รูปโปรไฟล์"
+                className="size-[72px] rounded-[10px] object-cover ring-1 ring-border"
+              />
+            </button>
             <figcaption className="mt-1 text-center text-[10.5px] text-muted-foreground">เทียบหน้า</figcaption>
           </figure>
         )}
         {shots.map((c) => (
           <figure key={c.seq} className="shrink-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={c.imageUrl!}
-              alt={`เซลฟี่ครั้งที่ ${c.seq}`}
-              className={`size-[72px] rounded-[10px] object-cover ring-1 ${
-                c.flagged ? "ring-[var(--warn)]" : "ring-border"
-              }`}
-            />
+            <button
+              type="button"
+              onClick={() => setZoom({ src: c.imageUrl!, alt: `เซลฟี่ครั้งที่ ${c.seq}` })}
+              className="block cursor-zoom-in rounded-[10px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--info)]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={c.imageUrl!}
+                alt={`เซลฟี่ครั้งที่ ${c.seq}`}
+                className={`size-[72px] rounded-[10px] object-cover ring-1 ${
+                  c.flagged ? "ring-[var(--warn)]" : "ring-border"
+                }`}
+              />
+            </button>
             <figcaption className="mt-1 text-center text-[10.5px] text-muted-foreground">
               {hhmm(c.takenAt)}
             </figcaption>
@@ -114,6 +167,8 @@ export function OtSelfieReview({ otNo }: { otNo: string }) {
           );
         })}
       </ul>
+
+      {zoom && <ZoomOverlay src={zoom.src} alt={zoom.alt} onClose={() => setZoom(null)} />}
     </div>
   );
 }
