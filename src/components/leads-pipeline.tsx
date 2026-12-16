@@ -265,7 +265,10 @@ export function LeadsPipeline({
               onDragOver={(e) => {
                 if (!drag) return;
                 e.preventDefault();
-                e.dataTransfer.dropEffect = check === "ok" ? "move" : "none";
+                /* ต้องไม่ตั้ง dropEffect = "none" ไม่งั้นเบราว์เซอร์ไม่ยิง event "drop" เลย
+                   การ์ดที่ลากย้อนขั้นบนคอมจึงไม่ขึ้นข้อความเตือน (SAL-P27) —
+                   ปล่อยให้ drop ยิงเสมอแล้ว moveTo เป็นคนบอกเหตุ (กรอบแดงยังเตือนว่าวางไม่ได้อยู่) */
+                e.dataTransfer.dropEffect = "move";
                 if (over !== col.key) setOver(col.key);
               }}
               onDragLeave={(e) => {
