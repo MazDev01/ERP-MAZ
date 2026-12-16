@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { bkkNow } from "@/lib/format";
+import { bkkNow, todayIso } from "@/lib/format";
 import { lockScroll } from "@/lib/scroll-lock";
 import "@/styles/mobile/ot.css";
 import {
@@ -30,8 +30,11 @@ import { ApproverNote } from "./approver-note";
 import { ConfirmDialog } from "./confirm-dialog";
 import { OtDialog } from "./ot-dialog";
 import { OtSelfieCapture } from "./ot-selfie-capture";
+import { OtTodayCard } from "./ot-today-card";
 import { DocFiles } from "./doc-files";
 import { dueOtPrompts, hasOtConsent, type OtPrompt } from "@/lib/supabase/ot-selfie";
+import { otIdOf } from "@/lib/supabase/ot";
+import { fetchOtSelfieMine, type MineReview } from "@/lib/supabase/ot-selfie-mine";
 
 const PER_PAGE = 10;
 
@@ -176,19 +179,60 @@ export function OtPage() {
       .reduce((sum, r) => sum + paidHours(r), 0);
   }
 
+  /* หน้า "โอทีวันนี้" (รอบที่ 364) — ใบโอทีของวันนี้ที่ยังมีผลอยู่
+     แถบเตือนของใบนี้ไปอยู่ในการ์ดแล้ว แถบรวมด้านล่างจึงเหลือเฉพาะใบอื่น */
+  const today = todayIso();
+  const activeToday = useMemo(
+    () =>
+      records.find(
+        (r) => r.date === today && (r.status === "อนุมัติแล้ว" || r.status === "รออนุมัติ"),
+      ) ?? null,
+    [records, today],
+  );
+  const todayDue = activeToday ? prompts.find((p) => p.otNo === activeToday.id) ?? null : null;
+  const otherPrompts = activeToday ? prompts.filter((p) => p.otNo !== activeToday.id) : prompts;
+
+  /* ไทม์ไลน์สุ่มถ่ายของใบวันนี้ — ดึงที่นี่ครั้งเดียว ส่งให้การ์ดทั้งจอคอมและมือถือ */
+  const [todayReview, setTodayReview] = useState<MineReview | null>(null);
+  const activeId = activeToday?.id ?? "";
+  const dueId = todayDue?.id ?? "";
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      if (!activeId) {
+        if (alive) setTodayReview(null);
+        return;
+      }
+      const id = await otIdOf(activeId);
+      const data = id ? await fetchOtSelfieMine(id) : null;
+      if (alive) setTodayReview(data);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [activeId, dueId]);
+  const todayCard = activeToday ? (
+    <OtTodayCard
+      record={activeToday}
+      due={todayDue}
+      review={todayReview}
+      onShoot={(p) => setActiveSelfie(p)}
+    />
+  ) : null;
+
   return (
     <>
     {/* แถบเตือนคิวสุ่มถ่ายเซลฟี่ที่ถึงเวลาแล้ว — ขึ้นทั้งจอคอมและมือถือ (รอบที่ 355) */}
-    {prompts.length > 0 && (
+    {otherPrompts.length > 0 && (
       <div className="mb-3 rounded-[14px] border border-[var(--warn)]/25 bg-[var(--warn-soft)] px-4 py-3">
         <p className="text-[13.5px] font-semibold text-[var(--warn)]">
-          ถึงเวลาถ่ายเซลฟี่ยืนยันโอที {prompts.length} รายการ
+          ถึงเวลาถ่ายเซลฟี่ยืนยันโอที {otherPrompts.length} รายการ
         </p>
         <p className="mt-0.5 text-[12px] text-[var(--warn)]/90">
           ถ่ายภายใน 10 นาทีที่ระบบเตือน ไม่งั้นจะติดธงว่าพลาด
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
-          {prompts.map((p) => (
+          {otherPrompts.map((p) => (
             <button
               key={p.id}
               type="button"
@@ -252,6 +296,8 @@ export function OtPage() {
           {flash}
         </p>
       )}
+
+      {todayCard}
 
       {/* ── ชั่วโมงที่อนุมัติแล้วแยกตามเรต ── */}
       <div className="hidden gap-3.5 sm:grid sm:grid-cols-3">
@@ -401,6 +447,8 @@ export function OtPage() {
       <div className="m-ot-approver">
         <ApproverNote kind="ot" />
       </div>
+
+      {todayCard && <div className="mb-3">{todayCard}</div>}
 
       {day && (
         <div className="m-ot-pill">
