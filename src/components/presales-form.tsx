@@ -131,6 +131,8 @@ function PresalesForm({
   const [touched, setTouched] = useState(false);
   /** กำลังส่ง — หมุนรอราว 1.2 วินาทีก่อนบันทึก ตาม mockup */
   const [saving, setSaving] = useState(false);
+  /** บันทึกไม่สำเร็จ (ฐานข้อมูลไม่รับ) — ต้องบอกผู้ใช้ ไม่ใช่ขึ้นแถบเขียวหลอก (SAL-P11) */
+  const [failed, setFailed] = useState(false);
 
   const problems = {
     customer: !customer,
@@ -145,36 +147,50 @@ function PresalesForm({
     e.preventDefault();
     setTouched(true);
     if (blocked || !customer || !kind || saving) return;
+    setFailed(false);
     setSaving(true);
+    /* หมุนราว 1.2 วิ ตาม mockup แล้วค่อยบันทึก — ปุ่มล็อกจนกว่าบันทึกเสร็จจริง (ไม่ใช่แค่หยุดหมุน)
+       กันกดซ้ำแล้วได้คำขอสองใบ (SAL-P11) */
     window.setTimeout(() => {
-      setSaving(false);
       void save(customer, kind);
     }, 1200);
   }
 
   async function save(customer: Customer, kind: "BD" | "SA") {
     /* ต่อฐานข้อมูลแล้วเลขที่คำขอมาจากฐานข้อมูล ต้องรอคำตอบก่อนจึงบอกผู้ใช้ได้ */
-    const no = await addPresalesRequest({
-      customerCode: customer.code,
-      kind,
-      problem: problem.trim(),
-      due,
-      urgency,
-      urgentReason: urgency === "ด่วนมาก" ? urgentReason.trim() : "",
-      budget: Number(budget.replace(/\D/g, "")) || 0,
-      /* ลิงก์เก็บเป็นที่อยู่เต็ม ส่วนชื่อไฟล์เก็บไว้โชว์บนใบ */
-      attachments: files.map((f) => f.url ?? f.name),
-      /* ตัวไฟล์จริงขึ้นถังเอกสารหลังใบถูกสร้าง — ทีมก่อนการขายจะได้เปิดดูได้ (รอบที่ 228) */
-      upload: files.filter((f) => f.file).map((f) => f.file as File),
-    });
-    /* บอกเลขที่คำขอที่เพิ่งสร้างด้วย — ต้องใช้อ้างอิงเวลาตามงานกับทีมก่อนการขาย
-       (เจ้าของแจ้ง 25 ก.ย. 2569 ว่าส่งแล้วไม่รู้ว่าได้เลขอะไร) */
-    onCreated([
-      `ส่งคำขอ ${kind} ให้ ${customer.name} เรียบร้อย`,
-      `เลขที่คำขอ ${no}`,
-      `แนบไฟล์ ${files.length} รายการ`,
-      "สถานะ รอรับงาน",
-    ]);
+    try {
+      const no = await addPresalesRequest({
+        customerCode: customer.code,
+        kind,
+        problem: problem.trim(),
+        due,
+        urgency,
+        urgentReason: urgency === "ด่วนมาก" ? urgentReason.trim() : "",
+        budget: Number(budget.replace(/\D/g, "")) || 0,
+        /* ลิงก์เก็บเป็นที่อยู่เต็ม ส่วนชื่อไฟล์เก็บไว้โชว์บนใบ */
+        attachments: files.map((f) => f.url ?? f.name),
+        /* ตัวไฟล์จริงขึ้นถังเอกสารหลังใบถูกสร้าง — ทีมก่อนการขายจะได้เปิดดูได้ (รอบที่ 228) */
+        upload: files.filter((f) => f.file).map((f) => f.file as File),
+      });
+      /* เลขที่คำขอว่าง = ฐานข้อมูลไม่รับ ห้ามขึ้นแถบเขียวว่าสำเร็จ (SAL-P11) */
+      if (!no) {
+        setFailed(true);
+        return;
+      }
+      /* บอกเลขที่คำขอที่เพิ่งสร้างด้วย — ต้องใช้อ้างอิงเวลาตามงานกับทีมก่อนการขาย
+         (เจ้าของแจ้ง 25 ก.ย. 2569 ว่าส่งแล้วไม่รู้ว่าได้เลขอะไร) */
+      onCreated([
+        `ส่งคำขอ ${kind} ให้ ${customer.name} เรียบร้อย`,
+        `เลขที่คำขอ ${no}`,
+        `แนบไฟล์ ${files.length} รายการ`,
+        "สถานะ รอรับงาน",
+      ]);
+    } catch {
+      setFailed(true);
+    } finally {
+      /* ปลดล็อกปุ่มเมื่อบันทึกเสร็จจริง — สำเร็จแล้วฟอร์มถูกล้าง (remount) อยู่ดี */
+      setSaving(false);
+    }
   }
 
   return (
@@ -309,6 +325,15 @@ function PresalesForm({
           links
         />
       </section>
+
+      {failed && (
+        <p
+          role="alert"
+          className="rounded-[14px] bg-[var(--destructive-soft)] px-4 py-3 text-[13.5px] font-semibold text-destructive"
+        >
+          ส่งคำขอไม่สำเร็จ ระบบยังไม่ได้บันทึก — ลองกดส่งอีกครั้ง
+        </p>
+      )}
 
       {/* มือถือ: แถบปุ่มติดล่างจอเหนือแถบเมนู กดส่งได้ทุกเมื่อไม่ต้องเลื่อนลงสุดฟอร์ม */}
       <div className="flex justify-end gap-2.5 max-sm:sticky max-sm:bottom-[calc(var(--botbar)+10px)] max-sm:z-10 max-sm:rounded-2xl max-sm:border max-sm:border-border max-sm:bg-card max-sm:p-2.5 max-sm:shadow-[0_-6px_16px_-10px_rgb(0_0_0/0.25)] max-sm:[&>.btn]:h-11 max-sm:[&>.btn]:justify-center">
