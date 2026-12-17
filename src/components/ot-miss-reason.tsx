@@ -98,10 +98,10 @@ export function OtMissReason({ lateMin }: { lateMin: number }) {
                   className="field-control h-9 w-full rounded-[10px] px-3 text-[13px]"
                 />
                 {err && <p className="text-[12px] text-destructive">{err}</p>}
-                <div className="flex gap-2">
+                <div className="flex justify-end gap-2">
                   <button
                     type="button"
-                    className="btn glass-thin btn-mini flex-1"
+                    className="btn glass-thin btn-mini"
                     onClick={() => setOpen(null)}
                     disabled={busy}
                   >
@@ -109,7 +109,7 @@ export function OtMissReason({ lateMin }: { lateMin: number }) {
                   </button>
                   <button
                     type="button"
-                    className="btn solid btn-solid btn-mini flex-1"
+                    className="btn solid btn-solid btn-mini"
                     onClick={() => void submit(p.id)}
                     disabled={busy || text.trim().length === 0}
                   >

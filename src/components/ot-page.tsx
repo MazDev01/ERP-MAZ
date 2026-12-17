@@ -157,7 +157,7 @@ export function OtPage() {
   const [adjust, setAdjust] = useState<{ kind: "end" | "ext"; addMin: number; title: string } | null>(null);
   const [openedFor, setOpenedFor] = useState("");
   /* ค่าตั้งของ ot_adjust_cfg — ช่วงถ่ายช้า (lateMin) · เตือนซ้ำ (remindMin) · เพดานต่อเวลา */
-  const [cfg, setCfg] = useState<OtAdjustCfg>({ extendMaxMin: 120, lateMin: 30, remindMin: 3, flagStreak: 2 });
+  const [cfg, setCfg] = useState<OtAdjustCfg>({ extendMaxMin: 180, lateMin: 30, remindMin: 3, flagStreak: 2 });
   const cfgRef = useRef(cfg);
   useEffect(() => {
     let alive = true;

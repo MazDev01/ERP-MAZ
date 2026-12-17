@@ -123,9 +123,11 @@ export function OtTodayCard({
   /* แถวปุ่มจบ/ต่อ — เฉพาะใบที่อนุมัติแล้ว ยังไม่ปิดเวลา และอยู่ในช่วงโอทีจริง */
   const canAdjust = approved && !ended && inWindow;
   const elapsedMin = Math.max(0, nowMin - record.startMin);
-  const hourChips = Array.from(
-    { length: Math.max(1, Math.floor(maxExtendMin / 60)) },
-    (_, i) => i + 1,
+  /* ตัวเลือกต่อเวลา: ขั้นละ 30 นาที จนถึงเพดาน (0.5/1/1.5/… ชม.) — เจ้าของเคาะ รอบ 381 */
+  const EXT_STEP_MIN = 30;
+  const addChips = Array.from(
+    { length: Math.max(1, Math.floor(maxExtendMin / EXT_STEP_MIN)) },
+    (_, i) => (i + 1) * EXT_STEP_MIN,
   );
   const working = inWindow && !ended;
   const statusLabel = ended ? "จบแล้ว" : working ? "กำลังทำ" : record.status;
@@ -243,7 +245,7 @@ export function OtTodayCard({
               <button
                 type="button"
                 className="btn solid btn-solid h-[44px] justify-center text-[14px]"
-                onClick={() => setExtendPick(hourChips[0] ?? 1)}
+                onClick={() => setExtendPick(addChips[0] ?? EXT_STEP_MIN)}
               >
                 ต่อเวลา
               </button>
@@ -254,15 +256,15 @@ export function OtTodayCard({
 
             <ExtendPickModal
               open={extendPick !== null}
-              hourChips={hourChips}
-              pick={extendPick ?? hourChips[0] ?? 1}
+              addChips={addChips}
+              pick={extendPick ?? addChips[0] ?? EXT_STEP_MIN}
               effEndMin={effEndMin}
               onPick={setExtendPick}
               onCancel={() => setExtendPick(null)}
               onConfirm={() => {
-                const add = extendPick ?? hourChips[0] ?? 1;
+                const add = extendPick ?? addChips[0] ?? EXT_STEP_MIN;
                 setExtendPick(null);
-                onExtend(add * 60);
+                onExtend(add);
               }}
             />
           </div>
@@ -289,9 +291,16 @@ export function OtTodayCard({
 
 /* กล่องเลือกชั่วโมงต่อเวลา — modal กลางจอ (คอม) / sheet เลื่อนขึ้น (มือถือ) ตาม mockup
    ต้อง portal ไป body เพราะการ์ดใช้ backdrop-filter เป็นกรอบอ้างอิงของ fixed */
+/** ป้ายตัวเลือกต่อเวลา: <60 นาที = "N นาที", ครบชั่วโมง/ครึ่ง = "N ชม." */
+function fmtAddMin(min: number) {
+  if (min < 60) return `${min} นาที`;
+  const h = min / 60;
+  return `${Number.isInteger(h) ? h : h.toFixed(1)} ชม.`;
+}
+
 function ExtendPickModal({
   open,
-  hourChips,
+  addChips,
   pick,
   effEndMin,
   onPick,
@@ -299,10 +308,10 @@ function ExtendPickModal({
   onConfirm,
 }: {
   open: boolean;
-  hourChips: number[];
+  addChips: number[];
   pick: number;
   effEndMin: number;
-  onPick: (h: number) => void;
+  onPick: (min: number) => void;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -343,26 +352,26 @@ function ExtendPickModal({
         </div>
 
         <div className="space-y-3 px-4 py-4 sm:px-5">
-          <p className="text-[12.5px] font-medium text-muted-foreground">เลือกว่าจะต่ออีกกี่ชั่วโมง</p>
-          <div className="flex gap-2">
-            {hourChips.map((h) => (
+          <p className="text-[12.5px] font-medium text-muted-foreground">เลือกว่าจะต่ออีกเท่าไหร่</p>
+          <div className="grid grid-cols-3 gap-2">
+            {addChips.map((m) => (
               <button
-                key={h}
+                key={m}
                 type="button"
-                onClick={() => onPick(h)}
-                className={`h-[46px] flex-1 rounded-xl border text-[14px] font-semibold ${
-                  pick === h
+                onClick={() => onPick(m)}
+                className={`h-[46px] rounded-xl border text-[14px] font-semibold ${
+                  pick === m
                     ? "border-[var(--primary)] bg-[var(--accent)] text-[var(--primary)]"
                     : "border-border bg-card"
                 }`}
               >
-                {h} ชม.
+                {fmtAddMin(m)}
               </button>
             ))}
           </div>
           <div className="flex items-center justify-between rounded-xl bg-card px-3.5 py-3 text-[13px]">
             <span className="text-muted-foreground">เวลาจบใหม่</span>
-            <b className="num text-[15px]">{hhmmOfMin((effEndMin + pick * 60) % 1440)}</b>
+            <b className="num text-[15px]">{hhmmOfMin((effEndMin + pick) % 1440)}</b>
           </div>
         </div>
 

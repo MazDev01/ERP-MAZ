@@ -26,7 +26,7 @@ export type OtAdjustCfg = {
   flagStreak: number;
 };
 
-const CFG_DEFAULT: OtAdjustCfg = { extendMaxMin: 120, lateMin: 30, remindMin: 3, flagStreak: 2 };
+const CFG_DEFAULT: OtAdjustCfg = { extendMaxMin: 180, lateMin: 30, remindMin: 3, flagStreak: 2 };
 
 export async function fetchOtAdjustCfg(): Promise<OtAdjustCfg> {
   const sb = supabase();
