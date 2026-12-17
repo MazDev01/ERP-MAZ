@@ -123,8 +123,8 @@ export function OtTodayCard({
   /* แถวปุ่มจบ/ต่อ — เฉพาะใบที่อนุมัติแล้ว ยังไม่ปิดเวลา และอยู่ในช่วงโอทีจริง */
   const canAdjust = approved && !ended && inWindow;
   const elapsedMin = Math.max(0, nowMin - record.startMin);
-  /* ตัวเลือกต่อเวลา: ขั้นละ 30 นาที จนถึงเพดาน (0.5/1/1.5/… ชม.) — เจ้าของเคาะ รอบ 381 */
-  const EXT_STEP_MIN = 30;
+  /* ปุ่มสำเร็จรูป: ทีละ 1 ชม. จนถึงเพดาน (1/2/3 ชม.) — ละเอียดกว่านี้ใช้ "กำหนดเอง" */
+  const EXT_STEP_MIN = 60;
   const addChips = Array.from(
     { length: Math.max(1, Math.floor(maxExtendMin / EXT_STEP_MIN)) },
     (_, i) => (i + 1) * EXT_STEP_MIN,
