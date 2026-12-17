@@ -232,12 +232,17 @@ export function OtTodayCard({
 
             {/* ปุ่มอยู่ในการ์ดเสมอ · "ต่อเวลา" เปิดกล่องเลือกชั่วโมง (modal จอคอม / sheet มือถือ ตาม mockup) */}
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" className="btn h-[42px] text-[13.5px]" onClick={onEndEarly}>
+              {/* จบก่อนเวลา = ปุ่มขอบแดง (outline) ตาม mockup · ต่อเวลา = แดงทึบ · สูง 44px */}
+              <button
+                type="button"
+                className="btn h-[44px] justify-center border border-[var(--primary)] bg-card text-[14px] font-semibold text-[var(--primary)]"
+                onClick={onEndEarly}
+              >
                 จบก่อนเวลา
               </button>
               <button
                 type="button"
-                className="btn solid btn-solid h-[42px] text-[13.5px]"
+                className="btn solid btn-solid h-[44px] justify-center text-[14px]"
                 onClick={() => setExtendPick(hourChips[0] ?? 1)}
               >
                 ต่อเวลา
