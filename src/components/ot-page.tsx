@@ -34,7 +34,14 @@ import { OtSelfieCapture } from "./ot-selfie-capture";
 import { OtTodayCard } from "./ot-today-card";
 import { OtMissReason } from "./ot-miss-reason";
 import { DocFiles } from "./doc-files";
-import { dueOtPrompts, hasOtConsent, promptStillOpen, type OtPrompt } from "@/lib/supabase/ot-selfie";
+import {
+  dueOtPrompts,
+  flushSelfieQueue,
+  hasOtConsent,
+  promptStillOpen,
+  type OtPrompt,
+} from "@/lib/supabase/ot-selfie";
+import { queuedCount } from "@/lib/supabase/ot-selfie-queue";
 import { playSelfieAlert } from "@/lib/alert-sound";
 import { otIdOf } from "@/lib/supabase/ot";
 import { fetchOtSelfieMine, type MineReview } from "@/lib/supabase/ot-selfie-mine";
@@ -203,6 +210,34 @@ export function OtPage() {
       window.removeEventListener("focus", onFocus);
     };
   }, []);
+  /* รูปที่ถ่ายตอนออฟไลน์ยังค้างรออัป (รอบ 376) — อัปให้อัตโนมัติเมื่อมีเน็ต/กลับมาโฟกัส */
+  const [queuedN, setQueuedN] = useState(0);
+  const refreshQueue = useRef(() => {});
+  useEffect(() => {
+    let alive = true;
+    const run = async () => {
+      const done = await flushSelfieQueue();
+      if (!alive) return;
+      setQueuedN(await queuedCount());
+      if (done > 0) {
+        refreshPrompts.current();
+        refreshOt();
+      }
+    };
+    refreshQueue.current = () => void run();
+    void run();
+    const onOnline = () => void run();
+    window.addEventListener("online", onOnline);
+    window.addEventListener("focus", onOnline);
+    const timer = setInterval(() => void run(), 60_000);
+    return () => {
+      alive = false;
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("focus", onOnline);
+      clearInterval(timer);
+    };
+  }, []);
+
   /* เปิดจอถ่ายอัตโนมัติจากลิงก์แจ้งเตือน — ครั้งเดียวต่อลิงก์ */
   if (selfieId && openedFor !== selfieId && !activeSelfie) {
     const hit = prompts.find((p) => p.id === selfieId);
@@ -333,6 +368,25 @@ export function OtPage() {
     <>
     {/* คิวที่พลาดแล้ว — ให้พนักงานบอกเหตุผลเก็บไว้ให้ผู้อนุมัติ (รอบที่ 375) */}
     <OtMissReason lateMin={cfg.lateMin} />
+
+    {/* รูปที่ถ่ายตอนออฟไลน์ยังรออัป (รอบที่ 376) — อัปอัตโนมัติเมื่อมีเน็ต */}
+    {queuedN > 0 && (
+      <div className="mb-3 rounded-[14px] border border-[var(--warn)]/25 bg-[var(--warn-soft)] px-4 py-3">
+        <p className="text-[13.5px] font-semibold text-[var(--warn)]">
+          มีรูปที่ถ่ายตอนออฟไลน์ {queuedN} รูป รออัปขึ้น
+        </p>
+        <p className="mt-0.5 text-[12px] text-[var(--warn)]/90">
+          ระบบจะอัปให้อัตโนมัติเมื่อมีเน็ต — ต้องอัปภายใน 2 ชม. หลังจบโอที ไม่งั้นถือว่าพลาด
+          <button
+            type="button"
+            className="ml-2 underline underline-offset-2"
+            onClick={() => refreshQueue.current()}
+          >
+            ลองอัปเดี๋ยวนี้
+          </button>
+        </p>
+      </div>
+    )}
 
     {/* แถบเตือนคิวสุ่มถ่ายเซลฟี่ที่ถึงเวลาแล้ว — ขึ้นทั้งจอคอมและมือถือ (รอบที่ 355) */}
     {otherPrompts.length > 0 && (
@@ -677,7 +731,11 @@ export function OtPage() {
             refreshOt();
           }}
           onDone={(r) => {
-            if (r.ok) {
+            if (r.ok && r.queued) {
+              setFlash("ไม่มีเน็ต — เก็บรูปไว้แล้ว ระบบจะอัปขึ้นให้เมื่อกลับมามีเน็ต");
+              if (flashTimer.current) clearTimeout(flashTimer.current);
+              flashTimer.current = setTimeout(() => setFlash(null), 6000);
+            } else if (r.ok) {
               setFlash(
                 r.late
                   ? "ส่งแล้ว — บันทึกว่าถ่ายช้า ผู้อนุมัติจะเห็น"
@@ -689,6 +747,7 @@ export function OtPage() {
               flashTimer.current = setTimeout(() => setFlash(null), 6000);
             }
             refreshPrompts.current();
+            refreshQueue.current();
             refreshOt();
           }}
         />

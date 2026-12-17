@@ -3,6 +3,7 @@
 import { signedIn, supabase } from "./client";
 import { loadPeople, myId } from "./people";
 import type { OtPlace } from "../ot-data";
+import { listQueued, removeQueued } from "./ot-selfie-queue";
 
 /*
  * ฝั่งพนักงานของการสุ่มถ่ายเซลฟี่โอที (รอบที่ 355)
@@ -123,8 +124,19 @@ export async function fetchPromptById(promptId: string): Promise<OtPrompt | null
 }
 
 export type SelfieResult =
-  | { ok: true; seq: number; geo: string; dist: number | null; flagged: boolean; late: boolean; reference: boolean }
-  | { ok: false; reason: string };
+  | { ok: true; queued: true } // ถ่ายตอนออฟไลน์ เก็บไว้รออัปขึ้นเมื่อมีเน็ต
+  | {
+      ok: true;
+      queued?: false;
+      seq: number;
+      geo: string;
+      dist: number | null;
+      flagged: boolean;
+      late: boolean;
+      offline: boolean;
+      reference: boolean;
+    }
+  | { ok: false; reason: string; code?: string };
 
 const REASON_TH: Record<string, string> = {
   no_account: "ยังไม่ได้ผูกบัญชีพนักงาน",
@@ -133,11 +145,29 @@ const REASON_TH: Record<string, string> = {
   already: "คิวนี้ถ่ายไปแล้ว",
   not_yet: "ยังไม่ถึงเวลาถ่าย",
   too_late: "เลยช่วงถ่ายช้าแล้ว — ถือว่าพลาดรอบนี้",
+  too_late_offline: "ส่งรูปออฟไลน์ช้าเกินกำหนด (เกิน 2 ชม. หลังจบโอที) — ถือว่าพลาด",
   fake_acc: "ความแม่นยำพิกัดผิดปกติ ลองใหม่อีกครั้ง",
   no_backend: "เชื่อมต่อฐานข้อมูลไม่ได้",
   upload_failed: "อัปโหลดรูปไม่สำเร็จ ลองใหม่อีกครั้ง",
 };
 const sayReason = (r: string) => REASON_TH[r] ?? r;
+const fail = (code: string): SelfieResult => ({ ok: false, reason: sayReason(code), code });
+
+/* พ้นสภาพแล้ว (ไม่ต้องลองอัปซ้ำ) — ต่างจากเน็ตหลุด/อัปไม่ขึ้นที่ควรลองใหม่ */
+const PERMANENT = new Set([
+  "no_account",
+  "no_prompt",
+  "not_yours",
+  "already",
+  "too_late",
+  "too_late_offline",
+  "fake_acc",
+]);
+
+/** กำลังออนไลน์ไหม — ไม่รู้ (SSR) ถือว่าออนไลน์ */
+export function isOnline(): boolean {
+  return typeof navigator === "undefined" || navigator.onLine !== false;
+}
 
 /** ถ่ายจากโน้ตบุ๊ก/คอมพิวเตอร์ไหม — รูปจากเครื่องตั้งโต๊ะปลอมพิกัดง่าย ติดป้าย "อ้างอิง" */
 export function detectDevice(): "mobile" | "desktop" {
@@ -164,12 +194,13 @@ export async function submitOtSelfie(
   prompt: OtPrompt,
   blob: Blob,
   geo: { lat: number; lng: number; acc: number } | null,
+  opts?: { offline?: boolean; takenAt?: string; device?: "mobile" | "desktop" },
 ): Promise<SelfieResult> {
   const sb = supabase();
-  if (!sb || !(await signedIn())) return { ok: false, reason: sayReason("no_backend") };
+  if (!sb || !(await signedIn())) return fail("no_backend");
   if (!myId()) await loadPeople();
   const me = myId();
-  if (!me) return { ok: false, reason: sayReason("no_account") };
+  if (!me) return fail("no_account");
 
   const bytes = await blob.arrayBuffer();
   const hash = await sha256Hex(bytes);
@@ -178,18 +209,20 @@ export async function submitOtSelfie(
     upsert: true,
     contentType: "image/jpeg",
   });
-  if (up.error) return { ok: false, reason: sayReason("upload_failed") };
+  if (up.error) return fail("upload_failed");
 
   const { data, error } = await sb.rpc("ot_selfie_submit", {
     p_prompt: prompt.id,
     p_lat: geo?.lat ?? null,
     p_lng: geo?.lng ?? null,
     p_acc: geo?.acc ?? null,
-    p_device: detectDevice(),
+    p_device: opts?.device ?? detectDevice(),
     p_image_path: path,
     p_image_hash: hash,
+    p_offline: opts?.offline ?? false,
+    p_client_taken_at: opts?.takenAt ?? null,
   });
-  if (error) return { ok: false, reason: sayReason(error.message) };
+  if (error) return fail(error.message);
   const out = data as {
     ok?: boolean;
     reason?: string;
@@ -198,9 +231,10 @@ export async function submitOtSelfie(
     dist?: number | null;
     flagged?: boolean;
     late?: boolean;
+    offline?: boolean;
     reference?: boolean;
   } | null;
-  if (!out?.ok) return { ok: false, reason: sayReason(out?.reason ?? "unknown") };
+  if (!out?.ok) return fail(out?.reason ?? "unknown");
   return {
     ok: true,
     seq: out.seq ?? prompt.seq,
@@ -208,6 +242,45 @@ export async function submitOtSelfie(
     dist: out.dist ?? null,
     flagged: Boolean(out.flagged),
     late: Boolean(out.late),
+    offline: Boolean(out.offline),
     reference: Boolean(out.reference),
   };
+}
+
+/**
+ * อัปรูปที่ถ่ายตอนออฟไลน์ที่ค้างคิวขึ้นให้หมด (รอบที่ 376)
+ * เรียกตอนกลับมามีเน็ต/เปิดหน้า — สำเร็จหรือพ้นสภาพแล้วถึงเอาออกจากคิว
+ * เน็ตหลุด/อัปไม่ขึ้น เก็บไว้ลองรอบหน้า · คืนจำนวนที่อัปสำเร็จ
+ */
+export async function flushSelfieQueue(): Promise<number> {
+  if (!isOnline()) return 0;
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return 0;
+  const items = await listQueued();
+  let done = 0;
+  for (const it of items) {
+    const prompt: OtPrompt = {
+      id: it.promptId,
+      otId: it.otId,
+      otNo: it.otNo,
+      seq: it.seq,
+      kind: "random",
+      place: "",
+      dueAt: "",
+      deadlineAt: "",
+    };
+    const r = await submitOtSelfie(prompt, it.blob, it.geo, {
+      offline: true,
+      takenAt: it.takenAt,
+      device: it.device,
+    });
+    if (r.ok) {
+      await removeQueued(it.promptId);
+      done += 1;
+    } else if (r.code && PERMANENT.has(r.code)) {
+      await removeQueued(it.promptId); // คิวนี้พ้นสภาพแล้ว ไม่ต้องลองซ้ำ
+    }
+    // เน็ตหลุด/อัปไม่ขึ้น → คงไว้ในคิว ลองรอบหน้า
+  }
+  return done;
 }
