@@ -32,6 +32,7 @@ import { ConfirmDialog } from "./confirm-dialog";
 import { OtDialog } from "./ot-dialog";
 import { OtSelfieCapture } from "./ot-selfie-capture";
 import { OtTodayCard } from "./ot-today-card";
+import { OtMissReason } from "./ot-miss-reason";
 import { DocFiles } from "./doc-files";
 import { dueOtPrompts, hasOtConsent, promptStillOpen, type OtPrompt } from "@/lib/supabase/ot-selfie";
 import { playSelfieAlert } from "@/lib/alert-sound";
@@ -330,6 +331,9 @@ export function OtPage() {
 
   return (
     <>
+    {/* คิวที่พลาดแล้ว — ให้พนักงานบอกเหตุผลเก็บไว้ให้ผู้อนุมัติ (รอบที่ 375) */}
+    <OtMissReason lateMin={cfg.lateMin} />
+
     {/* แถบเตือนคิวสุ่มถ่ายเซลฟี่ที่ถึงเวลาแล้ว — ขึ้นทั้งจอคอมและมือถือ (รอบที่ 355) */}
     {otherPrompts.length > 0 && (
       <div className="mb-3 rounded-[14px] border border-[var(--warn)]/25 bg-[var(--warn-soft)] px-4 py-3">
