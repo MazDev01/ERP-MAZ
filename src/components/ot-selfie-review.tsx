@@ -17,13 +17,25 @@ function look(c: SelfieCheck): { dot: string; text: string; src: string } {
   if (c.state === "waiting")
     return { dot: "bg-muted-foreground/40", text: "ยังไม่ถึงเวลา", src: "" };
   if (c.state === "missed")
-    return { dot: "bg-[var(--destructive)]", text: "ไม่ได้ถ่ายภายใน 10 นาที", src: "" };
+    return {
+      dot: "bg-[var(--destructive)]",
+      text: c.missReason ? `พลาด — ${c.missReason}` : "พลาด — ไม่ได้ถ่าย",
+      src: "",
+    };
   const src = c.device === "desktop" ? "โน้ตบุ๊ก · อ้างอิง" : c.device === "mobile" ? "มือถือ" : "";
+  const adj = c.kind === "adjust" ? "ตอนปรับเวลา · " : "";
   if (c.seq === 0)
     return { dot: "bg-[var(--info)]", text: "รูปแรก · จุดตั้งต้น", src };
+  /* ถ่ายช้า — นำหน้าคำอื่น ให้ผู้อนุมัติเห็นชัด */
+  if (c.late)
+    return {
+      dot: "bg-[var(--warn)]",
+      text: `${adj}ถ่ายช้า${c.distM != null ? ` · ห่าง ${c.distM} ม.` : ""}`,
+      src,
+    };
   if (c.flagged)
-    return { dot: "bg-[var(--warn)]", text: c.distM != null ? `ห่าง ${c.distM} ม. (นอกรัศมี)` : "วัดระยะไม่ได้", src };
-  return { dot: "bg-[var(--ok)]", text: c.distM != null ? `ห่าง ${c.distM} ม.` : "ถ่ายแล้ว", src };
+    return { dot: "bg-[var(--warn)]", text: `${adj}${c.distM != null ? `ห่าง ${c.distM} ม. (นอกรัศมี)` : "วัดระยะไม่ได้"}`, src };
+  return { dot: "bg-[var(--ok)]", text: `${adj}${c.distM != null ? `ห่าง ${c.distM} ม.` : "ถ่ายแล้ว"}`, src };
 }
 
 /** กดรูปย่อแล้วเปิดดูเต็มจอ — portal ไป body กันกรอบ backdrop-filter ของโมดัลที่ครอบอยู่ */
@@ -125,18 +137,30 @@ export function OtSelfieReview({ otNo }: { otNo: string }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h4 className="text-[13px] font-semibold">สุ่มถ่ายรูประหว่างโอที</h4>
         <span
           className={`rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${
-            data.flaggedCount > 0
-              ? "bg-[var(--warn-soft)] text-[var(--warn)]"
-              : "bg-[var(--ok)]/10 text-[var(--ok)]"
+            data.shouldCheck
+              ? "bg-[var(--destructive-soft)] text-destructive"
+              : data.flaggedCount > 0
+                ? "bg-[var(--warn-soft)] text-[var(--warn)]"
+                : "bg-[var(--ok)]/10 text-[var(--ok)]"
           }`}
         >
-          {data.flaggedCount > 0 ? `ติดธง ${data.flaggedCount} ครั้ง` : "ผ่านทุกครั้ง"}
+          {data.shouldCheck
+            ? `⚠ ควรตรวจ · ${data.flaggedCount} ครั้ง`
+            : data.flaggedCount > 0
+              ? `ติดธง ${data.flaggedCount} ครั้ง`
+              : "ผ่านทุกครั้ง"}
         </span>
       </div>
+
+      {data.shouldCheck && (
+        <p className="rounded-[11px] border border-destructive/20 bg-[var(--destructive-soft)] px-3 py-2 text-[12px] leading-relaxed text-destructive">
+          คิวนี้มีพลาด/ถ่ายช้า/ติดธงรวมหลายครั้ง — ควรตรวจสอบก่อนอนุมัติ
+        </p>
+      )}
 
       {/* หมุดจุดบริษัท — เฉพาะงานแบบ office (home/site ไม่ปักหมุด กันเผยตำแหน่งส่วนตัว) */}
       {data.office && (
