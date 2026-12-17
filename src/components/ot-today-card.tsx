@@ -257,6 +257,7 @@ export function OtTodayCard({
             <ExtendPickModal
               open={extendPick !== null}
               addChips={addChips}
+              maxMin={maxExtendMin}
               pick={extendPick ?? addChips[0] ?? EXT_STEP_MIN}
               effEndMin={effEndMin}
               onPick={setExtendPick}
@@ -298,9 +299,14 @@ function fmtAddMin(min: number) {
   return `${Number.isInteger(h) ? h : h.toFixed(1)} ชม.`;
 }
 
+/* กำหนดเอง: ปรับทีละ 10 นาที ขั้นต่ำ 10 นาที จนถึงเพดาน */
+const CUSTOM_STEP = 10;
+const CUSTOM_MIN = 10;
+
 function ExtendPickModal({
   open,
   addChips,
+  maxMin,
   pick,
   effEndMin,
   onPick,
@@ -309,6 +315,7 @@ function ExtendPickModal({
 }: {
   open: boolean;
   addChips: number[];
+  maxMin: number;
   pick: number;
   effEndMin: number;
   onPick: (min: number) => void;
@@ -316,6 +323,10 @@ function ExtendPickModal({
   onConfirm: () => void;
 }) {
   const hydrated = useHydrated();
+  const [custom, setCustom] = useState(false);
+  useEffect(() => {
+    if (open) setCustom(false);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -330,6 +341,9 @@ function ExtendPickModal({
   }, [open, onCancel]);
 
   if (!open || !hydrated) return null;
+
+  const bump = (d: number) =>
+    onPick(Math.min(maxMin, Math.max(CUSTOM_MIN, pick + d)));
 
   return createPortal(
     <div
@@ -358,9 +372,12 @@ function ExtendPickModal({
               <button
                 key={m}
                 type="button"
-                onClick={() => onPick(m)}
+                onClick={() => {
+                  setCustom(false);
+                  onPick(m);
+                }}
                 className={`h-[46px] rounded-xl border text-[14px] font-semibold ${
-                  pick === m
+                  !custom && pick === m
                     ? "border-[var(--primary)] bg-[var(--accent)] text-[var(--primary)]"
                     : "border-border bg-card"
                 }`}
@@ -369,6 +386,43 @@ function ExtendPickModal({
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            onClick={() => setCustom(true)}
+            className={`h-[42px] w-full rounded-xl border text-[13.5px] font-semibold ${
+              custom
+                ? "border-[var(--primary)] bg-[var(--accent)] text-[var(--primary)]"
+                : "border-border bg-card text-muted-foreground"
+            }`}
+          >
+            กำหนดเอง
+          </button>
+          {custom && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5">
+              <button
+                type="button"
+                onClick={() => bump(-CUSTOM_STEP)}
+                disabled={pick <= CUSTOM_MIN}
+                aria-label={`ลด ${CUSTOM_STEP} นาที`}
+                className="iconbtn glass-thin size-10 shrink-0 text-[20px] font-bold disabled:opacity-40"
+              >
+                −
+              </button>
+              <div className="text-center">
+                <b className="num text-[17px]">{fmtAddMin(pick)}</b>
+                <p className="text-[11px] text-muted-foreground">ปรับทีละ {CUSTOM_STEP} นาที</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => bump(CUSTOM_STEP)}
+                disabled={pick >= maxMin}
+                aria-label={`เพิ่ม ${CUSTOM_STEP} นาที`}
+                className="iconbtn glass-thin size-10 shrink-0 text-[20px] font-bold disabled:opacity-40"
+              >
+                +
+              </button>
+            </div>
+          )}
           <div className="flex items-center justify-between rounded-xl bg-card px-3.5 py-3 text-[13px]">
             <span className="text-muted-foreground">เวลาจบใหม่</span>
             <b className="num text-[15px]">{hhmmOfMin((effEndMin + pick) % 1440)}</b>
