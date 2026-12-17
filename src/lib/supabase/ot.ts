@@ -38,11 +38,15 @@ type Row = {
   submitted_at: string;
   edited_at: string | null;
   place: string | null;
+  actual_end_min: number | null;
+  extended_end_min: number | null;
+  extend_count: number | null;
 };
 
 const COLS =
   "id, no, employee_id, work_date, start_min, end_min, hours, approved_hours, reason," +
-  " status, decision_note, decided_at, decided_by_name, undone_at, undone_why, submitted_at, edited_at, place";
+  " status, decision_note, decided_at, decided_by_name, undone_at, undone_why, submitted_at, edited_at, place," +
+  " actual_end_min, extended_end_min, extend_count";
 
 export function toOt(row: Row): OtRecord {
   return {
@@ -65,6 +69,9 @@ export function toOt(row: Row): OtRecord {
     employee: nameById(row.employee_id),
     ...(row.undone_at ? { undoneAt: stamp(row.undone_at) } : {}),
     ...(row.undone_why ? { undoneWhy: row.undone_why } : {}),
+    actualEndMin: row.actual_end_min,
+    extendedEndMin: row.extended_end_min,
+    extendCount: row.extend_count ?? 0,
   };
 }
 

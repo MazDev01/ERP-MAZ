@@ -1,0 +1,82 @@
+"use client";
+
+import { signedIn, supabase } from "./client";
+import { otIdOf } from "./ot";
+import { fetchPromptById, type OtPrompt } from "./ot-selfie";
+
+/*
+ * ฝั่งพนักงานของชุด "จบก่อนเวลา / ต่อเวลาโอที" (รอบที่ 369 หลังบ้าน · 370 หน้าจอ)
+ *
+ * ฐานข้อมูล (รอบ 369) เป็นคนยึดเวลาเซิร์ฟเวอร์ ตรวจสิทธิ์ และลงหลักฐาน ot_time_events
+ * ไฟล์นี้แค่เรียก RPC แล้วดึงคิวถ่าย kind='adjust' ที่เพิ่งสร้าง มาเปิดจอถ่ายยืนยันทันที
+ *   ot_end_early(p_ot)              — กดจบก่อนเวลา
+ *   ot_extend(p_ot, p_add, p_note)  — กดต่อเวลา
+ * ทั้งคู่คืน id ของคิวถ่าย — ถ่ายเสร็จคือหลักฐานว่าอยู่จริงตอนปรับเวลา
+ */
+
+/** ค่าตั้งของชุดปรับเวลา เท่าที่หน้าจอต้องใช้ (เพดานต่อเวลา) — ปรับได้ที่ ot_adjust_cfg */
+export async function fetchExtendMaxMin(): Promise<number> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return 120;
+  const { data, error } = await sb.rpc("ot_adjust_cfg");
+  if (error) return 120;
+  const row = Array.isArray(data) ? data[0] : data;
+  const max = Number(row?.extend_max_min);
+  return Number.isFinite(max) && max > 0 ? max : 120;
+}
+
+export type AdjustResult =
+  | { ok: true; prompt: OtPrompt | null; newEndMin: number }
+  | { ok: false; reason: string };
+
+const REASON_TH: Record<string, string> = {
+  no_account: "ยังไม่ได้ผูกบัญชีพนักงาน",
+  not_found: "ไม่พบใบโอทีนี้",
+  not_yours: "ใบนี้ไม่ใช่ของคุณ",
+  not_approved: "ใบนี้ยังไม่อนุมัติ จบก่อน/ต่อเวลาไม่ได้",
+  already_ended: "ใบนี้ปิดเวลาไปแล้ว",
+  not_started: "ยังไม่ถึงเวลาเริ่มโอที",
+  already_over: "เลยเวลาเลิกที่ขอไว้แล้ว จบก่อนเวลาไม่ได้",
+  bad_minutes: "จำนวนเวลาที่ต่อไม่ถูกต้อง",
+  over_cap: "ต่อเวลาเกินเพดานที่กำหนด",
+  too_long: "ช่วงโอทีรวมแล้วยาวเกินไป",
+  no_backend: "เชื่อมต่อฐานข้อมูลไม่ได้",
+};
+const say = (r: string, max?: number) =>
+  r === "bad_minutes" && max ? `ต่อได้ครั้งละไม่เกิน ${Math.floor(max / 60)} ชั่วโมง` : REASON_TH[r] ?? r;
+
+type RpcOut = {
+  ok?: boolean;
+  reason?: string;
+  prompt?: string | null;
+  new_end_min?: number;
+  max?: number;
+} | null;
+
+async function callAdjust(
+  fn: "ot_end_early" | "ot_extend",
+  args: Record<string, unknown>,
+): Promise<AdjustResult> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return { ok: false, reason: say("no_backend") };
+  const { data, error } = await sb.rpc(fn, args);
+  if (error) return { ok: false, reason: say(error.message) };
+  const out = data as RpcOut;
+  if (!out?.ok) return { ok: false, reason: say(out?.reason ?? "unknown", out?.max) };
+  const prompt = out.prompt ? await fetchPromptById(out.prompt) : null;
+  return { ok: true, prompt, newEndMin: out.new_end_min ?? 0 };
+}
+
+/** กดจบโอทีก่อนเวลา — ยึดเวลาเซิร์ฟเวอร์ แล้วคืนคิวถ่ายยืนยันให้เปิดกล้องต่อ */
+export async function endEarlyOt(otNo: string): Promise<AdjustResult> {
+  const id = await otIdOf(otNo);
+  if (!id) return { ok: false, reason: say("not_found") };
+  return callAdjust("ot_end_early", { p_ot: id });
+}
+
+/** กดต่อเวลาโอที addMin นาที — คืนคิวถ่ายยืนยันให้เปิดกล้องต่อ */
+export async function extendOt(otNo: string, addMin: number, note = ""): Promise<AdjustResult> {
+  const id = await otIdOf(otNo);
+  if (!id) return { ok: false, reason: say("not_found") };
+  return callAdjust("ot_extend", { p_ot: id, p_add_min: addMin, p_note: note });
+}

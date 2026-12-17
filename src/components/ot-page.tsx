@@ -16,7 +16,8 @@ import {
   type OtRecord,
   type OtStatus,
 } from "@/lib/ot-data";
-import { cancelOtRequest, useOtRecords } from "@/lib/ot-store";
+import { cancelOtRequest, refreshOt, useOtRecords } from "@/lib/ot-store";
+import { endEarlyOt, extendOt, fetchExtendMaxMin } from "@/lib/supabase/ot-adjust";
 import {
   CalendarIcon,
   CheckIcon,
@@ -139,6 +140,8 @@ export function OtPage() {
   const [prompts, setPrompts] = useState<OtPrompt[]>([]);
   const [needConsent, setNeedConsent] = useState(false);
   const [activeSelfie, setActiveSelfie] = useState<OtPrompt | null>(null);
+  /* หัวข้อจอถ่าย — ตั้งเฉพาะตอนยืนยันจบก่อน/ต่อเวลา (คิว kind='adjust') */
+  const [selfieTitle, setSelfieTitle] = useState<string | undefined>(undefined);
   const [openedFor, setOpenedFor] = useState("");
   const refreshPrompts = useRef(() => {});
   /* คิวที่เคยส่งเสียงเตือนแล้ว — กันเตือนซ้ำคิวเดิมทุกครั้งที่ดึงข้อมูล (ทุก 30 วิ) */
@@ -241,12 +244,65 @@ export function OtPage() {
       alive = false;
     };
   }, [activeId, dueId]);
+  /* เพดานต่อเวลาจาก ot_adjust_cfg — ดึงครั้งเดียว ใช้กำหนดจำนวนชิปชั่วโมง */
+  const [maxExtendMin, setMaxExtendMin] = useState(120);
+  useEffect(() => {
+    let alive = true;
+    void fetchExtendMaxMin().then((m) => {
+      if (alive) setMaxExtendMin(m);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /* กดจบก่อน/ต่อเวลา → เรียก RPC → เปิดจอถ่ายยืนยันทันทีด้วยคิวที่สร้างมา */
+  const flashFor = (msg: string) => {
+    setFlash(msg);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlash(null), 6000);
+  };
+  const runEndEarly = async () => {
+    const r = await endEarlyOt(activeId);
+    refreshOt();
+    if (!r.ok) {
+      flashFor(r.reason);
+      return;
+    }
+    if (r.prompt) {
+      setSelfieTitle("ยืนยันจบก่อนเวลา");
+      setActiveSelfie(r.prompt);
+    } else {
+      flashFor("บันทึกจบก่อนเวลาแล้ว");
+    }
+  };
+  const runExtend = async (addMin: number) => {
+    const r = await extendOt(activeId, addMin);
+    refreshOt();
+    if (!r.ok) {
+      flashFor(r.reason);
+      return;
+    }
+    if (r.prompt) {
+      setSelfieTitle(`ยืนยันต่อเวลา +${Math.round(addMin / 60)} ชม.`);
+      setActiveSelfie(r.prompt);
+    } else {
+      flashFor("ส่งคำขอต่อเวลาแล้ว");
+    }
+  };
+
   const todayCard = activeToday ? (
     <OtTodayCard
       record={activeToday}
       due={todayDue}
       review={todayReview}
-      onShoot={(p) => setActiveSelfie(p)}
+      maxExtendMin={maxExtendMin}
+      onShoot={(p) => {
+        setSelfieTitle(undefined);
+        setActiveSelfie(p);
+      }}
+      onEndEarly={() => void runEndEarly()}
+      onExtend={(addMin) => void runExtend(addMin)}
     />
   ) : null;
 
@@ -586,9 +642,12 @@ export function OtPage() {
         <OtSelfieCapture
           prompt={activeSelfie}
           needConsent={needConsent}
+          title={selfieTitle}
           onClose={() => {
             setActiveSelfie(null);
+            setSelfieTitle(undefined);
             refreshPrompts.current();
+            refreshOt();
           }}
           onDone={(r) => {
             if (r.ok) {
@@ -601,6 +660,7 @@ export function OtPage() {
               flashTimer.current = setTimeout(() => setFlash(null), 6000);
             }
             refreshPrompts.current();
+            refreshOt();
           }}
         />
       )}
@@ -679,6 +739,7 @@ function Row({ row, hit }: { row: OtRecord; hit?: boolean }) {
       </td>
       <td>
         <span className="clip">{row.reason}</span>
+        <AdjustTag row={row} />
         {/* ผู้ตัดสินไม่ได้เป็นหัวหน้าเสมอไป — ใบของบางตำแหน่งส่งถึงผู้บริหาร (ME-P17) */}
         {row.comment && <span className="why">ผู้อนุมัติ: {row.comment}</span>}
         {/* ไฟล์ที่แนบไว้ของใบนี้ — ผู้ยื่นต้องเห็นของตัวเอง (รายงานปัญหา ME-P08) */}
@@ -741,6 +802,7 @@ function MobileCard({ row, hit }: { row: OtRecord; hit?: boolean }) {
       {/* ชื่อคลาส rsn ไม่ใช่ wk — .wk ใน globals.css เป็นกริดปฏิทิน 7 ช่อง ทับกันแล้วข้อความแตกเป็นคำ ๆ (แก้ 5 ต.ค. 2569) */}
       <p className="rsn">
         {row.reason}
+        <AdjustTag row={row} />
         {row.comment && <span className="cm">ผู้อนุมัติ: {row.comment}</span>}
         <DocFiles kind="ot" no={row.id} className="cm flex flex-wrap items-center gap-1.5" />
         {row.decidedBy && (row.status === "อนุมัติแล้ว" || row.status === "ไม่อนุมัติ") && (
@@ -890,6 +952,27 @@ function DaySheet({
       </div>
     </div>,
     document.body,
+  );
+}
+
+/* ป้ายเล็กบอกว่าใบนี้จบก่อนเวลา/ต่อเวลา (ชุดปรับเวลา รอบ 370) */
+function AdjustTag({ row }: { row: OtRecord }) {
+  const ended = row.actualEndMin != null;
+  const extended = (row.extendCount ?? 0) > 0;
+  if (!ended && !extended) return null;
+  const text = ended
+    ? `จบก่อนเวลา · จบจริง ${hhmm(row.actualEndMin!)}`
+    : `ต่อเวลา · เลิก ${hhmm(row.extendedEndMin!)}`;
+  return (
+    <span
+      className="why num"
+      style={{
+        color: ended ? "var(--warning)" : "var(--primary)",
+        fontWeight: 600,
+      }}
+    >
+      {text}
+    </span>
   );
 }
 

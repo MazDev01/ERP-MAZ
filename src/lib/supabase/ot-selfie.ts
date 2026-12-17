@@ -18,11 +18,15 @@ export type OtPrompt = {
   otId: string;
   otNo: string;
   seq: number;
-  kind: "start" | "random";
+  kind: "start" | "random" | "adjust";
   place: OtPlace | "";
   dueAt: string;
   deadlineAt: string;
 };
+
+function toKind(raw: string): OtPrompt["kind"] {
+  return raw === "start" || raw === "adjust" ? raw : "random";
+}
 
 type PromptRow = {
   id: string;
@@ -76,7 +80,7 @@ export async function dueOtPrompts(): Promise<OtPrompt[]> {
         otId: r.ot_id,
         otNo: o?.no ?? "",
         seq: r.seq,
-        kind: r.kind === "start" ? "start" : "random",
+        kind: toKind(r.kind),
         place,
         dueAt: r.due_at,
         deadlineAt: r.deadline_at,
@@ -85,6 +89,33 @@ export async function dueOtPrompts(): Promise<OtPrompt[]> {
     })
     /* ยังไม่พ้นกำหนดถ่าย (กันแสดงคิวที่หมดเวลาระหว่างเปิดหน้า) */
     .filter((p) => new Date(p.deadlineAt).getTime() > now);
+}
+
+/** ดึงคิวถ่ายรูปเดียวด้วย id — ใช้เปิดจอถ่ายทันทีหลังกดจบก่อน/ต่อเวลา (คิว kind='adjust') */
+export async function fetchPromptById(promptId: string): Promise<OtPrompt | null> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return null;
+  const { data, error } = await sb
+    .from("ot_selfie_prompts")
+    .select("id, ot_id, seq, kind, due_at, deadline_at, ot_requests(no, place)")
+    .eq("id", promptId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const r = data as PromptRow;
+  const o = one(r.ot_requests);
+  const raw = o?.place;
+  const place: OtPlace | "" =
+    raw === "office" || raw === "home" || raw === "site" ? raw : "";
+  return {
+    id: r.id,
+    otId: r.ot_id,
+    otNo: o?.no ?? "",
+    seq: r.seq,
+    kind: toKind(r.kind),
+    place,
+    dueAt: r.due_at,
+    deadlineAt: r.deadline_at,
+  };
 }
 
 export type SelfieResult =
