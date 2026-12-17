@@ -17,7 +17,7 @@ import {
   type OtStatus,
 } from "@/lib/ot-data";
 import { cancelOtRequest, refreshOt, useOtRecords } from "@/lib/ot-store";
-import { endEarlyOt, extendOt, fetchExtendMaxMin } from "@/lib/supabase/ot-adjust";
+import { endEarlyOt, extendOt, fetchOtAdjustCfg, type OtAdjustCfg } from "@/lib/supabase/ot-adjust";
 import {
   CalendarIcon,
   CheckIcon,
@@ -33,7 +33,7 @@ import { OtDialog } from "./ot-dialog";
 import { OtSelfieCapture } from "./ot-selfie-capture";
 import { OtTodayCard } from "./ot-today-card";
 import { DocFiles } from "./doc-files";
-import { dueOtPrompts, hasOtConsent, type OtPrompt } from "@/lib/supabase/ot-selfie";
+import { dueOtPrompts, hasOtConsent, promptStillOpen, type OtPrompt } from "@/lib/supabase/ot-selfie";
 import { playSelfieAlert } from "@/lib/alert-sound";
 import { otIdOf } from "@/lib/supabase/ot";
 import { fetchOtSelfieMine, type MineReview } from "@/lib/supabase/ot-selfie-mine";
@@ -143,9 +143,26 @@ export function OtPage() {
   /* หัวข้อจอถ่าย — ตั้งเฉพาะตอนยืนยันจบก่อน/ต่อเวลา (คิว kind='adjust') */
   const [selfieTitle, setSelfieTitle] = useState<string | undefined>(undefined);
   const [openedFor, setOpenedFor] = useState("");
+  /* ค่าตั้งของ ot_adjust_cfg — ช่วงถ่ายช้า (lateMin) · เตือนซ้ำ (remindMin) · เพดานต่อเวลา */
+  const [cfg, setCfg] = useState<OtAdjustCfg>({ extendMaxMin: 120, lateMin: 30, remindMin: 3, flagStreak: 2 });
+  const cfgRef = useRef(cfg);
+  useEffect(() => {
+    let alive = true;
+    void fetchOtAdjustCfg().then((c) => {
+      if (!alive) return;
+      cfgRef.current = c;
+      setCfg(c);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const refreshPrompts = useRef(() => {});
   /* คิวที่เคยส่งเสียงเตือนแล้ว — กันเตือนซ้ำคิวเดิมทุกครั้งที่ดึงข้อมูล (ทุก 30 วิ) */
   const alertedPrompts = useRef<Set<string>>(new Set());
+  /* คิวที่เตือนซ้ำ "เหลือ remindMin นาที" แล้ว — เตือนครั้งเดียวต่อคิว */
+  const remindedSoon = useRef<Set<string>>(new Set());
   useEffect(() => {
     let alive = true;
     const load = async () => {
@@ -154,6 +171,21 @@ export function OtPage() {
       /* มีคิวสุ่มถึงเวลาใหม่ตอนเปิดหน้าอยู่ → เตือนด้วยเสียง (push เงียบเมื่อแอปโฟกัส) */
       if (due.some((p) => !alertedPrompts.current.has(p.id))) {
         for (const p of due) alertedPrompts.current.add(p.id);
+        playSelfieAlert();
+      }
+      /* เตือนซ้ำเมื่อเหลือ remindMin นาทีก่อนหมดหน้าต่างปกติ (ก่อนเข้าช่วงถ่ายช้า) */
+      const now = Date.now();
+      const remindMs = cfgRef.current.remindMin * 60_000;
+      if (
+        due.some((p) => {
+          const left = new Date(p.deadlineAt).getTime() - now;
+          return left > 0 && left <= remindMs && !remindedSoon.current.has(p.id);
+        })
+      ) {
+        for (const p of due) {
+          const left = new Date(p.deadlineAt).getTime() - now;
+          if (left > 0 && left <= remindMs) remindedSoon.current.add(p.id);
+        }
         playSelfieAlert();
       }
       setPrompts(due);
@@ -217,8 +249,10 @@ export function OtPage() {
       ) ?? null,
     [records, today],
   );
-  const todayDue = activeToday ? prompts.find((p) => p.otNo === activeToday.id) ?? null : null;
-  const otherPrompts = activeToday ? prompts.filter((p) => p.otNo !== activeToday.id) : prompts;
+  /* ตัดคิวที่พ้นช่วงถ่ายช้าแล้ว (เลย due เกิน lateMin) ออกจากคิวที่กดถ่ายได้ */
+  const livePrompts = prompts.filter((p) => promptStillOpen(p, cfg.lateMin));
+  const todayDue = activeToday ? livePrompts.find((p) => p.otNo === activeToday.id) ?? null : null;
+  const otherPrompts = activeToday ? livePrompts.filter((p) => p.otNo !== activeToday.id) : livePrompts;
   /* คิวที่ใกล้หมดเวลาถ่ายสุด — ใช้โชว์ตัวนับถอยหลังรวมบนหัวแถบเตือน */
   const nearestPrompt =
     otherPrompts.length > 0
@@ -244,18 +278,6 @@ export function OtPage() {
       alive = false;
     };
   }, [activeId, dueId]);
-  /* เพดานต่อเวลาจาก ot_adjust_cfg — ดึงครั้งเดียว ใช้กำหนดจำนวนชิปชั่วโมง */
-  const [maxExtendMin, setMaxExtendMin] = useState(120);
-  useEffect(() => {
-    let alive = true;
-    void fetchExtendMaxMin().then((m) => {
-      if (alive) setMaxExtendMin(m);
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
-
   /* กดจบก่อน/ต่อเวลา → เรียก RPC → เปิดจอถ่ายยืนยันทันทีด้วยคิวที่สร้างมา */
   const flashFor = (msg: string) => {
     setFlash(msg);
@@ -296,7 +318,7 @@ export function OtPage() {
       record={activeToday}
       due={todayDue}
       review={todayReview}
-      maxExtendMin={maxExtendMin}
+      maxExtendMin={cfg.extendMaxMin}
       onShoot={(p) => {
         setSelfieTitle(undefined);
         setActiveSelfie(p);
@@ -643,6 +665,7 @@ export function OtPage() {
           prompt={activeSelfie}
           needConsent={needConsent}
           title={selfieTitle}
+          lateMin={cfg.lateMin}
           onClose={() => {
             setActiveSelfie(null);
             setSelfieTitle(undefined);
@@ -652,9 +675,11 @@ export function OtPage() {
           onDone={(r) => {
             if (r.ok) {
               setFlash(
-                r.flagged
-                  ? "ส่งเซลฟี่แล้ว — รูปถูกติดธงให้ผู้อนุมัติตรวจเพิ่มเติม"
-                  : "ส่งเซลฟี่ยืนยันโอทีเรียบร้อย",
+                r.late
+                  ? "ส่งแล้ว — บันทึกว่าถ่ายช้า ผู้อนุมัติจะเห็น"
+                  : r.flagged
+                    ? "ส่งเซลฟี่แล้ว — รูปถูกติดธงให้ผู้อนุมัติตรวจเพิ่มเติม"
+                    : "ส่งเซลฟี่ยืนยันโอทีเรียบร้อย",
               );
               if (flashTimer.current) clearTimeout(flashTimer.current);
               flashTimer.current = setTimeout(() => setFlash(null), 6000);

@@ -35,6 +35,7 @@ export function OtSelfieCapture({
   prompt,
   needConsent,
   title: titleOverride,
+  lateMin = 30,
   onClose,
   onDone,
 }: {
@@ -43,6 +44,8 @@ export function OtSelfieCapture({
   needConsent: boolean;
   /** หัวข้อจอถ่าย — ใช้ตอนยืนยันจบก่อน/ต่อเวลา ("ยืนยันจบก่อนเวลา") */
   title?: string;
+  /** ถ่ายช้าได้ภายในกี่นาทีจากเวลาเตือน (จาก ot_adjust_cfg) — เลยนั้น = พลาด */
+  lateMin?: number;
   onClose: () => void;
   onDone: (r: SelfieResult) => void;
 }) {
@@ -53,7 +56,11 @@ export function OtSelfieCapture({
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const left = useCountdown(prompt.deadlineAt);
-  const expired = left <= 0;
+  /* ปลายช่วงถ่ายช้า = เวลาเตือน (due) + lateMin นาที — เลยนี้ถึงจะถือว่าพลาด */
+  const lateIso = new Date(new Date(prompt.dueAt).getTime() + lateMin * 60_000).toISOString();
+  const leftLate = useCountdown(lateIso);
+  const inLate = left <= 0 && leftLate > 0; // เลยหน้าต่างปกติแต่ยังถ่ายช้าได้
+  const expired = leftLate <= 0; // เลยช่วงถ่ายช้าแล้ว = พลาด
   const isDesktop = detectDevice() === "desktop";
 
   useEffect(() => {
@@ -190,10 +197,23 @@ export function OtSelfieCapture({
                   ใบ {prompt.otNo}
                   {prompt.place === "office" && " · ต้องอยู่ในจุดทำงานบริษัท"}
                 </span>
-                <span className={`num font-semibold ${left < 120_000 ? "text-destructive" : "text-muted-foreground"}`}>
-                  เหลือ {mmss(left)}
-                </span>
+                {inLate ? (
+                  <span className="num font-semibold text-[var(--warning)]">
+                    ถ่ายช้า · เหลือ {mmss(leftLate)}
+                  </span>
+                ) : (
+                  <span className={`num font-semibold ${left < 120_000 ? "text-destructive" : "text-muted-foreground"}`}>
+                    เหลือ {mmss(left)}
+                  </span>
+                )}
               </div>
+
+              {inLate && (
+                <p className="rounded-[11px] border border-[var(--warning)]/25 bg-[var(--warning-soft)] px-3 py-2 text-[12px] leading-relaxed text-[var(--warning)]">
+                  เลยเวลาปกติแล้ว — ถ่ายตอนนี้ยังได้ แต่จะถูกบันทึกเป็น “ถ่ายช้า” ให้ผู้อนุมัติเห็น
+                  (เลยอีก {mmss(leftLate)} ถือว่าพลาด)
+                </p>
+              )}
 
               <div className="relative -mx-4 aspect-square w-[calc(100%+2rem)] overflow-hidden bg-black">
                 {/* กล้องหน้าแบบกระจก (mirror) ให้เหมือนส่องกระจก */}
@@ -225,7 +245,13 @@ export function OtSelfieCapture({
                 disabled={phase === "sending" || expired || Boolean(camErr)}
                 onClick={shoot}
               >
-                {expired ? "หมดเวลาถ่ายแล้ว" : phase === "sending" ? "กำลังส่ง…" : "ถ่ายเซลฟี่"}
+                {expired
+                  ? "หมดเวลาถ่ายแล้ว"
+                  : phase === "sending"
+                    ? "กำลังส่ง…"
+                    : inLate
+                      ? "ถ่ายช้า (ยังส่งได้)"
+                      : "ถ่ายเซลฟี่"}
               </button>
               <p className="text-center text-[11.5px] text-muted-foreground">
                 กดครั้งเดียว ระบบเก็บภาพ ตำแหน่ง และเวลาให้พร้อมกัน
@@ -238,7 +264,9 @@ export function OtSelfieCapture({
             <div className="space-y-3 text-center">
               {result.ok ? (
                 <>
-                  <p className="text-[15px] font-bold text-[var(--ok,#16a34a)]">ส่งเซลฟี่เรียบร้อย</p>
+                  <p className="text-[15px] font-bold text-[var(--ok,#16a34a)]">
+                    {result.late ? "ส่งแล้ว — บันทึกว่าถ่ายช้า" : "ส่งเซลฟี่เรียบร้อย"}
+                  </p>
                   <p className="text-[13px] text-muted-foreground">
                     {result.seq === 0
                       ? "บันทึกเป็นรูปแรก (จุดตั้งต้น) แล้ว"
@@ -247,7 +275,12 @@ export function OtSelfieCapture({
                         : "บันทึกแล้ว (วัดระยะไม่ได้)"}
                     {result.reference && " · บันทึกเป็นรูปอ้างอิง"}
                   </p>
-                  {result.flagged && (
+                  {result.late && (
+                    <p className="rounded-[11px] border border-[var(--warning)]/25 bg-[var(--warning-soft)] px-3 py-2 text-[12.5px] text-[var(--warning)]">
+                      ถ่ายช้ากว่ากำหนด — ผู้อนุมัติจะเห็นว่าคิวนี้ถ่ายช้า
+                    </p>
+                  )}
+                  {result.flagged && !result.late && (
                     <p className="rounded-[11px] border border-[var(--warn)]/20 bg-[var(--warn-soft)] px-3 py-2 text-[12.5px] text-[var(--warn)]">
                       รูปนี้ถูกติดธงให้ผู้อนุมัติตรวจเพิ่มเติม
                     </p>
