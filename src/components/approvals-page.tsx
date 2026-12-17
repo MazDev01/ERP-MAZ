@@ -59,7 +59,7 @@ import { useMyRoles } from "@/lib/hr-link";
 import { useSearchParams } from "next/navigation";
 import { formatMinutesOfDay, minutesOfDay } from "@/lib/work-schedule";
 import { Sheet } from "./lead-dialogs";
-import { OT_MIN_HOURS, OtActualFields, useOtDecision, type OtReq } from "./ot-actual-fields";
+import { OT_MIN_HOURS, OtActualFields, OtAdjustCompare, useOtDecision, type OtReq } from "./ot-actual-fields";
 import { OtSelfieReview } from "./ot-selfie-review";
 import { SearchBox } from "./sales-ui";
 import { EyeIcon } from "./icons";
@@ -1032,6 +1032,12 @@ function RequestDialog({
         </section>
       )}
 
+      {item.kind === "ot" && item.ot && !rejecting && (
+        <div className="mt-4 border-t border-border pt-3.5">
+          <OtAdjustCompare req={item.ot} />
+        </div>
+      )}
+
       {!done && item.kind === "ot" && item.ot && !rejecting && (
         <div className="mt-4 border-t border-border pt-3.5">
           <OtActualFields d={ot} idPrefix={`appr-${item.key}`} fixed={fixedOt} />
@@ -1281,7 +1287,17 @@ function fromOt(role: Role, v: OtRecord, as: Role): Request {
     hours: v.hours,
     approvedHours: v.approvedHours,
     /* ชื่อเจ้าของใบไปด้วย — บัตรตอกที่เอามาเทียบต้องเป็นของคนที่ยื่นจริง (รายงานปัญหา APV-P01) */
-    ot: { date: v.date, startMin: v.startMin, endMin: v.endMin, hours: v.hours, role, ...(v.employee ? { owner: v.employee } : {}) },
+    ot: {
+      date: v.date,
+      startMin: v.startMin,
+      endMin: v.endMin,
+      hours: v.hours,
+      role,
+      ...(v.employee ? { owner: v.employee } : {}),
+      actualEndMin: v.actualEndMin ?? null,
+      extendedEndMin: v.extendedEndMin ?? null,
+      extendCount: v.extendCount ?? 0,
+    },
     /* "งานที่ปฏิบัติ" ที่ผู้ยื่นเขียน — ตัดสินโดยไม่อ่านไม่ได้ (รายงานปัญหา APV-P06) */
     ...(v.reason ? { note: v.reason } : {}),
     why: v.comment,
