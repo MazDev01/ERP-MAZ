@@ -14,15 +14,49 @@ import { fetchPromptById, type OtPrompt } from "./ot-selfie";
  * ทั้งคู่คืน id ของคิวถ่าย — ถ่ายเสร็จคือหลักฐานว่าอยู่จริงตอนปรับเวลา
  */
 
-/** ค่าตั้งของชุดปรับเวลา เท่าที่หน้าจอต้องใช้ (เพดานต่อเวลา) — ปรับได้ที่ ot_adjust_cfg */
-export async function fetchExtendMaxMin(): Promise<number> {
+/** ค่าตั้งของชุดปรับเวลา/เซลฟี่ เท่าที่หน้าจอต้องใช้ — ปรับได้ที่ ot_adjust_cfg */
+export type OtAdjustCfg = {
+  /** เพดานต่อเวลา (นาที) */
+  extendMaxMin: number;
+  /** ยังถ่ายช้าได้ภายในกี่นาทีจากเวลาเตือน (เลยนี้ = พลาด) */
+  lateMin: number;
+  /** เตือนซ้ำเมื่อเหลือกี่นาที */
+  remindMin: number;
+  /** พลาด/ติดธงกี่ครั้งแล้วหน้าอนุมัติขึ้น "ควรตรวจ" */
+  flagStreak: number;
+};
+
+const CFG_DEFAULT: OtAdjustCfg = { extendMaxMin: 120, lateMin: 30, remindMin: 3, flagStreak: 2 };
+
+export async function fetchOtAdjustCfg(): Promise<OtAdjustCfg> {
   const sb = supabase();
-  if (!sb || !(await signedIn())) return 120;
+  if (!sb || !(await signedIn())) return CFG_DEFAULT;
   const { data, error } = await sb.rpc("ot_adjust_cfg");
-  if (error) return 120;
+  if (error) return CFG_DEFAULT;
   const row = Array.isArray(data) ? data[0] : data;
-  const max = Number(row?.extend_max_min);
-  return Number.isFinite(max) && max > 0 ? max : 120;
+  const n = (v: unknown, d: number) => {
+    const x = Number(v);
+    return Number.isFinite(x) && x > 0 ? x : d;
+  };
+  return {
+    extendMaxMin: n(row?.extend_max_min, CFG_DEFAULT.extendMaxMin),
+    lateMin: n(row?.late_min, CFG_DEFAULT.lateMin),
+    remindMin: n(row?.remind_min, CFG_DEFAULT.remindMin),
+    flagStreak: n(row?.flag_streak, CFG_DEFAULT.flagStreak),
+  };
+}
+
+/** เพดานต่อเวลาอย่างเดียว — ทางลัดเดิม (รอบ 370) */
+export async function fetchExtendMaxMin(): Promise<number> {
+  return (await fetchOtAdjustCfg()).extendMaxMin;
+}
+
+/** บันทึกเหตุผลที่พลาดคิวถ่าย (เฉพาะคิวของตัวเองที่พลาดแล้ว) */
+export async function sendMissReason(promptId: string, reason: string): Promise<boolean> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return false;
+  const { data, error } = await sb.rpc("ot_selfie_miss_reason", { p_prompt: promptId, p_reason: reason });
+  return !error && (data as { ok?: boolean } | null)?.ok === true;
 }
 
 export type AdjustResult =

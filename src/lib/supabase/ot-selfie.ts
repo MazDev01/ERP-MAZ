@@ -68,7 +68,6 @@ export async function dueOtPrompts(): Promise<OtPrompt[]> {
     .eq("status", "open")
     .order("due_at", { ascending: true });
   if (error || !data) return [];
-  const now = Date.now();
   return (data as PromptRow[])
     .map((r) => {
       const o = one(r.ot_requests);
@@ -86,9 +85,14 @@ export async function dueOtPrompts(): Promise<OtPrompt[]> {
         deadlineAt: r.deadline_at,
       };
       return prompt;
-    })
-    /* ยังไม่พ้นกำหนดถ่าย (กันแสดงคิวที่หมดเวลาระหว่างเปิดหน้า) */
-    .filter((p) => new Date(p.deadlineAt).getTime() > now);
+    });
+  /* ไม่กรองด้วย deadline ที่นี่แล้ว — ช่วง "ถ่ายช้า" (เลย deadline แต่ยังไม่เกิน late_min)
+     ยังถ่ายได้ หน้า /ot เป็นคนตัดคิวที่พ้นช่วงถ่ายช้าออกด้วยค่า lateMin (รอบ 373) */
+}
+
+/** ยังถ่ายได้ไหม (รวมช่วงถ่ายช้า) — เลย due เกิน lateMin นาทีถือว่าพลาด */
+export function promptStillOpen(p: OtPrompt, lateMin: number): boolean {
+  return new Date(p.dueAt).getTime() + lateMin * 60_000 > Date.now();
 }
 
 /** ดึงคิวถ่ายรูปเดียวด้วย id — ใช้เปิดจอถ่ายทันทีหลังกดจบก่อน/ต่อเวลา (คิว kind='adjust') */
@@ -119,7 +123,7 @@ export async function fetchPromptById(promptId: string): Promise<OtPrompt | null
 }
 
 export type SelfieResult =
-  | { ok: true; seq: number; geo: string; dist: number | null; flagged: boolean; reference: boolean }
+  | { ok: true; seq: number; geo: string; dist: number | null; flagged: boolean; late: boolean; reference: boolean }
   | { ok: false; reason: string };
 
 const REASON_TH: Record<string, string> = {
@@ -128,7 +132,7 @@ const REASON_TH: Record<string, string> = {
   not_yours: "คิวถ่ายนี้ไม่ใช่ของคุณ",
   already: "คิวนี้ถ่ายไปแล้ว",
   not_yet: "ยังไม่ถึงเวลาถ่าย",
-  too_late: "เลยกำหนด 10 นาทีแล้ว — ถือว่าพลาดรอบนี้",
+  too_late: "เลยช่วงถ่ายช้าแล้ว — ถือว่าพลาดรอบนี้",
   fake_acc: "ความแม่นยำพิกัดผิดปกติ ลองใหม่อีกครั้ง",
   no_backend: "เชื่อมต่อฐานข้อมูลไม่ได้",
   upload_failed: "อัปโหลดรูปไม่สำเร็จ ลองใหม่อีกครั้ง",
@@ -193,6 +197,7 @@ export async function submitOtSelfie(
     geo?: string;
     dist?: number | null;
     flagged?: boolean;
+    late?: boolean;
     reference?: boolean;
   } | null;
   if (!out?.ok) return { ok: false, reason: sayReason(out?.reason ?? "unknown") };
@@ -202,6 +207,7 @@ export async function submitOtSelfie(
     geo: out.geo ?? "",
     dist: out.dist ?? null,
     flagged: Boolean(out.flagged),
+    late: Boolean(out.late),
     reference: Boolean(out.reference),
   };
 }
