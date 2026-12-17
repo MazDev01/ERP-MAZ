@@ -59,6 +59,45 @@ export async function sendMissReason(promptId: string, reason: string): Promise<
   return !error && (data as { ok?: boolean } | null)?.ok === true;
 }
 
+export type MissedPrompt = { id: string; otNo: string; seq: number; dueAt: string };
+
+type MissRow = {
+  id: string;
+  seq: number;
+  due_at: string;
+  miss_reason: string | null;
+  ot_requests: { no: string } | { no: string }[] | null;
+};
+
+/** คิวถ่ายของตัวเองที่ "พลาด" (เลย due+lateMin ไม่มีรูป) และยังไม่ได้ใส่เหตุผล */
+export async function missedPromptsNeedingReason(lateMin: number): Promise<MissedPrompt[]> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return [];
+  const { data, error } = await sb
+    .from("ot_selfie_prompts")
+    .select("id, seq, due_at, status, miss_reason, ot_requests(no)")
+    .in("status", ["open", "missed"])
+    .order("due_at", { ascending: true });
+  if (error || !data) return [];
+  const now = Date.now();
+  const cut = lateMin * 60_000;
+  /* พลาดจริง = เลยช่วงถ่ายช้า และยังไม่พิมพ์เหตุผล */
+  const past = (data as (MissRow & { status: string })[]).filter(
+    (r) => !r.miss_reason && new Date(r.due_at).getTime() + cut < now,
+  );
+  if (past.length === 0) return [];
+  /* ตัดคิวที่มีรูปแล้วออก (ถ่ายทันช่วงถ่ายช้า) */
+  const ids = past.map((r) => r.id);
+  const { data: shots } = await sb.from("ot_selfie_shots").select("prompt_id").in("prompt_id", ids);
+  const hasShot = new Set((shots ?? []).map((s: { prompt_id: string }) => s.prompt_id));
+  return past
+    .filter((r) => !hasShot.has(r.id))
+    .map((r) => {
+      const o = Array.isArray(r.ot_requests) ? r.ot_requests[0] : r.ot_requests;
+      return { id: r.id, otNo: o?.no ?? "", seq: r.seq, dueAt: r.due_at };
+    });
+}
+
 export type AdjustResult =
   | { ok: true; prompt: OtPrompt | null; newEndMin: number }
   | { ok: false; reason: string };
