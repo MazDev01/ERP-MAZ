@@ -183,6 +183,10 @@ export function useCeoRequests(): Item[] {
               role: from,
               /* บัตรตอกที่เอามาเทียบต้องเป็นของเจ้าของใบ (รายงานปัญหา APV-P01) */
               ...(v.employee ? { owner: v.employee } : {}),
+              /* จบก่อน/ต่อเวลา — หน้าอนุมัติแสดงคู่เวลาที่ขอ vs จบจริง (รอบ 371) */
+              actualEndMin: v.actualEndMin ?? null,
+              extendedEndMin: v.extendedEndMin ?? null,
+              extendCount: v.extendCount ?? 0,
             },
           });
         }

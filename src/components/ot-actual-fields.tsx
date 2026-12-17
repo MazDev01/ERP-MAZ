@@ -34,7 +34,54 @@ export type OtReq = {
    * ทำให้เทียบกับบัตรตอกของคนอื่น ชื่อจึงเป็นทางชี้ตัวคนที่ถูกต้องกว่า
    */
   owner?: string;
+  /** นาทีของวันที่พนักงานกด "จบก่อนเวลา" (null = ไม่ได้จบก่อน) — ชุดปรับเวลา รอบ 369/371 */
+  actualEndMin?: number | null;
+  /** นาทีเวลาเลิกใหม่หลัง "ต่อเวลา" (null = ไม่เคยต่อ) */
+  extendedEndMin?: number | null;
+  /** จำนวนครั้งที่ต่อเวลา */
+  extendCount?: number;
 };
+
+function hhmm(min: number) {
+  const h = Math.floor(min / 60) % 24;
+  return `${String(h).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+}
+
+/**
+ * เทียบเวลา "ขอ vs ทำจริง" ของใบที่พนักงานกดจบก่อน/ต่อเวลา (รอบที่ 371)
+ * โชว์คู่กับเวลาตอกบัตร (OtActualFields) และรูปสุดท้าย (OtSelfieReview) ในหน้าอนุมัติ
+ */
+export function OtAdjustCompare({ req }: { req: OtReq }) {
+  const ended = req.actualEndMin != null;
+  const extended = (req.extendCount ?? 0) > 0;
+  if (!ended && !extended) return null;
+  return (
+    <div className="grid grid-cols-2 gap-2 text-[12.5px]">
+      <div className="rounded-[11px] border border-border bg-[var(--muted)]/40 px-3 py-2">
+        <span className="block text-muted-foreground">เวลาที่ขอ</span>
+        <b className="num text-[15px] font-bold">
+          {hhmm(req.startMin)}–{hhmm(req.endMin)}
+        </b>
+        <span className="num block text-muted-foreground">{req.hours.toFixed(2)} ชม.</span>
+      </div>
+      {ended ? (
+        <div className="rounded-[11px] border border-[var(--warning)]/30 bg-[var(--warning-soft)] px-3 py-2">
+          <span className="block text-muted-foreground">เวลาจบจริง</span>
+          <b className="num text-[15px] font-bold text-[var(--warning)]">{hhmm(req.actualEndMin!)}</b>
+          <span className="block text-muted-foreground">กดจบก่อนเวลา</span>
+        </div>
+      ) : (
+        <div className="rounded-[11px] border border-[var(--primary)]/30 bg-[var(--accent)] px-3 py-2">
+          <span className="block text-muted-foreground">ต่อเวลา · เลิกใหม่</span>
+          <b className="num text-[15px] font-bold text-[var(--primary)]">
+            {hhmm(req.extendedEndMin ?? req.endMin)}
+          </b>
+          <span className="block text-muted-foreground">ต่อ {req.extendCount} ครั้ง</span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export type OtDecision = ReturnType<typeof useOtDecision>;
 
