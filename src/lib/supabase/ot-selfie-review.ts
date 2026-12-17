@@ -28,6 +28,9 @@ export type SelfieReview = {
   photoUrl: string | null;
   checks: SelfieCheck[];
   flaggedCount: number;
+  /* จุดบริษัทสำหรับวาดหมุด — มีเฉพาะงานแบบ office เท่านั้น (รอบ 367)
+     งาน home/site เป็น null เพราะหมุดคือพิกัดส่วนตัวของพนักงาน */
+  office: { lat: number; lng: number; radius: number } | null;
 };
 
 type Row = {
@@ -45,6 +48,9 @@ type Row = {
   flag_reason: string | null;
   image_path: string | null;
   photo_path: string | null;
+  office_lat: number | null;
+  office_lng: number | null;
+  office_radius_m: number | null;
 };
 
 const URL_TTL = 3600;
@@ -56,7 +62,14 @@ export async function fetchOtSelfieReview(otId: string): Promise<SelfieReview | 
   const { data, error } = await sb.rpc("ot_selfie_review", { p_ot: otId });
   if (error || !data) return null;
   const rows = data as Row[];
-  if (rows.length === 0) return { photoUrl: null, checks: [], flaggedCount: 0 };
+  if (rows.length === 0) return { photoUrl: null, checks: [], flaggedCount: 0, office: null };
+
+  /* จุดบริษัท — มีค่าเฉพาะใบ office (ทุกแถวค่าเดียวกัน) · null = งานบ้าน/หน้างาน ไม่ปักหมุด */
+  const o0 = rows[0];
+  const office =
+    o0.office_lat != null && o0.office_lng != null && o0.office_radius_m != null
+      ? { lat: Number(o0.office_lat), lng: Number(o0.office_lng), radius: Number(o0.office_radius_m) }
+      : null;
 
   /* เซ็นลิงก์รูปโปรไฟล์ครั้งเดียว + ลิงก์เซลฟี่แต่ละรูปเป็นชุด */
   const photoPath = rows[0].photo_path || "";
@@ -98,5 +111,6 @@ export async function fetchOtSelfieReview(otId: string): Promise<SelfieReview | 
     photoUrl,
     checks,
     flaggedCount: checks.filter((c) => c.flagged || c.state === "missed").length,
+    office,
   };
 }
