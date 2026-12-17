@@ -47,6 +47,12 @@ create policy ot_time_events_read_own on public.ot_time_events
     select 1 from public.ot_requests o
      where o.id = ot_id and o.employee_id = public.my_employee_id()));
 grant select on public.ot_time_events to authenticated;
+/* อยู่ในชุดสำรอง → บัญชีอ่านอย่างเดียวของงานสำรองต้องอ่านได้ */
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'backup_reader') then
+    grant select on public.ot_time_events to backup_reader;
+  end if;
+end $$;
 
 -- ─── 3) อนุญาตคิวถ่าย kind='adjust' (เซลฟี่ตอนกดจบ/ต่อเวลา) ────────
 alter table public.ot_selfie_prompts drop constraint ot_selfie_prompts_kind_check;
