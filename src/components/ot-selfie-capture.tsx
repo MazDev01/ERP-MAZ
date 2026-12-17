@@ -14,6 +14,7 @@ import {
   type SelfieResult,
 } from "@/lib/supabase/ot-selfie";
 import { enqueueShot } from "@/lib/supabase/ot-selfie-queue";
+import type { AdjustResult } from "@/lib/supabase/ot-adjust";
 import { CloseIcon } from "./icons";
 
 /** นับเวลาที่เหลือก่อนหมดกำหนดถ่าย (มิลลิวินาที) */
@@ -38,6 +39,7 @@ export function OtSelfieCapture({
   needConsent,
   title: titleOverride,
   lateMin = 30,
+  beginAdjust,
   onClose,
   onDone,
 }: {
@@ -48,6 +50,12 @@ export function OtSelfieCapture({
   title?: string;
   /** ถ่ายช้าได้ภายในกี่นาทีจากเวลาเตือน (จาก ot_adjust_cfg) — เลยนั้น = พลาด */
   lateMin?: number;
+  /*
+   * โหมดปรับเวลา (จบก่อน/ต่อเวลา) — ถ้าส่งมา จะยังไม่ปิด/ต่อเวลาตอนเปิดกล้อง
+   * กดชัตเตอร์ถ่ายจริงเท่านั้นถึงเรียกตัวนี้ (ปิด/ต่อเวลาจริง) แล้วอัปรูปยืนยันทันที
+   * ปิดกล้อง/กดพลาดก่อนถ่าย = ไม่เกิดอะไรเลย (กันกดพลาดของที่ย้อนไม่ได้ ตาม mockup)
+   */
+  beginAdjust?: () => Promise<AdjustResult>;
   onClose: () => void;
   onDone: (r: SelfieResult) => void;
 }) {
@@ -64,6 +72,8 @@ export function OtSelfieCapture({
   const inLate = left <= 0 && leftLate > 0; // เลยหน้าต่างปกติแต่ยังถ่ายช้าได้
   const expired = leftLate <= 0; // เลยช่วงถ่ายช้าแล้ว = พลาด
   const isDesktop = detectDevice() === "desktop";
+  /* โหมดปรับเวลา — ไม่มีนับถอยหลัง/ถ่ายช้า/ออฟไลน์ (ต้องมีเน็ตแล้วถ่ายเดี๋ยวนั้น) */
+  const adjustMode = Boolean(beginAdjust);
   /* สถานะเน็ต — ออฟไลน์ถ่ายเก็บไว้ก่อนได้ (เซิร์ฟเวอร์คุมกติกา 2 ชม. ตอนอัป รอบ 376) */
   const [online, setOnline] = useState(true);
 
@@ -169,7 +179,21 @@ export function OtSelfieCapture({
     };
 
     let r: SelfieResult;
-    if (!isOnline()) {
+    if (beginAdjust) {
+      /* โหมดปรับเวลา: กดชัตเตอร์แล้วถึง "ค่อย" ปิด/ต่อเวลาจริง แล้วอัปรูปยืนยันทันที — ต้องมีเน็ต */
+      if (!isOnline()) {
+        r = { ok: false, reason: "ต้องมีเน็ตตอนจบก่อน/ต่อเวลา ลองใหม่เมื่อมีสัญญาณ", code: "offline_adjust" };
+      } else {
+        const started = await beginAdjust();
+        if (!started.ok) {
+          r = { ok: false, reason: started.reason, code: "adjust_failed" };
+        } else if (started.prompt) {
+          r = await submitOtSelfie(started.prompt, blob, geo);
+        } else {
+          r = { ok: false, reason: "ไม่พบคิวถ่ายหลังปรับเวลา ลองใหม่อีกครั้ง", code: "no_prompt" };
+        }
+      }
+    } else if (!isOnline()) {
       r = await queueIt();
     } else {
       r = await submitOtSelfie(prompt, blob, geo);
@@ -240,9 +264,11 @@ export function OtSelfieCapture({
               <div className="flex items-center justify-between text-[12.5px]">
                 <span className="text-muted-foreground">
                   ใบ {prompt.otNo}
-                  {prompt.place === "office" && " · ต้องอยู่ในจุดทำงานบริษัท"}
+                  {!adjustMode && prompt.place === "office" && " · ต้องอยู่ในจุดทำงานบริษัท"}
                 </span>
-                {inLate ? (
+                {adjustMode ? (
+                  <span className="font-semibold text-[var(--primary)]">ถ่ายเพื่อยืนยันเวลา</span>
+                ) : inLate ? (
                   <span className="num font-semibold text-[var(--warning)]">
                     ถ่ายช้า · เหลือ {mmss(leftLate)}
                   </span>
@@ -255,12 +281,13 @@ export function OtSelfieCapture({
 
               {!online && (
                 <p className="rounded-[11px] border border-[var(--warn)]/25 bg-[var(--warn-soft)] px-3 py-2 text-[12px] leading-relaxed text-[var(--warn)]">
-                  ตอนนี้ไม่มีเน็ต — ถ่ายเก็บไว้ก่อนได้ ระบบจะอัปขึ้นให้เมื่อกลับมามีเน็ต
-                  ต้องอัปภายใน 2 ชม. หลังจบโอที · รูปออฟไลน์จะถูกติดธงให้ผู้อนุมัติตรวจ
+                  {adjustMode
+                    ? "ตอนนี้ไม่มีเน็ต — จบก่อน/ต่อเวลาต้องมีเน็ต ถ่ายยืนยันตอนนี้ไม่ได้ ลองใหม่เมื่อมีสัญญาณ"
+                    : "ตอนนี้ไม่มีเน็ต — ถ่ายเก็บไว้ก่อนได้ ระบบจะอัปขึ้นให้เมื่อกลับมามีเน็ต ต้องอัปภายใน 2 ชม. หลังจบโอที · รูปออฟไลน์จะถูกติดธงให้ผู้อนุมัติตรวจ"}
                 </p>
               )}
 
-              {online && inLate && (
+              {!adjustMode && online && inLate && (
                 <p className="rounded-[11px] border border-[var(--warning)]/25 bg-[var(--warning-soft)] px-3 py-2 text-[12px] leading-relaxed text-[var(--warning)]">
                   เลยเวลาปกติแล้ว — ถ่ายตอนนี้ยังได้ แต่จะถูกบันทึกเป็น “ถ่ายช้า” ให้ผู้อนุมัติเห็น
                   (เลยอีก {mmss(leftLate)} ถือว่าพลาด)
@@ -294,19 +321,27 @@ export function OtSelfieCapture({
               <button
                 type="button"
                 className="btn solid btn-solid w-full justify-center"
-                /* ออฟไลน์: เลยหน้าต่างก็ยังถ่ายเก็บไว้ได้ เซิร์ฟเวอร์คุมกติกา 2 ชม. ตอนอัป */
-                disabled={phase === "sending" || (online && expired) || Boolean(camErr)}
+                /* ออฟไลน์: เลยหน้าต่างก็ยังถ่ายเก็บไว้ได้ เซิร์ฟเวอร์คุมกติกา 2 ชม. ตอนอัป
+                   โหมดปรับเวลา: ต้องมีเน็ตถึงกดได้ (ปิด/ต่อเวลาเกิดตอนนี้) */
+                disabled={
+                  phase === "sending" ||
+                  (!adjustMode && online && expired) ||
+                  (adjustMode && !online) ||
+                  Boolean(camErr)
+                }
                 onClick={shoot}
               >
-                {online && expired
-                  ? "หมดเวลาถ่ายแล้ว"
-                  : phase === "sending"
-                    ? "กำลังส่ง…"
-                    : !online
-                      ? "ถ่ายเก็บไว้ (ออฟไลน์)"
-                      : inLate
-                        ? "ถ่ายช้า (ยังส่งได้)"
-                        : "ถ่ายเซลฟี่"}
+                {phase === "sending"
+                  ? "กำลังส่ง…"
+                  : adjustMode
+                    ? "ถ่ายรูปยืนยัน"
+                    : online && expired
+                      ? "หมดเวลาถ่ายแล้ว"
+                      : !online
+                        ? "ถ่ายเก็บไว้ (ออฟไลน์)"
+                        : inLate
+                          ? "ถ่ายช้า (ยังส่งได้)"
+                          : "ถ่ายเซลฟี่"}
               </button>
               <p className="text-center text-[11.5px] text-muted-foreground">
                 กดครั้งเดียว ระบบเก็บภาพ ตำแหน่ง และเวลาให้พร้อมกัน
