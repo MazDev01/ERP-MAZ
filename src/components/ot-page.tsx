@@ -150,6 +150,11 @@ export function OtPage() {
   const [activeSelfie, setActiveSelfie] = useState<OtPrompt | null>(null);
   /* หัวข้อจอถ่าย — ตั้งเฉพาะตอนยืนยันจบก่อน/ต่อเวลา (คิว kind='adjust') */
   const [selfieTitle, setSelfieTitle] = useState<string | undefined>(undefined);
+  /*
+   * โหมดปรับเวลา (จบก่อน/ต่อเวลา) — กดปุ่มแล้ว "แค่เปิดกล้อง" ยังไม่ปิด/ต่อเวลา
+   * ปิด/ต่อเวลาจริงเกิดตอนกดชัตเตอร์ถ่าย (ดู beginAdjust) ปิดกล้องก่อน = ไม่เกิดอะไร
+   */
+  const [adjust, setAdjust] = useState<{ kind: "end" | "ext"; addMin: number; title: string } | null>(null);
   const [openedFor, setOpenedFor] = useState("");
   /* ค่าตั้งของ ot_adjust_cfg — ช่วงถ่ายช้า (lateMin) · เตือนซ้ำ (remindMin) · เพดานต่อเวลา */
   const [cfg, setCfg] = useState<OtAdjustCfg>({ extendMaxMin: 120, lateMin: 30, remindMin: 3, flagStreak: 2 });
@@ -314,40 +319,18 @@ export function OtPage() {
       alive = false;
     };
   }, [activeId, dueId]);
-  /* กดจบก่อน/ต่อเวลา → เรียก RPC → เปิดจอถ่ายยืนยันทันทีด้วยคิวที่สร้างมา */
   const flashFor = (msg: string) => {
     setFlash(msg);
     if (flashTimer.current) clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setFlash(null), 6000);
   };
-  const runEndEarly = async () => {
-    const r = await endEarlyOt(activeId);
-    refreshOt();
-    if (!r.ok) {
-      flashFor(r.reason);
-      return;
-    }
-    if (r.prompt) {
-      setSelfieTitle("ยืนยันจบก่อนเวลา");
-      setActiveSelfie(r.prompt);
-    } else {
-      flashFor("บันทึกจบก่อนเวลาแล้ว");
-    }
-  };
-  const runExtend = async (addMin: number) => {
-    const r = await extendOt(activeId, addMin);
-    refreshOt();
-    if (!r.ok) {
-      flashFor(r.reason);
-      return;
-    }
-    if (r.prompt) {
-      setSelfieTitle(`ยืนยันต่อเวลา +${Math.round(addMin / 60)} ชม.`);
-      setActiveSelfie(r.prompt);
-    } else {
-      flashFor("ส่งคำขอต่อเวลาแล้ว");
-    }
-  };
+  /*
+   * กดจบก่อน/ต่อเวลา = แค่เปิดกล้อง (ยังไม่เขียนอะไร) — ตาม mockup และกันกดพลาด
+   * การปิด/ต่อเวลาจริงอยู่ที่ beginAdjust ซึ่งถูกเรียกตอนกดชัตเตอร์ถ่ายเท่านั้น
+   */
+  const openEndEarly = () => setAdjust({ kind: "end", addMin: 0, title: "ยืนยันจบก่อนเวลา" });
+  const openExtend = (addMin: number) =>
+    setAdjust({ kind: "ext", addMin, title: `ยืนยันต่อเวลา +${Math.round(addMin / 60)} ชม.` });
 
   const todayCard = activeToday ? (
     <OtTodayCard
@@ -359,8 +342,8 @@ export function OtPage() {
         setSelfieTitle(undefined);
         setActiveSelfie(p);
       }}
-      onEndEarly={() => void runEndEarly()}
-      onExtend={(addMin) => void runExtend(addMin)}
+      onEndEarly={openEndEarly}
+      onExtend={openExtend}
     />
   ) : null;
 
@@ -748,6 +731,44 @@ export function OtPage() {
             }
             refreshPrompts.current();
             refreshQueue.current();
+            refreshOt();
+          }}
+        />
+      )}
+
+      {/* จบก่อน/ต่อเวลา — เปิดกล้องก่อน ค่อยปิด/ต่อเวลาจริงตอนกดถ่าย (beginAdjust) */}
+      {adjust && activeToday && (
+        <OtSelfieCapture
+          prompt={{
+            id: "",
+            otId: "",
+            otNo: activeToday.id,
+            seq: -1,
+            kind: "adjust",
+            place: activeToday.place ?? "",
+            dueAt: new Date().toISOString(),
+            deadlineAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+          }}
+          needConsent={needConsent}
+          title={adjust.title}
+          lateMin={cfg.lateMin}
+          beginAdjust={() =>
+            adjust.kind === "end" ? endEarlyOt(activeId) : extendOt(activeId, adjust.addMin)
+          }
+          onClose={() => {
+            setAdjust(null);
+            refreshPrompts.current();
+            refreshOt();
+          }}
+          onDone={(r) => {
+            if (r.ok) {
+              flashFor(
+                adjust.kind === "end"
+                  ? "บันทึกจบก่อนเวลาแล้ว — ส่งให้ผู้อนุมัติตรวจชั่วโมงจริง"
+                  : "ต่อเวลาเรียบร้อย — ถ่ายยืนยันแล้ว",
+              );
+            }
+            refreshPrompts.current();
             refreshOt();
           }}
         />
