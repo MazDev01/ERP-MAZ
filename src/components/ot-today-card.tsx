@@ -215,7 +215,7 @@ export function OtTodayCard({
           </div>
         ) : canAdjust ? (
           <div className="rounded-xl bg-[var(--muted)]/40 p-3">
-            <div className="mb-2.5 flex items-center justify-between text-[12.5px] text-muted-foreground">
+            <div className="mb-2.5 flex items-center justify-between text-[12.5px] text-muted-foreground sm:max-w-[440px]">
               <span>
                 เวลาจบ{extended ? "ที่ต่อไว้" : "ตามที่ขอ"}{" "}
                 <b className="num text-foreground">{hhmmOfMin(effEndMin)}</b>
@@ -226,7 +226,8 @@ export function OtTodayCard({
             </div>
 
             {extendPick === null ? (
-              <>
+              /* จำกัดความกว้างปุ่มบนเดสก์ท็อป ไม่ให้ยืดเต็มการ์ด (มือถือ <640px คงเดิม) */
+              <div className="sm:max-w-[440px]">
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" className="btn h-[42px] text-[13.5px]" onClick={onEndEarly}>
                     จบก่อนเวลา
@@ -242,10 +243,10 @@ export function OtTodayCard({
                 <p className="mt-2 text-center text-[11.5px] text-[var(--faint,var(--muted-foreground))]">
                   กดแล้วจะเปิดกล้องให้ถ่ายเซลฟี่ยืนยันเวลาทันที
                 </p>
-              </>
+              </div>
             ) : (
               /* ตัวเลือกต่อเวลา — เลือกจำนวนชั่วโมงแล้วยืนยัน */
-              <div className="space-y-2.5">
+              <div className="space-y-2.5 sm:max-w-[440px]">
                 <p className="text-[12.5px] font-medium">ต่ออีกกี่ชั่วโมง?</p>
                 <div className="flex gap-2">
                   {hourChips.map((h) => (
