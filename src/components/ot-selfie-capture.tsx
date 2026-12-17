@@ -34,12 +34,15 @@ type Phase = "consent" | "camera" | "sending" | "done";
 export function OtSelfieCapture({
   prompt,
   needConsent,
+  title: titleOverride,
   onClose,
   onDone,
 }: {
   prompt: OtPrompt;
   /** ยังไม่เคยยอมรับ PDPA — ต้องผ่านหน้ายินยอมก่อน */
   needConsent: boolean;
+  /** หัวข้อจอถ่าย — ใช้ตอนยืนยันจบก่อน/ต่อเวลา ("ยืนยันจบก่อนเวลา") */
+  title?: string;
   onClose: () => void;
   onDone: (r: SelfieResult) => void;
 }) {
@@ -130,7 +133,8 @@ export function OtSelfieCapture({
 
   if (!hydrated) return null;
 
-  const title = prompt.seq === 0 ? "ถ่ายเซลฟี่เริ่มโอที (รูปแรก)" : "ถ่ายเซลฟี่ยืนยัน";
+  const title =
+    titleOverride ?? (prompt.seq === 0 ? "ถ่ายเซลฟี่เริ่มโอที (รูปแรก)" : "ถ่ายเซลฟี่ยืนยัน");
 
   return createPortal(
     <div

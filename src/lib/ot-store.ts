@@ -55,6 +55,11 @@ export function useOtRecords() {
   return store.use();
 }
 
+/** ดึงใบโอทีใหม่จากฐานข้อมูล — ใช้หลังกดจบก่อน/ต่อเวลา ให้การ์ดอัปเดตเวลาจบ */
+export function refreshOt() {
+  store.refresh();
+}
+
 export async function addOtRequest(input: {
   date: string;
   startMin: number;

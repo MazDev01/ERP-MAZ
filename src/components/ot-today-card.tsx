@@ -78,19 +78,53 @@ export function OtTodayCard({
   record,
   due,
   review,
+  maxExtendMin,
   onShoot,
+  onEndEarly,
+  onExtend,
 }: {
   record: OtRecord;
   due: OtPrompt | null;
   review: MineReview | null;
+  /** เพดานต่อเวลา (นาที) จาก ot_adjust_cfg — กำหนดจำนวนชิปชั่วโมง */
+  maxExtendMin: number;
   onShoot: (p: OtPrompt) => void;
+  /** กด "จบก่อนเวลา" — พ่อแม่เรียก RPC แล้วเปิดจอถ่ายยืนยัน */
+  onEndEarly: () => void;
+  /** กด "ต่อเวลา" addMin นาที */
+  onExtend: (addMin: number) => void;
 }) {
+  /* เดินนาฬิกาเองทุก 30 วิ ให้ "ทำไปแล้ว" และสถานะกำลังทำ/เลิกแล้วอัปเดตเอง */
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  /* เลือกจำนวนชั่วโมงต่อเวลาแบบในการ์ด (null = ยังไม่เปิดตัวเลือก) */
+  const [extendPick, setExtendPick] = useState<number | null>(null);
+
   const nowMin = (() => {
     const n = bkkNow();
     return n.getHours() * 60 + n.getMinutes();
   })();
-  const working = nowMin >= record.startMin && nowMin < record.endMin;
-  const statusLabel = working ? "กำลังทำ" : record.status;
+  /* เวลาเลิกที่ใช้จริง = ที่ต่อไว้ ถ้ามี ไม่งั้นเวลาที่ขอ */
+  const effEndMin =
+    record.extendedEndMin != null && record.extendedEndMin > record.startMin
+      ? record.extendedEndMin
+      : record.endMin;
+  const ended = record.actualEndMin != null;
+  const extended = (record.extendCount ?? 0) > 0;
+  const approved = record.status === "อนุมัติแล้ว";
+  const inWindow = nowMin >= record.startMin && nowMin < effEndMin;
+  /* แถวปุ่มจบ/ต่อ — เฉพาะใบที่อนุมัติแล้ว ยังไม่ปิดเวลา และอยู่ในช่วงโอทีจริง */
+  const canAdjust = approved && !ended && inWindow;
+  const elapsedMin = Math.max(0, nowMin - record.startMin);
+  const hourChips = Array.from(
+    { length: Math.max(1, Math.floor(maxExtendMin / 60)) },
+    (_, i) => i + 1,
+  );
+  const working = inWindow && !ended;
+  const statusLabel = ended ? "จบแล้ว" : working ? "กำลังทำ" : record.status;
   const statusDot = working ? "var(--success)" : STATUS_DOT[record.status];
   const placeLabel = record.place ? OT_PLACE[record.place].label : "";
 
@@ -163,6 +197,96 @@ export function OtTodayCard({
             ระบบจะสุ่มให้ถ่ายเซลฟี่ยืนยันระหว่างทำโอที — ถ่ายภายใน 10 นาทีที่เตือน
           </p>
         )}
+
+        {/* ── ชุดจบก่อน/ต่อเวลา (รอบที่ 370) ── */}
+        {ended ? (
+          <div className="flex items-start gap-2.5 rounded-xl bg-[var(--success-soft)] px-3.5 py-3">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" className="mt-0.5 shrink-0">
+              <circle cx="12" cy="12" r="10" fill="var(--success)" />
+              <path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <div className="text-[12.5px] leading-relaxed">
+              <b className="text-[14px] font-semibold text-[var(--success)]">บันทึกจบก่อนเวลาแล้ว</b>
+              <p className="num mt-0.5">
+                จบจริง {hhmmOfMin(record.actualEndMin!)} · ขอไว้ถึง {hhmmOfMin(record.endMin)}
+              </p>
+              <p className="mt-0.5 text-muted-foreground">ส่งให้ผู้อนุมัติตรวจชั่วโมงจริงแล้ว</p>
+            </div>
+          </div>
+        ) : canAdjust ? (
+          <div className="rounded-xl bg-[var(--muted)]/40 p-3">
+            <div className="mb-2.5 flex items-center justify-between text-[12.5px] text-muted-foreground">
+              <span>
+                เวลาจบ{extended ? "ที่ต่อไว้" : "ตามที่ขอ"}{" "}
+                <b className="num text-foreground">{hhmmOfMin(effEndMin)}</b>
+              </span>
+              <span className="num">
+                ทำไปแล้ว <b className="text-foreground">{Math.floor(elapsedMin / 60)}:{String(elapsedMin % 60).padStart(2, "0")}</b> ชม.
+              </span>
+            </div>
+
+            {extendPick === null ? (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" className="btn h-[42px] text-[13.5px]" onClick={onEndEarly}>
+                    จบก่อนเวลา
+                  </button>
+                  <button
+                    type="button"
+                    className="btn solid btn-solid h-[42px] text-[13.5px]"
+                    onClick={() => setExtendPick(hourChips[0] ?? 1)}
+                  >
+                    ต่อเวลา
+                  </button>
+                </div>
+                <p className="mt-2 text-center text-[11.5px] text-[var(--faint,var(--muted-foreground))]">
+                  กดแล้วจะเปิดกล้องให้ถ่ายเซลฟี่ยืนยันเวลาทันที
+                </p>
+              </>
+            ) : (
+              /* ตัวเลือกต่อเวลา — เลือกจำนวนชั่วโมงแล้วยืนยัน */
+              <div className="space-y-2.5">
+                <p className="text-[12.5px] font-medium">ต่ออีกกี่ชั่วโมง?</p>
+                <div className="flex gap-2">
+                  {hourChips.map((h) => (
+                    <button
+                      key={h}
+                      type="button"
+                      onClick={() => setExtendPick(h)}
+                      className={`h-[44px] flex-1 rounded-xl border text-[14px] font-semibold ${
+                        extendPick === h
+                          ? "border-[var(--primary)] bg-[var(--accent)] text-[var(--primary)]"
+                          : "border-border bg-card"
+                      }`}
+                    >
+                      {h} ชม.
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between rounded-xl bg-card px-3.5 py-2.5 text-[13px]">
+                  <span className="text-muted-foreground">เวลาจบใหม่</span>
+                  <b className="num">{hhmmOfMin((effEndMin + extendPick * 60) % 1440)}</b>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" className="btn h-[42px] text-[13.5px]" onClick={() => setExtendPick(null)}>
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="button"
+                    className="btn solid btn-solid h-[42px] text-[13.5px]"
+                    onClick={() => {
+                      const add = extendPick;
+                      setExtendPick(null);
+                      onExtend(add * 60);
+                    }}
+                  >
+                    ถ่ายเซลฟี่ยืนยัน
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : null}
 
         {/* กติกาย่อ — พับไว้ ไม่เกะกะ */}
         <details className="text-muted-foreground">

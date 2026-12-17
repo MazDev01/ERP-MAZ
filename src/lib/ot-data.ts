@@ -130,6 +130,12 @@ export type OtRecord = {
   undoneAt?: string;
   /** เหตุผลที่ย้อน — บังคับกรอก ใช้บอกผู้ยื่นว่าทำไมใบถึงกลับมารออนุมัติ */
   undoneWhy?: string;
+  /** นาทีของวันที่กด "จบก่อนเวลา" (null = ยังไม่จบก่อน) — ชุดปรับเวลา รอบ 369/370 */
+  actualEndMin?: number | null;
+  /** นาทีเวลาเลิกใหม่หลัง "ต่อเวลา" (null = ไม่เคยต่อ) */
+  extendedEndMin?: number | null;
+  /** จำนวนครั้งที่ต่อเวลา */
+  extendCount?: number;
 };
 
 /**
