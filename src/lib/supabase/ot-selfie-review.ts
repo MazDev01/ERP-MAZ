@@ -15,7 +15,12 @@ export type SelfieCheck = {
   deadlineAt: string;
   /* open = ยังไม่ถึง/รอถ่าย · done = ถ่ายแล้ว · missed = พลาด */
   state: "waiting" | "done" | "missed";
+  /** เวลาที่ส่งขึ้นจริง (เวลาเซิร์ฟเวอร์) */
   takenAt: string | null;
+  /** ถ่ายตอนออฟไลน์ (ติดธงเสมอ) */
+  offline: boolean;
+  /** เวลาที่อุปกรณ์บอกว่าถ่าย — มีเฉพาะรูปออฟไลน์ (ประกอบการตรวจ) */
+  clientTakenAt: string | null;
   distM: number | null;
   geo: string;
   device: "mobile" | "desktop" | null;
@@ -48,6 +53,8 @@ type Row = {
   prompt_status: string;
   miss_reason: string | null;
   taken_at: string | null;
+  client_taken_at: string | null;
+  offline: boolean | null;
   dist_m: number | string | null;
   geo_status: string | null;
   device: string | null;
@@ -113,6 +120,8 @@ export async function fetchOtSelfieReview(otId: string): Promise<SelfieReview | 
       deadlineAt: r.deadline_at,
       state,
       takenAt: r.taken_at,
+      offline: Boolean(r.offline),
+      clientTakenAt: r.client_taken_at,
       distM: r.dist_m == null ? null : Number(r.dist_m),
       geo: r.geo_status ?? "",
       device: r.device === "mobile" || r.device === "desktop" ? r.device : null,

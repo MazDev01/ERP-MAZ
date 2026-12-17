@@ -24,6 +24,15 @@ function look(c: SelfieCheck): { dot: string; text: string; src: string } {
     };
   const src = c.device === "desktop" ? "โน้ตบุ๊ก · อ้างอิง" : c.device === "mobile" ? "มือถือ" : "";
   const adj = c.kind === "adjust" ? "ตอนปรับเวลา · " : "";
+  /* ออฟไลน์ — ติดธงเสมอ เวลาอุปกรณ์เชื่อ 100% ไม่ได้ นำหน้าคำอื่นสุด */
+  if (c.offline)
+    return {
+      dot: "bg-[var(--warn)]",
+      text: `${adj}${c.seq === 0 ? "รูปแรก (ถ่ายตอนออฟไลน์)" : "ถ่ายตอนออฟไลน์"}${
+        c.late ? " · ถ่ายช้า" : ""
+      }${c.distM != null ? ` · ห่าง ${c.distM} ม.` : ""}`,
+      src,
+    };
   if (c.seq === 0)
     return { dot: "bg-[var(--info)]", text: "รูปแรก · จุดตั้งต้น", src };
   /* ถ่ายช้า — นำหน้าคำอื่น ให้ผู้อนุมัติเห็นชัด */
@@ -204,7 +213,11 @@ export function OtSelfieReview({ otNo }: { otNo: string }) {
               />
             </button>
             <figcaption className="mt-1 text-center text-[10.5px] text-muted-foreground">
-              {hhmm(c.takenAt)}
+              {c.offline ? (
+                <span className="text-[var(--warn)]">ออฟไลน์ {hhmm(c.takenAt)}</span>
+              ) : (
+                hhmm(c.takenAt)
+              )}
             </figcaption>
           </figure>
         ))}
@@ -215,11 +228,19 @@ export function OtSelfieReview({ otNo }: { otNo: string }) {
         {data.checks.map((c) => {
           const v = look(c);
           return (
-            <li key={c.seq} className="flex items-center gap-2.5 text-[12.5px]">
-              <span className={`size-2 shrink-0 rounded-full ${v.dot}`} />
-              <span className="num w-[44px] shrink-0 text-muted-foreground">{hhmm(c.takenAt ?? c.dueAt)}</span>
-              <span className="flex-1">{v.text}</span>
-              {v.src && <span className="shrink-0 text-[11.5px] text-muted-foreground">{v.src}</span>}
+            <li key={c.seq} className="flex items-start gap-2.5 text-[12.5px]">
+              <span className={`mt-1.5 size-2 shrink-0 rounded-full ${v.dot}`} />
+              <span className="num mt-px w-[44px] shrink-0 text-muted-foreground">{hhmm(c.takenAt ?? c.dueAt)}</span>
+              <span className="min-w-0 flex-1">
+                {v.text}
+                {/* ออฟไลน์: เวลาที่ถ่าย (อุปกรณ์) กับเวลาที่ส่งขึ้นจริง (เซิร์ฟเวอร์) ต่างกัน */}
+                {c.offline && (
+                  <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                    ถ่าย {hhmm(c.clientTakenAt)} (เวลาอุปกรณ์) · ส่งขึ้น {hhmm(c.takenAt)}
+                  </span>
+                )}
+              </span>
+              {v.src && <span className="mt-px shrink-0 text-[11.5px] text-muted-foreground">{v.src}</span>}
             </li>
           );
         })}

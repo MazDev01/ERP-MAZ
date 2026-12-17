@@ -8,10 +8,12 @@ import { locate } from "@/lib/work-area";
 import {
   acceptOtConsent,
   detectDevice,
+  isOnline,
   submitOtSelfie,
   type OtPrompt,
   type SelfieResult,
 } from "@/lib/supabase/ot-selfie";
+import { enqueueShot } from "@/lib/supabase/ot-selfie-queue";
 import { CloseIcon } from "./icons";
 
 /** นับเวลาที่เหลือก่อนหมดกำหนดถ่าย (มิลลิวินาที) */
@@ -62,10 +64,23 @@ export function OtSelfieCapture({
   const inLate = left <= 0 && leftLate > 0; // เลยหน้าต่างปกติแต่ยังถ่ายช้าได้
   const expired = leftLate <= 0; // เลยช่วงถ่ายช้าแล้ว = พลาด
   const isDesktop = detectDevice() === "desktop";
+  /* สถานะเน็ต — ออฟไลน์ถ่ายเก็บไว้ก่อนได้ (เซิร์ฟเวอร์คุมกติกา 2 ชม. ตอนอัป รอบ 376) */
+  const [online, setOnline] = useState(true);
 
   useEffect(() => {
     const unlock = lockScroll();
     return unlock;
+  }, []);
+
+  useEffect(() => {
+    const sync = () => setOnline(isOnline());
+    sync();
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
   }, []);
 
   /* เปิดกล้องหน้าเมื่อถึงขั้นถ่าย — ปิดสตรีมเสมอเมื่อออก */
@@ -130,9 +145,39 @@ export function OtSelfieCapture({
     }
     /* ปิดกล้องทันทีหลังได้ภาพ ไม่ค้างไฟกล้องระหว่างส่ง */
     streamRef.current?.getTracks().forEach((t) => t.stop());
+    /* เวลาที่ถ่ายจริง (เวลาอุปกรณ์) — ส่งให้ผู้อนุมัติดูประกอบตอนถ่ายออฟไลน์ */
+    const takenAt = new Date().toISOString();
     const loc = await locate();
     const geo = "fix" in loc ? loc.fix : null;
-    const r = await submitOtSelfie(prompt, blob, geo);
+
+    /* ── ออฟไลน์: เก็บภาพ+พิกัด+เวลาไว้ในเครื่อง รออัปเมื่อมีเน็ต (รอบ 376) ──
+       ไม่มีเน็ตตั้งแต่ก่อนส่ง หรือส่งแล้วเน็ตหลุด/อัปไม่ขึ้น → เข้าคิวออฟไลน์ */
+    const queueIt = async (): Promise<SelfieResult> => {
+      const stored = await enqueueShot({
+        promptId: prompt.id,
+        otId: prompt.otId,
+        otNo: prompt.otNo,
+        seq: prompt.seq,
+        takenAt,
+        blob,
+        geo,
+        device: detectDevice(),
+      });
+      return stored
+        ? { ok: true, queued: true }
+        : { ok: false, reason: "เก็บรูปออฟไลน์ไม่สำเร็จ ลองใหม่อีกครั้ง", code: "queue_failed" };
+    };
+
+    let r: SelfieResult;
+    if (!isOnline()) {
+      r = await queueIt();
+    } else {
+      r = await submitOtSelfie(prompt, blob, geo);
+      /* ส่งตอนออนไลน์แต่เน็ตหลุดกลางทาง (อัปไม่ขึ้น/ต่อฐานข้อมูลไม่ได้) → เก็บเข้าคิวแทน */
+      if (!r.ok && (r.code === "upload_failed" || r.code === "no_backend")) {
+        r = await queueIt();
+      }
+    }
     setResult(r);
     setPhase("done");
     onDone(r);
@@ -208,7 +253,14 @@ export function OtSelfieCapture({
                 )}
               </div>
 
-              {inLate && (
+              {!online && (
+                <p className="rounded-[11px] border border-[var(--warn)]/25 bg-[var(--warn-soft)] px-3 py-2 text-[12px] leading-relaxed text-[var(--warn)]">
+                  ตอนนี้ไม่มีเน็ต — ถ่ายเก็บไว้ก่อนได้ ระบบจะอัปขึ้นให้เมื่อกลับมามีเน็ต
+                  ต้องอัปภายใน 2 ชม. หลังจบโอที · รูปออฟไลน์จะถูกติดธงให้ผู้อนุมัติตรวจ
+                </p>
+              )}
+
+              {online && inLate && (
                 <p className="rounded-[11px] border border-[var(--warning)]/25 bg-[var(--warning-soft)] px-3 py-2 text-[12px] leading-relaxed text-[var(--warning)]">
                   เลยเวลาปกติแล้ว — ถ่ายตอนนี้ยังได้ แต่จะถูกบันทึกเป็น “ถ่ายช้า” ให้ผู้อนุมัติเห็น
                   (เลยอีก {mmss(leftLate)} ถือว่าพลาด)
@@ -242,16 +294,19 @@ export function OtSelfieCapture({
               <button
                 type="button"
                 className="btn solid btn-solid w-full justify-center"
-                disabled={phase === "sending" || expired || Boolean(camErr)}
+                /* ออฟไลน์: เลยหน้าต่างก็ยังถ่ายเก็บไว้ได้ เซิร์ฟเวอร์คุมกติกา 2 ชม. ตอนอัป */
+                disabled={phase === "sending" || (online && expired) || Boolean(camErr)}
                 onClick={shoot}
               >
-                {expired
+                {online && expired
                   ? "หมดเวลาถ่ายแล้ว"
                   : phase === "sending"
                     ? "กำลังส่ง…"
-                    : inLate
-                      ? "ถ่ายช้า (ยังส่งได้)"
-                      : "ถ่ายเซลฟี่"}
+                    : !online
+                      ? "ถ่ายเก็บไว้ (ออฟไลน์)"
+                      : inLate
+                        ? "ถ่ายช้า (ยังส่งได้)"
+                        : "ถ่ายเซลฟี่"}
               </button>
               <p className="text-center text-[11.5px] text-muted-foreground">
                 กดครั้งเดียว ระบบเก็บภาพ ตำแหน่ง และเวลาให้พร้อมกัน
@@ -262,7 +317,23 @@ export function OtSelfieCapture({
           {/* ── ผลลัพธ์ ── */}
           {phase === "done" && result && (
             <div className="space-y-3 text-center">
-              {result.ok ? (
+              {!result.ok ? (
+                <p className="rounded-[11px] border border-destructive/20 bg-[var(--destructive-soft)] px-3 py-2.5 text-[13px] text-destructive">
+                  {result.reason}
+                </p>
+              ) : result.queued ? (
+                /* ── ถ่ายตอนออฟไลน์ เก็บไว้รออัป ── */
+                <>
+                  <p className="text-[15px] font-bold text-[var(--warn)]">
+                    เก็บรูปไว้แล้ว — รออัปเมื่อมีเน็ต
+                  </p>
+                  <p className="rounded-[11px] border border-[var(--warn)]/20 bg-[var(--warn-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-[var(--warn)]">
+                    ตอนนี้ไม่มีเน็ต ระบบเก็บภาพ ตำแหน่ง และเวลาไว้ในเครื่องแล้ว
+                    จะอัปขึ้นให้อัตโนมัติเมื่อกลับมามีเน็ต — ต้องอัปภายใน 2 ชม. หลังจบโอที
+                    รูปที่ถ่ายออฟไลน์จะถูกติดธงให้ผู้อนุมัติตรวจ
+                  </p>
+                </>
+              ) : (
                 <>
                   <p className="text-[15px] font-bold text-[var(--ok,#16a34a)]">
                     {result.late ? "ส่งแล้ว — บันทึกว่าถ่ายช้า" : "ส่งเซลฟี่เรียบร้อย"}
@@ -286,10 +357,6 @@ export function OtSelfieCapture({
                     </p>
                   )}
                 </>
-              ) : (
-                <p className="rounded-[11px] border border-destructive/20 bg-[var(--destructive-soft)] px-3 py-2.5 text-[13px] text-destructive">
-                  {result.reason}
-                </p>
               )}
               <button type="button" className="btn glass-thin w-full justify-center" onClick={onClose}>
                 ปิด
