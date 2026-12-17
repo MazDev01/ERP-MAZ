@@ -302,12 +302,20 @@ export function OtSelfieCapture({
                   muted
                   className="size-full scale-x-[-1] object-cover"
                 />
+                {/* กรอบวงรีเส้นประช่วยจัดใบหน้าให้อยู่กลางเฟรม (ตาม mockup) */}
+                <div className="pointer-events-none absolute inset-0 grid place-items-center">
+                  <div className="h-[64%] w-[48%] rounded-[50%] border-2 border-dashed border-white/75" />
+                </div>
                 {phase === "sending" && (
                   <div className="absolute inset-0 grid place-items-center bg-black/50 text-[13px] font-medium text-white">
                     กำลังตรวจและส่ง…
                   </div>
                 )}
               </div>
+
+              <p className="text-center text-[12.5px] text-muted-foreground">
+                ให้ใบหน้าอยู่ในกรอบ แล้วกดถ่าย
+              </p>
 
               {isDesktop && (
                 <p className="rounded-[11px] border border-[var(--warn)]/20 bg-[var(--warn-soft)] px-3 py-2 text-[12px] leading-relaxed text-[var(--warn)]">
