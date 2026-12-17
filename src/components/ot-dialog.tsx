@@ -169,6 +169,11 @@ export function OtDialog({
   const setTimeOf = (d: string, patch: { s?: number; e?: number }) =>
     setDayTime((m) => ({ ...m, [d]: { ...timeOf(d), ...patch } }));
   const totalHours = days.reduce((a, d) => a + otHours(timeOf(d).s, timeOf(d).e), 0);
+  /* ยอดสำหรับ "แสดงผล" เท่านั้น — เวลาสิ้นสุดยังไม่หลังเวลาเริ่ม และไม่ได้ติ๊กทำต่อข้ามคืน
+     ให้โชว์ 0.00 แทนการวนคิดเป็นใบข้ามคืนจนตัวเลขเด้งสูงชวนเข้าใจผิด
+     (การห้ามส่งยังใช้ปัญหา "เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม" เหมือนเดิม) */
+  const shownHoursOf = (s: number, e: number) => (!overnight && e <= s ? 0 : otHours(s, e));
+  const shownTotal = days.reduce((a, d) => a + shownHoursOf(timeOf(d).s, timeOf(d).e), 0);
 
   /* ช่วงเวลาที่เลือกได้ — มีวันทำงานอยู่ในช่วงด้วย ต้องเริ่มหลังเลิกงานตามกติกาของวันทำงาน */
   const bounds = days.some((d) => !isOffDayKind(otKindOf(d)))
@@ -504,7 +509,7 @@ export function OtDialog({
                   )
                 )}
               </span>
-              <b className="num text-[15px] font-bold">{(multi ? totalHours : hours).toFixed(2)} ชั่วโมง</b>
+              <b className="num text-[15px] font-bold">{(multi ? shownTotal : shownHoursOf(startMin, endMin)).toFixed(2)} ชั่วโมง</b>
             </div>
             {multi && (
               /* หลายวันเรตไม่เท่ากัน จึงบอกเรตของแต่ละวันไว้ก่อนกดส่ง */
