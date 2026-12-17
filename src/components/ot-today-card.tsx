@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { bkkNow } from "@/lib/format";
+import { useHydrated } from "@/lib/pwa";
+import { lockScroll } from "@/lib/scroll-lock";
 import { OT_PLACE, type OtRecord, type OtStatus } from "@/lib/ot-data";
 import type { OtPrompt } from "@/lib/supabase/ot-selfie";
 import type { MineReview, MineSlot } from "@/lib/supabase/ot-selfie-mine";
+import { CloseIcon } from "./icons";
 
 const TH_MONTHS_SHORT = [
   "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
@@ -135,7 +139,8 @@ export function OtTodayCard({
   const seqText = due ? (total ? `ครั้งที่ ${due.seq + 1}/${total}` : `ครั้งที่ ${due.seq + 1}`) : "";
 
   return (
-    <section aria-label="โอทีวันนี้">
+    /* จอคอมจำกัดการ์ดที่ 760px ให้สัดส่วนปุ่มสมดุลตาม mockup (มือถือเต็มจอ) */
+    <section aria-label="โอทีวันนี้" className="md:max-w-[760px]">
       <div className="glass space-y-3 rounded-2xl px-[17px] py-[15px]">
         {/* หัว + สถานะ */}
         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -215,7 +220,7 @@ export function OtTodayCard({
           </div>
         ) : canAdjust ? (
           <div className="rounded-xl bg-[var(--muted)]/40 p-3">
-            <div className="mb-2.5 flex items-center justify-between text-[12.5px] text-muted-foreground sm:max-w-[440px]">
+            <div className="mb-2.5 flex items-center justify-between text-[12.5px] text-muted-foreground">
               <span>
                 เวลาจบ{extended ? "ที่ต่อไว้" : "ตามที่ขอ"}{" "}
                 <b className="num text-foreground">{hhmmOfMin(effEndMin)}</b>
@@ -225,67 +230,41 @@ export function OtTodayCard({
               </span>
             </div>
 
-            {extendPick === null ? (
-              /* จำกัดความกว้างปุ่มบนเดสก์ท็อป ไม่ให้ยืดเต็มการ์ด (มือถือ <640px คงเดิม) */
-              <div className="sm:max-w-[440px]">
-                <div className="grid grid-cols-2 gap-2">
-                  <button type="button" className="btn h-[42px] text-[13.5px]" onClick={onEndEarly}>
-                    จบก่อนเวลา
-                  </button>
-                  <button
-                    type="button"
-                    className="btn solid btn-solid h-[42px] text-[13.5px]"
-                    onClick={() => setExtendPick(hourChips[0] ?? 1)}
-                  >
-                    ต่อเวลา
-                  </button>
-                </div>
-                <p className="mt-2 text-center text-[11.5px] text-[var(--faint,var(--muted-foreground))]">
-                  กดแล้วจะเปิดกล้องให้ถ่ายเซลฟี่ยืนยันเวลาทันที
-                </p>
-              </div>
-            ) : (
-              /* ตัวเลือกต่อเวลา — เลือกจำนวนชั่วโมงแล้วยืนยัน */
-              <div className="space-y-2.5 sm:max-w-[440px]">
-                <p className="text-[12.5px] font-medium">ต่ออีกกี่ชั่วโมง?</p>
-                <div className="flex gap-2">
-                  {hourChips.map((h) => (
-                    <button
-                      key={h}
-                      type="button"
-                      onClick={() => setExtendPick(h)}
-                      className={`h-[44px] flex-1 rounded-xl border text-[14px] font-semibold ${
-                        extendPick === h
-                          ? "border-[var(--primary)] bg-[var(--accent)] text-[var(--primary)]"
-                          : "border-border bg-card"
-                      }`}
-                    >
-                      {h} ชม.
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center justify-between rounded-xl bg-card px-3.5 py-2.5 text-[13px]">
-                  <span className="text-muted-foreground">เวลาจบใหม่</span>
-                  <b className="num">{hhmmOfMin((effEndMin + extendPick * 60) % 1440)}</b>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button type="button" className="btn h-[42px] text-[13.5px]" onClick={() => setExtendPick(null)}>
-                    ยกเลิก
-                  </button>
-                  <button
-                    type="button"
-                    className="btn solid btn-solid h-[42px] text-[13.5px]"
-                    onClick={() => {
-                      const add = extendPick;
-                      setExtendPick(null);
-                      onExtend(add * 60);
-                    }}
-                  >
-                    ถ่ายเซลฟี่ยืนยัน
-                  </button>
-                </div>
-              </div>
-            )}
+            {/* ปุ่มอยู่ในการ์ดเสมอ · "ต่อเวลา" เปิดกล่องเลือกชั่วโมง (modal จอคอม / sheet มือถือ ตาม mockup) */}
+            <div className="grid grid-cols-2 gap-2">
+              {/* จบก่อนเวลา = ปุ่มขอบแดง (outline) ตาม mockup · ต่อเวลา = แดงทึบ · สูง 44px */}
+              <button
+                type="button"
+                className="btn h-[44px] justify-center border border-[var(--primary)] bg-card text-[14px] font-semibold text-[var(--primary)]"
+                onClick={onEndEarly}
+              >
+                จบก่อนเวลา
+              </button>
+              <button
+                type="button"
+                className="btn solid btn-solid h-[44px] justify-center text-[14px]"
+                onClick={() => setExtendPick(hourChips[0] ?? 1)}
+              >
+                ต่อเวลา
+              </button>
+            </div>
+            <p className="mt-2 text-center text-[11.5px] text-[var(--faint,var(--muted-foreground))]">
+              กดแล้วจะเปิดกล้องให้ถ่ายเซลฟี่ยืนยันเวลาทันที
+            </p>
+
+            <ExtendPickModal
+              open={extendPick !== null}
+              hourChips={hourChips}
+              pick={extendPick ?? hourChips[0] ?? 1}
+              effEndMin={effEndMin}
+              onPick={setExtendPick}
+              onCancel={() => setExtendPick(null)}
+              onConfirm={() => {
+                const add = extendPick ?? hourChips[0] ?? 1;
+                setExtendPick(null);
+                onExtend(add * 60);
+              }}
+            />
           </div>
         ) : null}
 
@@ -305,5 +284,106 @@ export function OtTodayCard({
         </details>
       </div>
     </section>
+  );
+}
+
+/* กล่องเลือกชั่วโมงต่อเวลา — modal กลางจอ (คอม) / sheet เลื่อนขึ้น (มือถือ) ตาม mockup
+   ต้อง portal ไป body เพราะการ์ดใช้ backdrop-filter เป็นกรอบอ้างอิงของ fixed */
+function ExtendPickModal({
+  open,
+  hourChips,
+  pick,
+  effEndMin,
+  onPick,
+  onCancel,
+  onConfirm,
+}: {
+  open: boolean;
+  hourChips: number[];
+  pick: number;
+  effEndMin: number;
+  onPick: (h: number) => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const hydrated = useHydrated();
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCancel();
+    };
+    document.addEventListener("keydown", onKey);
+    const unlock = lockScroll();
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      unlock();
+    };
+  }, [open, onCancel]);
+
+  if (!open || !hydrated) return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-80 flex items-end justify-center bg-black/50 sm:items-center sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ot-ext-title"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onCancel();
+      }}
+    >
+      <div className="glass-solid flex w-full max-w-[440px] flex-col overflow-hidden rounded-t-[18px] sm:rounded-[18px]">
+        <div className="flex flex-none items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5 sm:py-4">
+          <h2 id="ot-ext-title" className="text-[16px] font-bold">
+            ต่อเวลาโอที
+          </h2>
+          <button type="button" className="iconbtn glass-thin" onClick={onCancel} aria-label="ปิด">
+            <CloseIcon className="size-[15px]" strokeWidth={2.2} />
+          </button>
+        </div>
+
+        <div className="space-y-3 px-4 py-4 sm:px-5">
+          <p className="text-[12.5px] font-medium text-muted-foreground">เลือกว่าจะต่ออีกกี่ชั่วโมง</p>
+          <div className="flex gap-2">
+            {hourChips.map((h) => (
+              <button
+                key={h}
+                type="button"
+                onClick={() => onPick(h)}
+                className={`h-[46px] flex-1 rounded-xl border text-[14px] font-semibold ${
+                  pick === h
+                    ? "border-[var(--primary)] bg-[var(--accent)] text-[var(--primary)]"
+                    : "border-border bg-card"
+                }`}
+              >
+                {h} ชม.
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center justify-between rounded-xl bg-card px-3.5 py-3 text-[13px]">
+            <span className="text-muted-foreground">เวลาจบใหม่</span>
+            <b className="num text-[15px]">{hhmmOfMin((effEndMin + pick * 60) % 1440)}</b>
+          </div>
+        </div>
+
+        <div className="flex flex-none gap-2.5 border-t border-border px-4 py-3.5 pb-[max(14px,env(safe-area-inset-bottom))] sm:justify-end sm:px-5">
+          <button
+            type="button"
+            className="btn glass-thin flex-1 justify-center sm:flex-none"
+            onClick={onCancel}
+          >
+            ยกเลิก
+          </button>
+          <button
+            type="button"
+            className="btn solid btn-solid flex-1 justify-center sm:flex-none"
+            onClick={onConfirm}
+          >
+            ถ่ายเซลฟี่ยืนยัน
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
