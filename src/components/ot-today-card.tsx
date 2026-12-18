@@ -378,7 +378,7 @@ function ExtendPickModal({
                 }}
                 className={`h-[46px] rounded-xl border text-[14px] font-semibold ${
                   !custom && pick === m
-                    ? "border-[var(--primary)] bg-[var(--accent)] text-[var(--primary)]"
+                    ? "border-[var(--primary)] bg-[var(--primary)] text-white"
                     : "border-border bg-card"
                 }`}
               >
