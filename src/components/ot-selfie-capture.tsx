@@ -14,8 +14,18 @@ import {
   type SelfieResult,
 } from "@/lib/supabase/ot-selfie";
 import { enqueueShot } from "@/lib/supabase/ot-selfie-queue";
+import { fetchServerOffsetMs } from "@/lib/supabase/server-time";
 import type { AdjustResult } from "@/lib/supabase/ot-adjust";
+import { bkkOf } from "@/lib/format";
 import { CloseIcon } from "./icons";
+
+const TH_MON = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+/** ป้ายเวลาเซิร์ฟเวอร์: "17 ธ.ค. 2569 · 20:10" (เวลาไทย) */
+function stampOf(ms: number) {
+  const d = bkkOf(new Date(ms));
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getDate()} ${TH_MON[d.getMonth()]} ${d.getFullYear() + 543} · ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 
 /** นับเวลาที่เหลือก่อนหมดกำหนดถ่าย (มิลลิวินาที) */
 function useCountdown(deadlineIso: string) {
@@ -76,10 +86,26 @@ export function OtSelfieCapture({
   const adjustMode = Boolean(beginAdjust);
   /* สถานะเน็ต — ออฟไลน์ถ่ายเก็บไว้ก่อนได้ (เซิร์ฟเวอร์คุมกติกา 2 ชม. ตอนอัป รอบ 376) */
   const [online, setOnline] = useState(true);
+  /* ป้ายเวลาเซิร์ฟเวอร์บนภาพ — เก็บส่วนต่างจากเครื่อง แล้วเดินนาฬิกาเองทุกวินาที */
+  const [srvOffsetMs, setSrvOffsetMs] = useState<number | null>(null);
+  const [tick, setTick] = useState(() => Date.now());
 
   useEffect(() => {
     const unlock = lockScroll();
     return unlock;
+  }, []);
+
+  /* ดึงเวลาเซิร์ฟเวอร์จริง (ครั้งเดียว) + เดินนาฬิกาทุกวินาทีสำหรับป้ายเวลา */
+  useEffect(() => {
+    let alive = true;
+    void fetchServerOffsetMs().then((off) => {
+      if (alive && off != null) setSrvOffsetMs(off);
+    });
+    const t = setInterval(() => setTick(Date.now()), 1000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
   }, []);
 
   useEffect(() => {
@@ -306,6 +332,15 @@ export function OtSelfieCapture({
                 <div className="pointer-events-none absolute inset-0 grid place-items-center">
                   <div className="h-[64%] w-[48%] rounded-[50%] border-2 border-dashed border-white/75" />
                 </div>
+                {/* ป้ายเวลาเซิร์ฟเวอร์จริง (มุมล่างซ้าย) — ดึงไม่ได้ก็ไม่โชว์ */}
+                {srvOffsetMs != null && (
+                  <div className="pointer-events-none absolute bottom-3 left-3 rounded-[9px] bg-black/55 px-2.5 py-1.5 text-left leading-tight backdrop-blur-sm">
+                    <span className="num block text-[12px] font-semibold text-white">
+                      {stampOf(tick + srvOffsetMs)}
+                    </span>
+                    <span className="block text-[10px] text-white/75">เวลาจากเซิร์ฟเวอร์</span>
+                  </div>
+                )}
                 {phase === "sending" && (
                   <div className="absolute inset-0 grid place-items-center bg-black/50 text-[13px] font-medium text-white">
                     กำลังตรวจและส่ง…
