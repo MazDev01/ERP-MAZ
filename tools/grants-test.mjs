@@ -202,6 +202,17 @@ try {
     "leave_over_in(date,date)",
     /* รอบที่ 305 — คำตอบบอกได้ว่าชื่อนี้มีบัญชีจริง /api/login เรียกด้วยกุญแจของระบบ */
     "login_account(text)",
+    /*
+     * รอบที่ 386 — คิวเซลฟี่กันโกง OT ที่เรียกจากเซิร์ฟเวอร์เท่านั้น (pg_cron + service_role)
+     * ไม่มีด่านตรวจเจ้าของในตัว ถ้าเปิดให้ authenticated จะยัดคิว/ทำคิวคนอื่นเป็น "พลาด"/
+     * อ่าน employee_id คิวค้างทั้งองค์กรได้ (ตัวเรียกภายในรันในสิทธิ์เจ้าของ ไม่พึ่ง grant นี้)
+     */
+    "ot_selfie_tick()",
+    "ot_selfie_plan(uuid)",
+    "ot_adjust_prompt(uuid)",
+    "ot_selfie_claim(uuid)",
+    "ot_selfie_due(timestamp with time zone)",
+    "ot_selfie_miss_sweep(timestamp with time zone)",
   ];
   const noAuthAll = await sql`
     select p.oid::regprocedure::text sig
