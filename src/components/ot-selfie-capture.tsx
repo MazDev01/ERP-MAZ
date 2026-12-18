@@ -255,7 +255,7 @@ export function OtSelfieCapture({
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-auto px-4 py-4 [scrollbar-gutter:stable_both-edges]">
+        <div className="min-h-0 flex-1 overflow-auto px-4 py-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {/* ── ขั้นยินยอม PDPA ── */}
           {phase === "consent" && (
             <div className="space-y-3 text-[13px] leading-relaxed">
