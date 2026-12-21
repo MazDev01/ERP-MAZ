@@ -75,7 +75,9 @@ export function colorOf(c: EventColor) {
 
 /** วิธีระบายสีกิจกรรม — เลือกสีเองได้สีนั้น ไม่ได้เลือกใช้คลาสของประเภท */
 export function eventPaint(e: PmEvent): { cls: string; style?: { background: string; color: string } } {
-  if (!e.col) return { cls: PM_EVENT_KIND[e.kind].cls };
+  /* ใช้ eventKind() ที่มีค่าสำรอง (k-other) — ประเภทที่ฝ่ายบุคคลเพิ่มเองไม่อยู่ใน PM_EVENT_KIND
+     ถ้าอ่าน .cls ตรง ๆ จะพังทั้งหน้าตารางงานของ PM (PRJ-P08) */
+  if (!e.col) return { cls: eventKind(e.kind).cls };
   const x = colorOf(e.col);
   return { cls: "", style: { background: x.bg, color: x.fg } };
 }

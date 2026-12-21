@@ -111,16 +111,17 @@ export function QuotationPreview({ job }: { job: InboxJob }) {
         <div className="w-[290px]">
           {t && (
             <>
-              <Line label="รวมสุทธิก่อนภาษี" value={baht(t.base)} />
+              {/* GM ไม่เห็นเงินของงาน — ซ่อนทุกบรรทัดที่เป็นเงิน ไม่ใช่แค่ยอดรวม (PRJ-P16) */}
+              <Line label="รวมสุทธิก่อนภาษี" value={hideMoney ? MONEY_HIDDEN : baht(t.base)} />
               <Line
                 label={t.vatRate ? `ภาษีมูลค่าเพิ่ม ${t.vatRate}%` : "ภาษีมูลค่าเพิ่ม (ไม่คิด)"}
-                value={baht(t.vat)}
+                value={hideMoney ? MONEY_HIDDEN : baht(t.vat)}
               />
             </>
           )}
           {/* ไม่หักก็ต้องเขียนว่าไม่หัก ไม่ใช่ซ่อนบรรทัดแล้วปล่อยให้เดาเอง */}
           {t && t.whtPct > 0 ? (
-            <Line label={`ภาษี ณ ที่จ่าย ${t.whtPct}%`} value={`-${baht(t.whtAmount)}`} minus />
+            <Line label={`ภาษี ณ ที่จ่าย ${t.whtPct}%`} value={hideMoney ? MONEY_HIDDEN : `-${baht(t.whtAmount)}`} minus />
           ) : (
             <Line label="ภาษี ณ ที่จ่าย" value={NO_WHT_NOTE} />
           )}

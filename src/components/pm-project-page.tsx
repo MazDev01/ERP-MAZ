@@ -58,6 +58,7 @@ import { Sheet } from "./lead-dialogs";
 import { QuotationPreview } from "./pm-docs";
 import { ReadOnlyNote, usePmReadOnly } from "./pm-readonly";
 import { isCanva, isCanvaUrl, ProposalDialog } from "./proposal-doc";
+import { ConfirmDialog } from "./confirm-dialog";
 
 /* สีแถบบนการ์ดงานตามสถานะ (ตามต้นแบบ) */
 const STATUS_COLOR: Record<TaskStatus, string> = {
@@ -106,6 +107,8 @@ function Detail({ project }: { project: Project }) {
   /* ปิดงาน (รอบที่ 132) — ข้อความบอกเหตุเมื่อปิดไม่ได้ */
   const [closeMsg, setCloseMsg] = useState("");
   const [closing, setClosing] = useState(false);
+  /* ปิดงานแล้วเปิดกลับไม่ได้ — ต้องถามยืนยันก่อน (PRJ-P17) */
+  const [askClose, setAskClose] = useState(false);
   const today = todayIso();
   /* ร่างแผนของโปรเจคนี้ที่ PM ยังไม่ได้ยืนยัน — คนอื่นที่เปิดโปรเจคต้องเห็นว่ามีร่างค้างอยู่ */
   const draft = usePm().drafts[project.pj];
@@ -225,11 +228,7 @@ function Detail({ project }: { project: Project }) {
                 disabled={closing}
                 onClick={() => {
                   setCloseMsg("");
-                  setClosing(true);
-                  void closeProject(project.pj).then((r) => {
-                    setClosing(false);
-                    if (!r.ok) setCloseMsg(r.message);
-                  });
+                  setAskClose(true);
                 }}
               >
                 ปิดงาน
@@ -237,6 +236,23 @@ function Detail({ project }: { project: Project }) {
               {closeMsg && (
                 <p className="mt-1.5 text-[12px] font-semibold text-destructive">{closeMsg}</p>
               )}
+              <ConfirmDialog
+                open={askClose}
+                title="ปิดงานโปรเจคนี้"
+                description={`ปิดงาน "${projName(project)}" แล้วโปรเจคจะย้ายไปกลุ่ม "ส่งมอบแล้ว"`}
+                detail="ปิดแล้วเปิดกลับไม่ได้"
+                confirmLabel="ปิดงาน"
+                tone="destructive"
+                onConfirm={() => {
+                  setAskClose(false);
+                  setClosing(true);
+                  void closeProject(project.pj).then((r) => {
+                    setClosing(false);
+                    if (!r.ok) setCloseMsg(r.message);
+                  });
+                }}
+                onCancel={() => setAskClose(false)}
+              />
             </div>
           )}
           {/* ดีลถูกยกเลิกหลังลูกค้าจ่ายเงิน — ไม่คืนเงิน ทำงานต่อเท่าที่จ่าย (รอบที่ 140) */}
