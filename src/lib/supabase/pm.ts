@@ -221,6 +221,7 @@ export async function fetchPm(): Promise<PmData> {
     taskIdByKey[pj + "::" + r.idx] = r.id;
     const task: ProjectTask = {
       name: r.name,
+      idx: r.idx,
       phase: r.phase,
       whos: r.whos ?? [],
       reviewers: r.reviewers?.length ? r.reviewers : undefined,
