@@ -38,7 +38,7 @@ import { FOLDER_TONE, FolderArt } from "./folder-art";
 import { BackLink } from "./acc-doc";
 import { CancelDealDialog } from "./cancel-deal-dialog";
 import { FollowupTrail } from "./followup-trail";
-import { ProposalDialog, isCanva } from "./proposal-doc";
+import { ProposalDialog, isCanva, isCanvaUrl } from "./proposal-doc";
 import { fileSize } from "./file-drop";
 import { openFileInTab } from "@/lib/supabase/files";
 import { ContractAction, ContractHint, WorkProgress, contractHref, dealsHref } from "./deals-page";
@@ -254,7 +254,10 @@ function DealFolders({ deal: d, cus, ceo }: { deal: Deal; cus: string; ceo: bool
             key: r.id,
             title: r.file,
             meta,
-            tag: { label: isCanva(r) ? "ลิงก์ Canva" : "ข้อเสนอ", cls: "t-info" },
+            tag: {
+              label: isCanva(r) ? (isCanvaUrl(r.url) ? "ลิงก์ Canva" : "ลิงก์") : "ข้อเสนอ",
+              cls: "t-info",
+            },
             view: isCanva(r) ? { url: r.url! } : real ? fileAct(real) : { onClick: () => setDoc({ req, r }) },
             download: isCanva(r) ? { url: r.url! } : real ? fileAct(real) : { disabled: NOT_UPLOADED },
             detail: r.note ? <p className="leading-relaxed">{r.note}</p> : undefined,

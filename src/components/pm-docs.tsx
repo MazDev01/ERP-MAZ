@@ -12,6 +12,11 @@ import { useCrm } from "@/lib/crm-store";
 import { baht, thaiDate } from "@/lib/format";
 import { roleLabel, type InboxJob } from "@/lib/pm-data";
 import { useRole } from "@/lib/role";
+import { isCanvaUrl } from "./proposal-doc";
+
+/* ป้ายเอกสารข้อเสนอ — ลิงก์ Canva จริง / ลิงก์อื่น / ไฟล์ PDF (SAL-P37) */
+const proposalTag = (p: { kind: string; url: string }) =>
+  p.url ? (isCanvaUrl(p.url) ? "ลิงก์ Canva" : "ลิงก์") : "ไฟล์ PDF";
 
 /* ผู้จัดการทั่วไปไม่เห็นเงินของบริษัท — ฐานข้อมูลไม่ส่งมูลค่างานมาให้ (รอบที่ 119)
    จึงต้องขึ้นขีดไว้ ไม่ใช่ปล่อยให้อ่านเป็นศูนย์บาท */
@@ -106,16 +111,17 @@ export function QuotationPreview({ job }: { job: InboxJob }) {
         <div className="w-[290px]">
           {t && (
             <>
-              <Line label="รวมสุทธิก่อนภาษี" value={baht(t.base)} />
+              {/* GM ไม่เห็นเงินของงาน — ซ่อนทุกบรรทัดที่เป็นเงิน ไม่ใช่แค่ยอดรวม (PRJ-P16) */}
+              <Line label="รวมสุทธิก่อนภาษี" value={hideMoney ? MONEY_HIDDEN : baht(t.base)} />
               <Line
                 label={t.vatRate ? `ภาษีมูลค่าเพิ่ม ${t.vatRate}%` : "ภาษีมูลค่าเพิ่ม (ไม่คิด)"}
-                value={baht(t.vat)}
+                value={hideMoney ? MONEY_HIDDEN : baht(t.vat)}
               />
             </>
           )}
           {/* ไม่หักก็ต้องเขียนว่าไม่หัก ไม่ใช่ซ่อนบรรทัดแล้วปล่อยให้เดาเอง */}
           {t && t.whtPct > 0 ? (
-            <Line label={`ภาษี ณ ที่จ่าย ${t.whtPct}%`} value={`-${baht(t.whtAmount)}`} minus />
+            <Line label={`ภาษี ณ ที่จ่าย ${t.whtPct}%`} value={hideMoney ? MONEY_HIDDEN : `-${baht(t.whtAmount)}`} minus />
           ) : (
             <Line label="ภาษี ณ ที่จ่าย" value={NO_WHT_NOTE} />
           )}
@@ -236,7 +242,7 @@ export function ProposalPreview({ job, variant = "plan" }: { job: InboxJob; vari
             <Fact
               label="เอกสารแนบ"
               value={pr.file}
-              tag={pr.kind === "canva" ? "ลิงก์ Canva" : "ไฟล์ PDF"}
+              tag={proposalTag(pr)}
             />
           </div>
         </>
@@ -248,7 +254,7 @@ export function ProposalPreview({ job, variant = "plan" }: { job: InboxJob; vari
             <Fact
               label="เอกสารแนบ"
               value={pr.file}
-              tag={pr.kind === "canva" ? "ลิงก์ Canva" : "ไฟล์ PDF"}
+              tag={proposalTag(pr)}
             />
           </div>
 

@@ -35,7 +35,14 @@ function stampOf(at: string | null): string {
   return th.toISOString().slice(0, 16).replace("T", " ");
 }
 
-const dayOf = (v: string | null) => (v ? v.slice(0, 10) : "");
+/* วันที่ตามเวลาไทยเสมอ — timestamptz จาก PostgREST มาเป็นเวลาสากล ตัดสิบตัวตรง ๆ จะเพี้ยน
+   ช่วง 00:00–06:59 น. (บวก 7 ชม.ตายตัว ไม่พึ่งเขตเวลาเครื่อง เหมือน stampOf · PRJ-P45/GEN-P03) */
+const dayOf = (v: string | null) => {
+  if (!v) return "";
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return v.slice(0, 10);
+  return new Date(d.getTime() + 420 * 60_000).toISOString().slice(0, 10);
+};
 
 type ProjectRow = {
   id: string;
@@ -288,7 +295,8 @@ export async function fetchPm(): Promise<PmData> {
 
   const talks: Record<string, TaskTalkRow[]> = {};
   for (const r of (tl.data ?? []) as { pj: string; task_name: string; who: string; at: string; tx: string; nudge: boolean }[]) {
-    (talks[r.pj + "::" + r.task_name] ??= []).push({
+    /* คีย์ต้องตรงกับ talkKey() ที่ทุกหน้าใช้อ่าน = `${pj}|${ชื่องาน}` เดิมใช้ "::" ข้อความจึงไม่เคยถูกอ่าน (PRJ-P21) */
+    (talks[`${r.pj}|${r.task_name}`] ??= []).push({
       who: r.who,
       at: stampOf(r.at),
       tx: r.tx,

@@ -463,9 +463,9 @@ function TemplateDialog({ template: t, onClose }: { template?: PresalesTemplate;
             /* เก็บรายการล่าสุดรายการเดียว — แนบใหม่ = แทนของเดิม */
             onChange={(next) => setFiles(next.slice(-1))}
             title="ลากไฟล์มาวาง หรือกดเพื่อเลือกไฟล์"
-            hint="ไฟล์ PDF หนึ่งไฟล์ หรือวางลิงก์ Canva แทนก็ได้"
+            hint="ไฟล์ PDF หรือ PowerPoint หนึ่งไฟล์ หรือวางลิงก์ Canva แทนก็ได้"
             label="เลือกไฟล์เทมเพลต"
-            accept=".pdf,application/pdf"
+            accept=".pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
             links
             linkPlaceholder="หรือวางลิงก์ เช่น Canva, Google Slides"
           />

@@ -113,7 +113,7 @@ export function PmBillingAsk({
               </p>
               <p className="mt-0.5 text-[12.5px] text-muted-foreground">{r.note}</p>
               <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-                แจ้งโดย {r.by} · {thaiDate(r.at.slice(0, 10))}
+                แจ้งโดย {r.by} · {thaiDate(r.at)}
                 {r.status === "cancelled" && r.why ? ` · เหตุผล ${r.why}` : ""}
               </p>
               {!readOnly && r.status === "open" && (
@@ -277,7 +277,7 @@ export function AccBillingAsks({ kind }: { kind: BillKind }) {
             </p>
             <p className="mt-0.5 text-[12.5px] text-muted-foreground">{r.note}</p>
             <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-              แจ้งโดย {r.by} · {thaiDate(r.at.slice(0, 10))}
+              แจ้งโดย {r.by} · {thaiDate(r.at)}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {kind === "quotation" ? (

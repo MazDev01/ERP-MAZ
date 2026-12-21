@@ -232,7 +232,7 @@ export function PmPlanPage() {
     const base: Board = cur ? { phases: cur.phases, plan: cur.plan } : job.initial();
     const next = cloneBoard(base);
     fn(next);
-    savePlanDraft(job.pj, next, `${me.name} (PM)`);
+    savePlanDraft(job.pj, next, me.name);
   }
 
   function dropOn(phase: number, index: number) {
@@ -350,7 +350,7 @@ export function PmPlanPage() {
     /* โปรเจคที่เดินงานอยู่ — บันทึกแผนใหม่แล้วกลับไปหน้าโปรเจคนั้น (ร่างถูกล้างในสโตร์แล้ว) */
     const res = job.project
       ? await replanProject(job.pj, tasks, outPhases)
-      : await confirmPlan(job.pj, tasks, `${me.name} (PM)`, outPhases);
+      : await confirmPlan(job.pj, tasks, me.name, outPhases);
     setSaving(false);
     /* ไม่ผ่านต้องอยู่หน้าเดิม ร่างยังอยู่ให้แก้แล้วกดใหม่ */
     if (!res.ok) {
@@ -408,6 +408,12 @@ export function PmPlanPage() {
           </button>}
         </div>
       </div>
+      {/* เหตุผลที่ปุ่มยืนยันยังจาง — บนคอมก็ให้เห็นเลย ไม่ต้องชี้เมาส์ที่ปุ่ม (PRJ-P44) */}
+      {!ro && problems.length > 0 && (
+        <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground max-sm:hidden">
+          ยังยืนยันแผนไม่ได้ — {problems.join(" · ")}
+        </p>
+      )}
       <ReadOnlyNote />
 
       {saveFailed?.pj === job.pj && (
@@ -454,8 +460,8 @@ export function PmPlanPage() {
           <button
             type="button"
             className="btn glass-thin disabled:opacity-45 max-sm:h-9 max-sm:flex-1 max-sm:justify-center max-sm:rounded-full!"
-            disabled={!docs?.proposal}
-            title={docs?.proposal ? undefined : "งานนี้ไม่มีข้อเสนอ"}
+            disabled={!docs?.proposal?.no}
+            title={docs?.proposal?.no ? undefined : "งานนี้ไม่มีข้อเสนอ"}
             onClick={() => setDoc("prop")}
           >
             <QuotationIcon className="size-[15px]" strokeWidth={2} />
@@ -698,17 +704,25 @@ export function PmPlanPage() {
           </button>}
         </div>
         {!ro && (
-          <button
-            type="button"
-            disabled={problems.length > 0 || saving}
-            onClick={confirm}
-            className="btn solid btn-solid mt-4 h-[50px] w-full justify-center rounded-[14px]! text-[15px] sm:hidden disabled:cursor-not-allowed disabled:border disabled:border-border disabled:bg-card disabled:bg-none disabled:text-muted-foreground disabled:shadow-none"
-          >
-            <span>{job.project ? "บันทึกแผนงาน" : "ยืนยันแผนงาน"}</span>
-            {problems.length > 0 && left > 0 && (
-              <span className="text-[11px] font-medium">เหลืออีก {left} งาน</span>
+          <div className="sm:hidden">
+            <button
+              type="button"
+              disabled={problems.length > 0 || saving}
+              onClick={confirm}
+              className="btn solid btn-solid mt-4 h-[50px] w-full justify-center rounded-[14px]! text-[15px] disabled:cursor-not-allowed disabled:border disabled:border-border disabled:bg-card disabled:bg-none disabled:text-muted-foreground disabled:shadow-none"
+            >
+              <span>{job.project ? "บันทึกแผนงาน" : "ยืนยันแผนงาน"}</span>
+              {problems.length > 0 && left > 0 && (
+                <span className="text-[11px] font-medium">เหลืออีก {left} งาน</span>
+              )}
+            </button>
+            {/* บอกเหตุผลที่ยังยืนยันไม่ได้ให้เห็นเลย ไม่ต้องชี้เมาส์ (มือถือไม่มี) — PRJ-P44 */}
+            {problems.length > 0 && (
+              <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
+                ยังยืนยันแผนไม่ได้ — {problems.join(" · ")}
+              </p>
             )}
-          </button>
+          </div>
         )}
         </>
       )}

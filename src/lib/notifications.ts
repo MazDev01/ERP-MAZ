@@ -451,7 +451,7 @@ export function buildNotices(input: {
     for (const j of pm.inbox) {
       const waiting = daysBetween(j.sentAt, today);
       out.push({
-        id: `pmin-${j.deal}`,
+        id: `pmin-${j.pj}`,
         level: j.stage === "new" ? (waiting > 2 ? "late" : "soon") : "info",
         group: j.stage === "new" ? "งานเข้าใหม่รอตรวจ" : "งานรอวางแผน",
         title: j.cus,
@@ -475,7 +475,7 @@ export function buildNotices(input: {
       const day = p.cancelled.at.slice(0, 10);
       if (daysBetween(day, today) > DECIDED_DAYS) continue;
       out.push({
-        id: `pmcancel-${p.deal}`,
+        id: `pmcancel-${p.pj}`,
         level: "late",
         group: "ดีลถูกยกเลิก งานหยุด",
         title: `${p.cus} · ${p.name || p.scope}`,
@@ -495,7 +495,7 @@ export function buildNotices(input: {
         const sub = lastSub(t);
         const waited = sub ? daysBetween(sub.at.split(" ")[0], today) : 0;
         out.push({
-          id: `pmrev-${p.deal}-${i}`,
+          id: `pmrev-${p.pj}-${i}`,
           level: waited >= 3 ? "late" : "soon",
           group: "งานรอตรวจ",
           title: `${p.cus} · ${t.name}`,
@@ -521,7 +521,7 @@ export function buildNotices(input: {
         const over = daysBetween(t.due, today);
         if (over <= 0) continue;
         out.push({
-          id: `pmtask-${p.deal}-${i}`,
+          id: `pmtask-${p.pj}-${i}`,
           level: "late",
           group: "งานย่อยเลยกำหนด",
           title: `${p.cus} · ${t.name}`,
@@ -541,7 +541,9 @@ export function buildNotices(input: {
    * พนักงานสนใจสองเรื่องเท่านั้น — งานที่ PM ตีกลับมา กับงานที่ใกล้หรือเลยกำหนดแล้ว
    * งานที่ส่งไปแล้วไม่ต้องเตือน เพราะลูกบอลอยู่ที่ PM ไม่ได้อยู่ที่เรา
    */
-  if (role === "staff" && input.meId) {
+  /* นักศึกษาฝึกงาน (เมนูชุดเดียวกับทีมงาน) และทีมก่อนการขาย (ตำแหน่ง SA) ก็รับงานจาก PM ได้
+     จึงต้องได้แจ้งเตือนเรื่องงานของตัวเองเหมือนทีมงาน — ลูปกรองด้วย t.whos เองอยู่แล้ว (PRJ-P33) */
+  if ((role === "staff" || role === "intern" || role === "ps") && input.meId) {
     const meId = input.meId;
     for (const p of pm.projects) {
       /*
@@ -553,7 +555,7 @@ export function buildNotices(input: {
         const day = p.cancelled.at.slice(0, 10);
         if (daysBetween(day, today) > DECIDED_DAYS) continue;
         out.push({
-          id: `mycancel-${p.deal}`,
+          id: `mycancel-${p.pj}`,
           level: "late",
           group: "งานถูกยกเลิก",
           title: `${p.cus} · ${p.name || p.scope}`,
@@ -573,7 +575,7 @@ export function buildNotices(input: {
         if (ch && t.status !== "done" && daysBetween(ch.at.slice(0, 10), today) <= RECENT_DAYS) {
           const text = CHANGE_TEXT[ch.what] ?? CHANGE_TEXT.assign;
           out.push({
-            id: `mytask-${ch.what}-${p.deal}-${i}-${ch.at}`,
+            id: `mytask-${ch.what}-${p.pj}-${i}-${ch.at}`,
             level: "info",
             group: text.group,
             title: `${p.cus} · ${t.name}`,
@@ -588,7 +590,7 @@ export function buildNotices(input: {
            นับจากเวลาที่ PM กดผ่าน (doneAt) งานเก่าที่ปิดไปนานแล้วจึงไม่ย้อนกลับมาเด้ง */
         if (t.status === "done" && t.doneAt && daysBetween(t.doneAt.slice(0, 10), today) <= DECIDED_DAYS) {
           out.push({
-            id: `mytask-ok-${p.deal}-${i}`,
+            id: `mytask-ok-${p.pj}-${i}`,
             level: "info",
             group: "งานตรวจผ่านแล้ว",
             title: `${p.cus} · ${t.name}`,
@@ -618,7 +620,7 @@ export function buildNotices(input: {
 
         if (t.status === "revise" && t.back) {
           out.push({
-            id: `mytask-back-${p.deal}-${i}`,
+            id: `mytask-back-${p.pj}-${i}`,
             level: "late",
             group: "งานที่ต้องแก้ไข",
             title: `${p.cus} · ${t.name}`,
@@ -634,7 +636,7 @@ export function buildNotices(input: {
           const over = daysBetween(t.due, today);
           if (over < -soonTaskDays()) continue;
           out.push({
-            id: `mytask-due-${p.deal}-${i}`,
+            id: `mytask-due-${p.pj}-${i}`,
             level: over > 0 ? "late" : "soon",
             group: over > 0 ? "งานเลยกำหนดส่ง" : "งานใกล้ถึงกำหนด",
             title: `${p.cus} · ${t.name}`,
@@ -801,7 +803,8 @@ export function buildNotices(input: {
       /* ใกล้ครบกำหนดก็ต้องรู้ ไม่ใช่รอให้เลยแล้วค่อยตามเก็บ */
       if (over < -EXPIRING_DAYS) continue;
       out.push({
-        id: `inv-${v.no}`,
+        /* ใส่เลขงวดด้วย ไม่งั้นทุกงวดของดีลใช้เลขใบแจ้งหนี้เดียวกัน รายการงวดถัดไปจะติดว่าอ่านแล้ว (ACC-P32) */
+        id: `inv-${v.no}-${v.seq}`,
         level: over > 0 ? "late" : "soon",
         group: over > 0 ? "ใบแจ้งหนี้เกินกำหนด" : "ใบแจ้งหนี้ใกล้ครบกำหนด",
         title: `${v.cus} · ${v.no}`,

@@ -19,6 +19,7 @@ import { planHref, projName, projectHref, projectProgress, type InboxJob, type P
 import { usePm, type PlanDraft } from "@/lib/pm-store";
 import { ReadOnlyNote } from "./pm-readonly";
 import { useRole } from "@/lib/role";
+import { NewProjectButton } from "./project-new-page";
 import { SearchIcon } from "./icons";
 import "@/styles/mobile/pm-projects.css";
 
@@ -116,6 +117,8 @@ export function PmProjectsPage() {
               autoComplete="off"
             />
           </span>
+          {/* ปุ่มตั้งโปรเจคเอง — เฉพาะ PM กับ GM ที่แก้โปรเจคได้จริง (PRJ-P11) */}
+          {(role === "pm" || role === "gm") && <NewProjectButton />}
         </div>
       </div>
       <ReadOnlyNote />

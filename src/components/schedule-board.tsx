@@ -463,7 +463,9 @@ export function ScheduleBoard<T>({
           <h2 className="mb-2.5 text-[13.5px] font-bold">{upcomingTitle}</h2>
           {upcoming.length === 0 ? (
             <p className="text-[12.5px] text-muted-foreground">
-              ยังไม่มีนัดหมายในระบบ กดวันในปฏิทินเพื่อเพิ่มนัดของวันนั้น
+              {onAdd
+                ? "ยังไม่มีนัดหมายในระบบ กดวันในปฏิทินเพื่อเพิ่มนัดของวันนั้น"
+                : "ยังไม่มีนัดหมายในระบบ นัดจะขึ้นเมื่อ PM หรือ GM ชวนเข้าร่วม"}
             </p>
           ) : (
             <ul className="flex flex-col divide-y divide-border">

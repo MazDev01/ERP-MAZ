@@ -40,7 +40,12 @@ export type Attachment = {
 const BUCKET = "docs";
 /* ถังรับได้ 10 MB ต่อไฟล์ — บอกผู้ใช้ตั้งแต่ก่อนอัปโหลด ไม่ปล่อยให้ไปเด้งที่เซิร์ฟเวอร์ */
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
-export const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+/* PowerPoint รองรับทั้งสองสกุล — .ppt (เก่า) และ .pptx (ใหม่) เพราะคลังเทมเพลตเก็บสไลด์เป็น PowerPoint ได้ (PRS-P17) */
+export const PPT_MIME = [
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+];
+export const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp", "application/pdf", ...PPT_MIME];
 
 /*
  * ชื่อไฟล์ที่ใช้เป็น "ที่อยู่" ในถังได้ — ต้องเป็นอักษรอังกฤษ ตัวเลข จุด ขีด เท่านั้น
@@ -64,7 +69,7 @@ export const FILE_REASON: Record<string, string> = {
   no_backend: "ยังไม่ได้ต่อฐานข้อมูล",
   no_account: "บัญชีนี้ยังไม่ผูกกับพนักงาน — แจ้งฝ่ายบุคคล",
   too_big: `ไฟล์ใหญ่เกิน ${Math.round(MAX_FILE_BYTES / 1024 / 1024)} MB`,
-  bad_type: "รับเฉพาะรูป (JPG · PNG · WebP) และ PDF",
+  bad_type: "รับเฉพาะรูป (JPG · PNG · WebP) · PDF · PowerPoint (PPT · PPTX)",
 };
 
 /** แนบไฟล์เข้ากับเอกสารหนึ่งใบ */

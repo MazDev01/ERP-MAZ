@@ -546,7 +546,18 @@ function SubCard({ deal: d }: { deal: Deal }) {
             {cons.map((c, i) => (
               <li key={i} className="py-2 text-[12.5px]">
                 <div className="flex items-start justify-between gap-2">
-                  <b className="min-w-0 font-semibold break-all">{c.name}</b>
+                  {c.url ? (
+                    <a
+                      href={c.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-w-0 font-semibold break-all text-primary hover:underline"
+                    >
+                      {c.name}
+                    </a>
+                  ) : (
+                    <b className="min-w-0 font-semibold break-all">{c.name}</b>
+                  )}
                   <span className="inline-flex h-[22px] shrink-0 items-center rounded-full bg-[#f1f2f5] px-[9px] text-[11.5px] font-semibold text-[#6b7280]">
                     {c.kind === "link" ? "ลิงก์" : "ไฟล์ PDF"}
                   </span>
@@ -590,7 +601,18 @@ function SubRow({ deal: d }: { deal: Deal }) {
               {cons.map((c, i) => (
                 <tr key={i}>
                   <td>
-                    <b className="block font-semibold">{c.name}</b>
+                    {c.url ? (
+                      <a
+                        href={c.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block font-semibold text-primary hover:underline"
+                      >
+                        {c.name}
+                      </a>
+                    ) : (
+                      <b className="block font-semibold">{c.name}</b>
+                    )}
                     <span className="block text-[11.5px] text-muted-foreground">
                       {c.no || "ไม่ได้ระบุเลขที่"}
                     </span>

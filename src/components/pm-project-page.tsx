@@ -25,7 +25,7 @@ import { openProjectDoc } from "@/lib/project-docs";
 import { useHydrated } from "@/lib/pwa";
 import type { PresalesRequest, PresalesRound } from "@/lib/crm-data";
 import { useCrm } from "@/lib/crm-store";
-import { addDays, baht, bkkStamp, daysBetween, initials, thaiDate, thaiStamp, todayIso } from "@/lib/format";
+import { baht, bkkStamp, daysBetween, initials, thaiDate, thaiStamp, todayIso } from "@/lib/format";
 import {
   isRef,
   planHref,
@@ -57,7 +57,8 @@ import { ChevronLeftIcon, FileIcon, LinkIcon, PlanBoardIcon } from "./icons";
 import { Sheet } from "./lead-dialogs";
 import { QuotationPreview } from "./pm-docs";
 import { ReadOnlyNote, usePmReadOnly } from "./pm-readonly";
-import { isCanva, ProposalDialog } from "./proposal-doc";
+import { isCanva, isCanvaUrl, ProposalDialog } from "./proposal-doc";
+import { ConfirmDialog } from "./confirm-dialog";
 
 /* สีแถบบนการ์ดงานตามสถานะ (ตามต้นแบบ) */
 const STATUS_COLOR: Record<TaskStatus, string> = {
@@ -106,6 +107,8 @@ function Detail({ project }: { project: Project }) {
   /* ปิดงาน (รอบที่ 132) — ข้อความบอกเหตุเมื่อปิดไม่ได้ */
   const [closeMsg, setCloseMsg] = useState("");
   const [closing, setClosing] = useState(false);
+  /* ปิดงานแล้วเปิดกลับไม่ได้ — ต้องถามยืนยันก่อน (PRJ-P17) */
+  const [askClose, setAskClose] = useState(false);
   const today = todayIso();
   /* ร่างแผนของโปรเจคนี้ที่ PM ยังไม่ได้ยืนยัน — คนอื่นที่เปิดโปรเจคต้องเห็นว่ามีร่างค้างอยู่ */
   const draft = usePm().drafts[project.pj];
@@ -225,11 +228,7 @@ function Detail({ project }: { project: Project }) {
                 disabled={closing}
                 onClick={() => {
                   setCloseMsg("");
-                  setClosing(true);
-                  void closeProject(project.pj).then((r) => {
-                    setClosing(false);
-                    if (!r.ok) setCloseMsg(r.message);
-                  });
+                  setAskClose(true);
                 }}
               >
                 ปิดงาน
@@ -237,6 +236,23 @@ function Detail({ project }: { project: Project }) {
               {closeMsg && (
                 <p className="mt-1.5 text-[12px] font-semibold text-destructive">{closeMsg}</p>
               )}
+              <ConfirmDialog
+                open={askClose}
+                title="ปิดงานโปรเจคนี้"
+                description={`ปิดงาน "${projName(project)}" แล้วโปรเจคจะย้ายไปกลุ่ม "ส่งมอบแล้ว"`}
+                detail="ปิดแล้วเปิดกลับไม่ได้"
+                confirmLabel="ปิดงาน"
+                tone="destructive"
+                onConfirm={() => {
+                  setAskClose(false);
+                  setClosing(true);
+                  void closeProject(project.pj).then((r) => {
+                    setClosing(false);
+                    if (!r.ok) setCloseMsg(r.message);
+                  });
+                }}
+                onCancel={() => setAskClose(false)}
+              />
             </div>
           )}
           {/* ดีลถูกยกเลิกหลังลูกค้าจ่ายเงิน — ไม่คืนเงิน ทำงานต่อเท่าที่จ่าย (รอบที่ 140) */}
@@ -532,7 +548,7 @@ function SalesDocs({ project }: { project: Project }) {
     const top = rounds[0]?.round;
     for (const r of rounds) {
       list.push({
-        k: r.kind === "canva" ? "canva" : "pdf",
+        k: r.url ? (isCanvaUrl(r.url) ? "canva" : "link") : "pdf",
         name: r.file,
         from: `ข้อเสนอรอบที่ ${r.round}${r.round === top ? " (ฉบับล่าสุด)" : ""}`,
         at: r.at,
@@ -897,11 +913,11 @@ function Tasks({ project, today, count }: { project: Project; today: string; cou
             const st = TASK_STATUS[t.status];
             const n = daysBetween(today, t.due);
             /* วันที่ทีมส่งงานจริงมาจากรอบล่าสุดที่ส่ง ไม่ใช่กำหนดส่งที่ตั้งไว้ในคิวงาน */
-            /* งานเสร็จที่ไม่มีรอบส่งในข้อมูล (โปรเจคตั้งต้น) ใช้วันที่ตรวจผ่าน หรือก่อนกำหนดหนึ่งวันตามต้นแบบ
-               ไม่ขึ้น "เลยกำหนด" ให้งานที่ปิดไปแล้ว */
+            /* งานเสร็จที่ไม่มีรอบส่งในข้อมูล ใช้วันที่ตรวจผ่านจริง (doneAt) ถ้ามี
+               ถ้าไม่มีทั้งรอบส่งและ doneAt (เช่นงานที่ติ๊กเสร็จตอนตั้งโปรเจค) ไม่แสดงวันส่งปลอม
+               — การ์ดขึ้นแค่ป้าย "เสร็จแล้ว" พอ (PRJ-P38) */
             const sentAt =
-              lastSub(t)?.at.split(" ")[0] ??
-              (t.status === "done" ? (t.doneAt?.slice(0, 10) ?? addDays(t.due, -1)) : "");
+              lastSub(t)?.at.split(" ")[0] ?? (t.status === "done" ? (t.doneAt?.slice(0, 10) ?? "") : "");
             const first = t.whos[0] ? (memberOf(t.whos[0])?.name ?? t.whos[0]) : "";
             const taskTalkList = talks[`${project.pj}|${t.name}`] ?? [];
             const talkCount = taskTalkList.length;
@@ -952,14 +968,16 @@ function Tasks({ project, today, count }: { project: Project; today: string; cou
                   </span>
                   <span
                     className={`num flex-none text-[11px] ${
-                      !sentAt && n < 0 ? "font-bold text-destructive" : "text-muted-foreground"
+                      !sentAt && t.status !== "done" && n < 0 ? "font-bold text-destructive" : "text-muted-foreground"
                     }`}
                   >
                     {sentAt
                       ? `ส่งเมื่อ ${thaiDate(sentAt)}`
-                      : n < 0
-                        ? `เลยกำหนด ${Math.abs(n)} วัน`
-                        : `กำหนดส่ง ${thaiDate(t.due)}`}
+                      : t.status === "done"
+                        ? "เสร็จแล้ว"
+                        : n < 0
+                          ? `เลยกำหนด ${Math.abs(n)} วัน`
+                          : `กำหนดส่ง ${thaiDate(t.due)}`}
                   </span>
                 </div>
 
