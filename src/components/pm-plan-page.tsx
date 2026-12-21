@@ -408,6 +408,12 @@ export function PmPlanPage() {
           </button>}
         </div>
       </div>
+      {/* เหตุผลที่ปุ่มยืนยันยังจาง — บนคอมก็ให้เห็นเลย ไม่ต้องชี้เมาส์ที่ปุ่ม (PRJ-P44) */}
+      {!ro && problems.length > 0 && (
+        <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground max-sm:hidden">
+          ยังยืนยันแผนไม่ได้ — {problems.join(" · ")}
+        </p>
+      )}
       <ReadOnlyNote />
 
       {saveFailed?.pj === job.pj && (
@@ -698,17 +704,25 @@ export function PmPlanPage() {
           </button>}
         </div>
         {!ro && (
-          <button
-            type="button"
-            disabled={problems.length > 0 || saving}
-            onClick={confirm}
-            className="btn solid btn-solid mt-4 h-[50px] w-full justify-center rounded-[14px]! text-[15px] sm:hidden disabled:cursor-not-allowed disabled:border disabled:border-border disabled:bg-card disabled:bg-none disabled:text-muted-foreground disabled:shadow-none"
-          >
-            <span>{job.project ? "บันทึกแผนงาน" : "ยืนยันแผนงาน"}</span>
-            {problems.length > 0 && left > 0 && (
-              <span className="text-[11px] font-medium">เหลืออีก {left} งาน</span>
+          <div className="sm:hidden">
+            <button
+              type="button"
+              disabled={problems.length > 0 || saving}
+              onClick={confirm}
+              className="btn solid btn-solid mt-4 h-[50px] w-full justify-center rounded-[14px]! text-[15px] disabled:cursor-not-allowed disabled:border disabled:border-border disabled:bg-card disabled:bg-none disabled:text-muted-foreground disabled:shadow-none"
+            >
+              <span>{job.project ? "บันทึกแผนงาน" : "ยืนยันแผนงาน"}</span>
+              {problems.length > 0 && left > 0 && (
+                <span className="text-[11px] font-medium">เหลืออีก {left} งาน</span>
+              )}
+            </button>
+            {/* บอกเหตุผลที่ยังยืนยันไม่ได้ให้เห็นเลย ไม่ต้องชี้เมาส์ (มือถือไม่มี) — PRJ-P44 */}
+            {problems.length > 0 && (
+              <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
+                ยังยืนยันแผนไม่ได้ — {problems.join(" · ")}
+              </p>
             )}
-          </button>
+          </div>
         )}
         </>
       )}
