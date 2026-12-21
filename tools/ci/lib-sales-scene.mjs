@@ -108,5 +108,6 @@ export async function newDeal(tx) {
   const got = await accept(tx, quo.no);
   if (!got.ok) throw new Error("ตอบรับใบเสนอราคาไม่ได้: " + got.reason);
   const [deal] = await tx`select id, no, total from public.deals where no = ${got.deal}`;
-  return { ...deal, quo, jobNo: got.job };
+  /* รอบที่ 393 (SAL-P32): ตอบรับใบเสนอราคาไม่สร้างใบงานแล้ว จึงไม่มี jobNo ติดมากับดีล */
+  return { ...deal, quo };
 }

@@ -998,23 +998,13 @@ export async function acceptQuotation(id: string): Promise<string | { reason: st
       lostReason: "",
       seller: s.customers.find((c) => c.code === q.customerCode)?.owner,
     };
-    const job: JobOrder = {
-      id: newId("J"),
-      dealNo,
-      no: nextNo(settings().docs.jobOrder, s.jobOrders.map((j) => j.no)),
-      owner: deal.seller ?? "",
-      item: scope,
-      due: delivery,
-      status: "สร้างแล้ว",
-    };
-
+    /* รอบที่ 393 (SAL-P32): เลิกสร้างใบงาน — งานไปเป็นโปรเจคในระบบ PM แล้ว */
     const next: CrmState = {
       ...s,
       quotations: s.quotations.map((x) =>
         x.id === id ? { ...x, status: "ตอบรับ" as const } : x,
       ),
       deals: [deal, ...s.deals],
-      jobOrders: [job, ...s.jobOrders],
     };
     return moveCustomer(next, q.customerCode, "ปิดงาน", "ปิดการขายจากใบเสนอราคา " + q.no);
   });
