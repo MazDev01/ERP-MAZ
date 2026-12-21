@@ -44,6 +44,7 @@ import {
 } from "@/lib/pm-data";
 import { manualWaitDays } from "@/lib/task-deps";
 import {
+  clearPlanDraft,
   closeProject,
   memberOf,
   nudgeTask,
@@ -171,9 +172,22 @@ function Detail({ project }: { project: Project }) {
       <ReadOnlyNote />
 
       {draft && (
-        <p className="rounded-[10px] bg-[var(--warning-soft)] px-3.5 py-[9px] text-[12.5px] font-semibold text-[var(--warning)]">
-          มีร่างแผนงานที่ยังไม่ยืนยัน · แก้ล่าสุด {thaiStamp(draft.at)} น. โดย {draft.by}
-        </p>
+        <div className="flex flex-wrap items-center gap-2.5 rounded-[10px] bg-[var(--warning-soft)] px-3.5 py-[9px] text-[12.5px] font-semibold text-[var(--warning)]">
+          <span className="min-w-0 flex-1">
+            มีร่างแผนงานที่ยังไม่ยืนยัน · แก้ล่าสุด {thaiStamp(draft.at)} น. โดย {draft.by}
+          </span>
+          {/* ทิ้งร่างที่ค้างไว้ได้โดยไม่ต้องเข้าไปบันทึกทั้งแผน (PRJ-P14) · GM ดูอย่างเดียวไม่มีปุ่ม */}
+          {!ro && (
+            <button
+              type="button"
+              className="btn glass-thin btn-mini shrink-0"
+              title="ทิ้งร่างแผนที่ยังไม่ยืนยัน แล้วกลับไปใช้แผนที่ใช้อยู่"
+              onClick={() => void clearPlanDraft(project.pj)}
+            >
+              ทิ้งร่าง
+            </button>
+          )}
+        </div>
       )}
 
       {/* 1. หัวโปรเจค — ไปถึงไหนแล้ว · เหลือเวลาเท่าไร */}
