@@ -14,7 +14,7 @@ import { bkkStamp, daysBetween, thaiDate, todayIso } from "@/lib/format";
 import { isRef, lastSub, projName, projectHref, type Project, type ProjectTask } from "@/lib/pm-data";
 import { openSubFile } from "@/lib/project-docs";
 import { approveWorkFlow } from "@/lib/flow";
-import { memberName, memberOf, reviewTask, sendBackWork, setTaskReviewers, usePm } from "@/lib/pm-store";
+import { memberName, memberOf, reviewTask, sendBackWork, setTaskReviewers, usePm, usePmRoster } from "@/lib/pm-store";
 import { displayName, nameOf } from "@/lib/emp-name";
 import { roleLabel } from "@/lib/pm-data";
 import { hrPos } from "@/lib/hr-data";
@@ -314,8 +314,8 @@ function ReviewDialog({
    * ผู้ตรวจหลายคน (รอบที่ 130) — งาน DM ต้องให้ BD กับฝ่ายขายดูร่วมกับฝ่ายโครงการ
    * ไม่ตั้งใคร = ฝ่ายโครงการตรวจคนเดียวเหมือนเดิม
    */
-  const hr = useHr();
-  const people = hr.emp.filter((e) => e.status === "active");
+  /* รายชื่อผู้ตรวจจากทะเบียนจริง (PRJ-P02/P36) — บัญชี PM อ่าน hr.emp ได้แค่แถวตัวเอง รายการจึงมีแค่ตัวเอง */
+  const people = usePmRoster();
   const reviewers = liveT.reviewers ?? [];
   const okBy = (liveT.reviews ?? []).filter((r) => r.ok).map((r) => r.who);
   /*
@@ -428,17 +428,19 @@ function ReviewDialog({
         {pickOpen && !ro && (
           <div className="mt-2 rounded-[12px] border border-border p-2.5">
             <ul className="grid max-h-[190px] gap-1 overflow-auto sm:grid-cols-2">
-              {people.map((e) => (
-                <li key={e.id}>
+              {people.map((r) => (
+                <li key={r.empNo}>
                   <label className="flex items-center gap-2 text-[12.5px]">
                     <input
                       type="checkbox"
-                      checked={draft.includes(e.id)}
+                      checked={draft.includes(r.empNo)}
                       onChange={() =>
-                        setDraft((d) => (d.includes(e.id) ? d.filter((x) => x !== e.id) : [...d, e.id]))
+                        setDraft((d) =>
+                          d.includes(r.empNo) ? d.filter((x) => x !== r.empNo) : [...d, r.empNo],
+                        )
                       }
                     />
-                    {displayName(e)} · {hrPos(e.pos)?.label ?? e.pos}
+                    {displayName({ name: r.name, nick: r.nick })} · {hrPos(r.posKey)?.label ?? r.posKey}
                   </label>
                 </li>
               ))}

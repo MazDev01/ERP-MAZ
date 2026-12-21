@@ -51,6 +51,7 @@ import {
   taskTalks,
   transferProject,
   usePm,
+  usePmRoster,
   type TaskTalk,
 } from "@/lib/pm-store";
 import { hrPos } from "@/lib/hr-data";
@@ -346,10 +347,9 @@ function Detail({ project }: { project: Project }) {
 const TRANSFER_POS = ["pm", "sa", "bd"];
 
 function TransferDialog({ project, onClose }: { project: Project; onClose: () => void }) {
-  const hr = useHr();
-  const people = hr.emp.filter(
-    (e) => e.status === "active" && TRANSFER_POS.includes(e.pos) && e.name !== project.pm,
-  );
+  /* รายชื่อผู้รับโอนจากทะเบียนจริง (PRJ-P02/P36) — บัญชี PM อ่าน hr.emp ได้แค่แถวตัวเอง รายการจึงว่าง */
+  const roster = usePmRoster();
+  const people = roster.filter((r) => TRANSFER_POS.includes(r.posKey) && r.name !== project.pm);
   const [to, setTo] = useState("");
   const [why, setWhy] = useState("");
   const [touched, setTouched] = useState(false);
@@ -396,9 +396,9 @@ function TransferDialog({ project, onClose }: { project: Project; onClose: () =>
           className="field-control mt-1.5 cursor-pointer"
         >
           <option value="">— เลือกผู้ดูแลคนใหม่ —</option>
-          {people.map((e) => (
-            <option key={e.id} value={e.name}>
-              {e.name} · {hrPos(e.pos).label}
+          {people.map((r) => (
+            <option key={r.empNo} value={r.name}>
+              {r.name} · {hrPos(r.posKey).label}
             </option>
           ))}
         </select>

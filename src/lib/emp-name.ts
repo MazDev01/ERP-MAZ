@@ -14,6 +14,16 @@
 import { useMemo } from "react";
 import { HR_EMP, type Employee } from "./hr-data";
 import { hrSnapshot, useHr } from "./hr-store";
+import { rosterRowOf, useRoster } from "./roster-names";
+
+/*
+ * ทะเบียนที่บัญชีนี้อ่านได้ (hr.emp) มักมีแค่แถวตัวเอง จึงแปลงรหัสของเพื่อนร่วมงานไม่ได้
+ * ถ้า HR แปลงไม่สำเร็จ (คืนค่าเดิม) ลองทะเบียนชื่อย่อร่วมจาก invitable_staff (PRJ-P02/P36)
+ */
+function rosterName(key: string): string | undefined {
+  const r = rosterRowOf(key);
+  return r ? displayName({ name: r.name, nick: r.nick }) : undefined;
+}
 
 type Named = { name: string; nick?: string };
 
@@ -83,11 +93,24 @@ function lookupOf(list: Employee[]): Lookup {
  */
 export function nameOf(key: string | null | undefined): string {
   const list = typeof window === "undefined" ? HR_EMP : hrSnapshot().emp;
-  return lookupOf(list)(key);
+  const out = lookupOf(list)(key);
+  /* HR แปลงไม่ได้ (คืนค่าเดิม) — ลองทะเบียนชื่อย่อร่วม */
+  if (key && out === key) return rosterName(key) ?? out;
+  return out;
 }
 
-/** ฮุกคืนฟังก์ชันแปลงรหัส/ชื่อเต็ม → ชื่อที่โชว์ อ่านจากทะเบียนฝ่ายบุคคลชุดปัจจุบัน */
+/** ฮุกคืนฟังก์ชันแปลงรหัส/ชื่อเต็ม → ชื่อที่โชว์ อ่านจากทะเบียนฝ่ายบุคคล + ทะเบียนชื่อย่อร่วม */
 export function useNameOf(): Lookup {
   const hr = useHr();
-  return useMemo(() => lookupOf(hr.emp), [hr.emp]);
+  /* รีเรนเดอร์เมื่อทะเบียนชื่อย่อร่วมโหลดเสร็จ ชื่อที่เคยขึ้นเป็นรหัสจะเปลี่ยนตาม */
+  const roster = useRoster();
+  return useMemo(() => {
+    const hrLook = lookupOf(hr.emp);
+    return (key) => {
+      const out = hrLook(key);
+      if (key && out === key) return rosterName(key) ?? out;
+      return out;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hr.emp, roster]);
 }

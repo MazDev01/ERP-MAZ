@@ -143,7 +143,7 @@ export function PmDashboardPage() {
             .map((x) => ({
               key: `${x.p.pj}-${x.t.name}`,
               title: x.t.name,
-              meta: `${x.p.name || x.p.cus} · ${x.t.whos.join(" · ") || "ยังไม่มีผู้รับผิดชอบ"}`,
+              meta: `${x.p.name || x.p.cus} · ${x.t.whos.map(memberName).join(" · ") || "ยังไม่มีผู้รับผิดชอบ"}`,
               metaTint: "grey" as const,
               end: x.left < 0 ? `เลย ${-x.left}ว` : x.left === 0 ? "วันนี้" : `${x.left}ว`,
               endTint: x.left < 0 ? ("rose" as const) : x.left <= SOON_DAYS ? ("peach" as const) : ("grey" as const),
