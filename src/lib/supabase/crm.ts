@@ -95,7 +95,7 @@ const BUYER_TYPES: BuyerType[] = ["juristic", "government", "foundation", "indiv
 function thaiDay(at: string) {
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return at.slice(0, 10);
-  return new Date(d.getTime() + (420 + d.getTimezoneOffset()) * 60_000).toISOString().slice(0, 10);
+  return new Date(d.getTime() + 420 * 60_000 /* +7ชม. เวลาไทยตายตัว ไม่พึ่งเขตเวลาเครื่อง (GEN-P03) */).toISOString().slice(0, 10);
 }
 
 function toCustomer(r: CustomerRow): Customer {

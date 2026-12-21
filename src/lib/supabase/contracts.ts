@@ -29,7 +29,7 @@ type Row = {
 function stampOf(at: string) {
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return at.slice(0, 16).replace("T", " ");
-  const th = new Date(d.getTime() + (420 + d.getTimezoneOffset()) * 60_000);
+  const th = new Date(d.getTime() + 420 * 60_000 /* +7ชม. เวลาไทยตายตัว ไม่พึ่งเขตเวลาเครื่อง (GEN-P03) */);
   return th.toISOString().slice(0, 16).replace("T", " ");
 }
 
