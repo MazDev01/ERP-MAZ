@@ -57,7 +57,8 @@ export function AccReceiptsPage() {
     .filter((v) => hit(v.no, v.cus, v.deal) && inRange(v.due))
     .sort((a, b) => a.due.localeCompare(b.due));
 
-  const done = acc.receipts.filter((r) => hit(r.no, r.inv, r.cus) && inRange(r.date));
+  /* ค้นด้วยเลขที่ดีลได้ด้วย เหมือนแท็บ "รอออกใบเสร็จ" (ACC-P31) */
+  const done = acc.receipts.filter((r) => hit(r.no, r.inv, r.cus, r.deal) && inRange(r.date));
   /* จัดกลุ่มตามลูกค้า ลูกค้าที่ออกใบล่าสุดขึ้นก่อน ใบในกลุ่มเรียงใหม่ไปเก่า */
   const groups: { cus: string; list: Receipt[]; total: number; last: string }[] = [];
   for (const r of done) {

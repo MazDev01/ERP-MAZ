@@ -801,7 +801,8 @@ export function buildNotices(input: {
       /* ใกล้ครบกำหนดก็ต้องรู้ ไม่ใช่รอให้เลยแล้วค่อยตามเก็บ */
       if (over < -EXPIRING_DAYS) continue;
       out.push({
-        id: `inv-${v.no}`,
+        /* ใส่เลขงวดด้วย ไม่งั้นทุกงวดของดีลใช้เลขใบแจ้งหนี้เดียวกัน รายการงวดถัดไปจะติดว่าอ่านแล้ว (ACC-P32) */
+        id: `inv-${v.no}-${v.seq}`,
         level: over > 0 ? "late" : "soon",
         group: over > 0 ? "ใบแจ้งหนี้เกินกำหนด" : "ใบแจ้งหนี้ใกล้ครบกำหนด",
         title: `${v.cus} · ${v.no}`,

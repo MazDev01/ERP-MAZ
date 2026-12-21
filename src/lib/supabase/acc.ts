@@ -255,7 +255,8 @@ export async function fetchAccBilling(): Promise<AccBilling> {
     outstanding: n(r.outstanding),
     status: r.status as Invoice["status"],
     cancelled: r.cancel_at
-      ? { at: r.cancel_at.slice(0, 10), by: r.cancel_by, why: r.cancel_why, note: r.cancel_note || undefined }
+      ? /* เก็บเวลาเต็ม ให้ thaiStamp/thaiDate แปลงเป็นวันตามเวลาไทยเอง — ตัด 10 ตัวแรกได้วันของ UTC (ACC-P28) */
+        { at: r.cancel_at, by: r.cancel_by, why: r.cancel_why, note: r.cancel_note || undefined }
       : undefined,
     col: colByInv[r.id] ?? [],
   }));

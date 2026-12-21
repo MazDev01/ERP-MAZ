@@ -60,6 +60,9 @@ function accWhy(reason: string) {
   if (ACC_REASON[reason]) return ACC_REASON[reason];
   if (/invoices_due_fit/.test(reason)) return "วันครบกำหนดชำระต้องไม่อยู่ก่อนวันที่ออกใบแจ้งหนี้";
   if (/installment_over_deal/.test(reason)) return "ยอดงวดมากกว่ามูลค่าดีล";
+  /* ชนดัชนีกันซ้ำของใบแจ้งหนี้ — มักเกิดเมื่อสองหน้าต่างออกงวดเดียวกันพร้อมกัน (ACC-P22) */
+  if (/duplicate key|invoices_deal_id_seq|invoices_no_seq/.test(reason))
+    return "งวดนี้ออกใบแจ้งหนี้ไปแล้ว — โหลดหน้าใหม่แล้วตรวจอีกครั้ง";
   return reason || "บันทึกไม่สำเร็จ";
 }
 

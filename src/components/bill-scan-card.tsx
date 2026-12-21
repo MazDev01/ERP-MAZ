@@ -20,12 +20,20 @@ import {
   sbAddBillScan,
   sbBillDrop,
   sbBillImport,
+  sbBillFileUrl,
   sbReadBillFile,
   sbUploadBill,
   type BillScan,
 } from "@/lib/supabase/bill-scans";
-import { baht, thaiDate } from "@/lib/format";
+import { baht, parseIsoDate, thaiDate } from "@/lib/format";
 import { Sheet } from "./lead-dialogs";
+
+/* วันที่บนบิลเป็นช่องพิมพ์อิสระ ถ้าพิมพ์รูปแบบที่แปลงไม่ได้ ให้โชว์ข้อความเดิมแทน "NaN undefined NaN" (ACC-P24) */
+function billDate(v: unknown) {
+  const s = String(v ?? "");
+  if (!s) return "ไม่รู้วันที่";
+  return Number.isNaN(parseIsoDate(s).getTime()) ? s : thaiDate(s);
+}
 
 const EMPTY: BillDraft = { vendor: "", taxId: "", date: "", no: "", base: 0, vat: 0, total: 0, got: [] };
 
@@ -54,6 +62,15 @@ export function BillScanCard() {
   useEffect(reload, []);
 
   const waiting = rows.filter((r) => r.status === "new");
+  const closed = rows.filter((r) => r.status !== "new");
+  /* บิลที่รอตรวจต้องขึ้นครบ จะได้นำเข้า/ทิ้งได้ แล้วต่อด้วยบิลที่ปิดแล้ว 8 ใบล่าสุด (ACC-P14) */
+  const shown = [...waiting, ...closed.slice(0, 8)];
+
+  /* เปิดไฟล์บิลที่อัปโหลดไว้ — ถังปิด ต้องขอลิงก์อายุสั้นก่อน (ACC-P13) */
+  async function openBill(path: string) {
+    const url = await sbBillFileUrl(path);
+    if (url) window.open(url, "_blank", "noopener,noreferrer");
+  }
 
   return (
     <section className="glass rounded-[15px] px-5 py-[18px] max-sm:px-4 max-sm:py-4">
@@ -81,7 +98,7 @@ export function BillScanCard() {
         <p className="mt-3 text-[12.5px] text-muted-foreground">ยังไม่มีบิลที่อ่านเข้ามา</p>
       ) : (
         <ul className="mt-3 space-y-2">
-          {rows.slice(0, 8).map((r) => (
+          {shown.map((r) => (
             <li key={r.no} className="rounded-[12px] border border-border px-3.5 py-2.5">
               <p className="flex flex-wrap items-center gap-2 text-[13px] font-semibold">
                 <span className="num">{r.no}</span>
@@ -104,7 +121,7 @@ export function BillScanCard() {
                 )}
               </p>
               <p className="num mt-0.5 text-[12.5px] text-muted-foreground">
-                {r.draft.date ? thaiDate(String(r.draft.date)) : "ไม่รู้วันที่"} ·{" "}
+                {billDate(r.draft.date)} ·{" "}
                 {r.draft.base ? `${baht(Number(r.draft.base))} บาท` : "ไม่รู้ยอด"}
                 {r.draft.taxId ? ` · เลขผู้เสียภาษี ${r.draft.taxId}` : ""}
               </p>
@@ -112,6 +129,15 @@ export function BillScanCard() {
                 อ่านเข้ามาโดย {r.by}
                 {r.status === "dropped" && r.why ? ` · ทิ้งเพราะ ${r.why}` : ""}
               </p>
+              {r.path && (
+                <button
+                  type="button"
+                  className="mt-1.5 text-[12px] font-semibold text-primary hover:underline"
+                  onClick={() => void openBill(r.path)}
+                >
+                  ดูไฟล์บิล
+                </button>
+              )}
               {r.status === "new" && <ReviewRow scan={r} onDone={(m) => { setMsg(m); reload(); }} />}
             </li>
           ))}
