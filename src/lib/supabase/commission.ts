@@ -96,6 +96,8 @@ export const COMMISSION_REASON: Record<string, string> = {
   bad_month: "เดือนไม่ถูกต้อง",
   need_reason: "ต้องกรอกเหตุผลเมื่อไม่อนุมัติ",
   not_pending: "รายการนี้ถูกตัดสินไปแล้ว",
+  not_decided: "รายการนี้ยังไม่ถูกตัดสิน จึงย้อนไม่ได้",
+  payrun_closed: "รอบเงินเดือนของเดือนที่จะจ่ายปิดแล้ว ย้อนรายการไม่ได้",
 };
 
 /** สร้าง/อัปเดตรายการค่าคอมของเดือนนั้นจากใบเสร็จล่าสุด — เรียกซ้ำได้ */
@@ -125,6 +127,16 @@ export async function decideCommission(
   const sb = supabase();
   if (!sb || !(await signedIn())) return { ok: false, reason: "no_backend" };
   const { data, error } = await sb.rpc("commission_decide", { p_id: id, p_ok: ok, p_note: note });
+  if (error) return { ok: false, reason: error.message };
+  const out = (data ?? {}) as { ok?: boolean; reason?: string };
+  return out.ok ? { ok: true } : { ok: false, reason: out.reason ?? "unknown" };
+}
+
+/** ย้อนการตัดสิน (อนุมัติ/ไม่อนุมัติ) กลับเป็นรออนุมัติ — ได้จนกว่ารอบเงินเดือนของเดือนจ่ายจะปิด (SAL-P23) */
+export async function revertCommission(id: string): Promise<CommissionResult> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return { ok: false, reason: "no_backend" };
+  const { data, error } = await sb.rpc("commission_revert", { p_id: id });
   if (error) return { ok: false, reason: error.message };
   const out = (data ?? {}) as { ok?: boolean; reason?: string };
   return out.ok ? { ok: true } : { ok: false, reason: out.reason ?? "unknown" };

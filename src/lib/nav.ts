@@ -616,7 +616,7 @@ const EXTRA_PAGES: Record<string, NavItem> = {
   /* ดีลของ CEO เข้าจากปุ่มในหน้างานขาย เมนูจึงค้างที่ "งานขาย" (ต้นแบบ ceo-deals.html) */
   "/ceo/deals": {
     group: "ภาพรวมระบบ",
-    label: "ดีลและใบงาน",
+    label: "ดีล",
     icon: "deals",
     href: "/ceo/deals",
     parent: "/ceo/sales",

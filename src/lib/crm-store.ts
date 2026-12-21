@@ -762,6 +762,25 @@ export async function closePresales(no: string) {
   }));
 }
 
+/* ฝ่ายขายขอให้ทีมแก้ข้อเสนอ — ส่งคำขอที่ "ส่งกลับแล้ว" กลับไป "กำลังทำ" ให้ทีมส่งรอบใหม่ (PRS-P07)
+   ฝ่ายขายเป็นคนเปิดรอบใหม่ จะคุมงานได้ และไม่ให้ขอแก้คำขอที่ปิดหรือเกิดดีลแล้ว */
+export async function reopenPresalesForEdit(no: string): Promise<boolean> {
+  if (live) {
+    const now = snapshot().presales.find((p) => p.no === no);
+    if (!now || now.status !== "ส่งกลับแล้ว") return false;
+    const res = await sbEditPresales(no, { status: "กำลังทำ" });
+    refreshParties();
+    return res.ok;
+  }
+  store.update((s) => ({
+    ...s,
+    presales: s.presales.map((p) =>
+      p.no === no && p.status === "ส่งกลับแล้ว" ? { ...p, status: "กำลังทำ" as const } : p,
+    ),
+  }));
+  return true;
+}
+
 // ─── ใบเสนอราคา ───────────────────────────────────────────────────
 /*
  * วงจรตามต้นแบบ quotations.html — ใบเสนอราคาไม่มีช่องสถานะให้กดเปลี่ยน ระบบอนุมานจากข้อมูลเอง

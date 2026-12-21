@@ -17,6 +17,7 @@ import {
   buildCommissions,
   COMMISSION_REASON,
   decideCommission,
+  revertCommission,
   fetchCommissions,
   fetchSignableCommissions,
   type CommissionRow,
@@ -65,6 +66,8 @@ export function GmCommissionPage() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [why, setWhy] = useState<Record<string, string>>({});
+  /* กล่องยืนยันก่อนอนุมัติ/ไม่อนุมัติ (SAL-P23) — บอกยอด คนรับ และเดือนที่จะจ่ายก่อนกดจริง */
+  const [confirming, setConfirming] = useState<{ row: CommissionRow; ok: boolean } | null>(null);
 
   const load = useCallback(async (m: string) => {
     const [list, mine] = await Promise.all([fetchCommissions(m), fetchSignableCommissions()]);
@@ -112,6 +115,33 @@ export function GmCommissionPage() {
     }
     setWhy((w) => ({ ...w, [row.id]: "" }));
     await load(month);
+  }
+
+  /* ย้อนการตัดสินกลับเป็นรออนุมัติ — ได้จนกว่ารอบเงินเดือนของเดือนจ่ายจะปิด (SAL-P23) */
+  async function revert(row: CommissionRow) {
+    setBusy(row.id);
+    setErr("");
+    setMsg("");
+    const res = await revertCommission(row.id);
+    setBusy("");
+    if (!res.ok) {
+      setErr(COMMISSION_REASON[res.reason] ?? "ย้อนรายการไม่สำเร็จ");
+      return;
+    }
+    setMsg("ย้อนรายการกลับเป็นรออนุมัติแล้ว");
+    await load(month);
+  }
+
+  /* กดยืนยันในกล่อง — ไม่อนุมัติต้องมีเหตุผลก่อน */
+  async function confirmDecide() {
+    if (!confirming) return;
+    const { row, ok } = confirming;
+    if (!ok && !(why[row.id] ?? "").trim()) {
+      setErr("ใส่เหตุผลก่อนไม่อนุมัติ");
+      return;
+    }
+    setConfirming(null);
+    await decide(row, ok);
   }
 
   const pending = rows.filter((r) => r.status === "pending");
@@ -197,10 +227,23 @@ export function GmCommissionPage() {
                   <b className="font-semibold text-foreground">{baht(r.amount)} บาท</b> · จ่ายงวด {thaiMonth(r.payMonth)}
                 </p>
                 {r.status !== "pending" && (
-                  <p className="mt-1 text-[12px] text-muted-foreground">
-                    {r.decidedBy ? `ตัดสินโดย ${r.decidedBy}` : ""}
-                    {r.note ? ` · ${r.note}` : ""}
-                  </p>
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[12px] text-muted-foreground">
+                      {r.decidedBy ? `ตัดสินโดย ${r.decidedBy}` : ""}
+                      {r.note ? ` · ${r.note}` : ""}
+                    </p>
+                    {/* ย้อนการตัดสินได้จนกว่ารอบเงินเดือนของเดือนจ่ายจะปิด (SAL-P23) — DB เป็นคนกันจริง */}
+                    {(isGm || role === "ceo") && (
+                      <button
+                        type="button"
+                        className="btn glass-thin btn-mini disabled:opacity-45"
+                        disabled={busy === r.id}
+                        onClick={() => void revert(r)}
+                      >
+                        ย้อนเป็นรออนุมัติ
+                      </button>
+                    )}
+                  </div>
                 )}
                 {r.status === "pending" && signable.includes(r.id) && (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -215,7 +258,10 @@ export function GmCommissionPage() {
                       type="button"
                       className="btn glass-thin btn-mini disabled:opacity-45"
                       disabled={busy === r.id}
-                      onClick={() => void decide(r, false)}
+                      onClick={() => {
+                        setErr("");
+                        setConfirming({ row: r, ok: false });
+                      }}
                     >
                       ไม่อนุมัติ
                     </button>
@@ -223,7 +269,10 @@ export function GmCommissionPage() {
                       type="button"
                       className="btn solid btn-solid btn-mini disabled:opacity-45"
                       disabled={busy === r.id}
-                      onClick={() => void decide(r, true)}
+                      onClick={() => {
+                        setErr("");
+                        setConfirming({ row: r, ok: true });
+                      }}
                     >
                       อนุมัติ
                     </button>
@@ -239,6 +288,54 @@ export function GmCommissionPage() {
           </ul>
         )}
       </section>
+
+      {/* กล่องยืนยันก่อนตัดสิน (SAL-P23) — บอกยอด คนรับ และเดือนที่จะจ่ายให้ชัดก่อนกดจริง */}
+      {confirming && (
+        <div
+          className="fixed inset-0 z-80 flex items-center justify-center bg-black/45 px-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="ยืนยันการตัดสินค่าคอมมิชชัน"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setConfirming(null);
+          }}
+        >
+          <div className="glass-solid w-full max-w-sm rounded-[18px] px-5 py-5">
+            <h2 className="text-[16px] font-bold">
+              {confirming.ok ? "ยืนยันอนุมัติค่าคอม" : "ยืนยันไม่อนุมัติค่าคอม"}
+            </h2>
+            <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[13.5px]">
+              <dt className="text-muted-foreground">คนรับ</dt>
+              <dd className="font-semibold">{confirming.row.who} · {ROLE_LABEL[confirming.row.role]}</dd>
+              <dt className="text-muted-foreground">ยอด</dt>
+              <dd className="num font-semibold">{baht(confirming.row.amount)} บาท</dd>
+              {confirming.ok && (
+                <>
+                  <dt className="text-muted-foreground">จ่ายในงวด</dt>
+                  <dd className="font-semibold">{thaiMonth(confirming.row.payMonth)}</dd>
+                </>
+              )}
+            </dl>
+            {confirming.ok && (
+              <p className="mt-3 rounded-[11px] bg-[var(--destructive-soft)] px-3 py-2.5 text-[12px] leading-relaxed text-destructive">
+                อนุมัติแล้วเข้ารอบเงินเดือน · ย้อนได้จนกว่ารอบเงินเดือนของเดือนที่จะจ่ายจะปิด
+              </p>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" className="btn glass-thin btn-mini" onClick={() => setConfirming(null)}>
+                ปิด
+              </button>
+              <button
+                type="button"
+                className="btn solid btn-solid btn-mini"
+                onClick={() => void confirmDecide()}
+              >
+                {confirming.ok ? "ยืนยันอนุมัติ" : "ยืนยันไม่อนุมัติ"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
