@@ -68,7 +68,9 @@ function cspOf(nonce: string) {
     /* แผนที่จุดลงเวลาใช้ภาพ tile ของ OpenStreetMap และรูปงานเสิร์ฟจากที่เก็บไฟล์ของ Supabase */
     ["img-src 'self' data: blob: https://tile.openstreetmap.org", ...SB.filter((x) => x.startsWith("http"))].join(" "),
     "font-src 'self' data:",
-    ["connect-src 'self'", ...SB].join(" "),
+    /* อัปไฟล์ผลงานก้อนใหญ่ (ZIP 1–10GB) เบราว์เซอร์ยิงตรงขึ้น Google Drive แบบ resumable
+       ปลายทางคือ www.googleapis.com — ต้องอยู่ใน connect-src ไม่งั้น CSP บล็อกการอัปทุกครั้ง (รอบที่ 389) */
+    ["connect-src 'self'", ...SB, "https://www.googleapis.com"].join(" "),
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
