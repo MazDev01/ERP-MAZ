@@ -936,10 +936,11 @@ function MetricSheet({
       <p className="text-[12.5px] text-muted-foreground">
         {content.name} · {content.type} · รอบ {thaiMonth(content.round)}
       </p>
-      {/* ตัวเลขคีย์มือ — บอกว่าใครกรอกล่าสุดเมื่อไร ตรวจย้อนได้ (PM-BR-10) */}
-      {content.by && (
+      {/* ตัวเลขคีย์มือ — บอกว่าใครกรอกล่าสุดเมื่อไร ตรวจย้อนได้ (PM-BR-10)
+          by ถูกประทับตั้งแต่ตอนเพิ่มชิ้นงาน จึงต้องรอให้มีเวลากรอกจริง (at) ก่อน ไม่งั้นชิ้นงานใหม่ขึ้นว่ากรอกแล้ว (PRJ-P58) */}
+      {content.by && content.at && (
         <p className="mt-1 text-[12px] text-muted-foreground">
-          กรอกล่าสุดโดย {content.by} · {thaiStamp(content.at ?? "")}
+          กรอกล่าสุดโดย {content.by} · {thaiStamp(content.at)}
         </p>
       )}
 

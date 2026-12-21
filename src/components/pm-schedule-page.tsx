@@ -920,11 +920,14 @@ function EventForm({
         <Field label="โปรเจคที่เกี่ยวข้อง">
           <Select value={form.pj} onChange={(e) => set("pj", e.target.value)}>
             <option value="">ไม่ผูกกับโปรเจค</option>
-            {projects.map((p) => (
-              <option key={p.pj} value={p.pj}>
-                {projName(p)}
-              </option>
-            ))}
+            {/* ผูกนัดได้เฉพาะโปรเจคที่ยังเดินอยู่ ไม่รวมที่ปิดงานหรือถูกยกเลิก ยกเว้นที่ผูกไว้อยู่แล้ว (PRJ-P59) */}
+            {projects
+              .filter((p) => (p.status !== "done" && p.status !== "cancelled") || p.pj === form.pj)
+              .map((p) => (
+                <option key={p.pj} value={p.pj}>
+                  {projName(p)}
+                </option>
+              ))}
           </Select>
         </Field>
         )}
