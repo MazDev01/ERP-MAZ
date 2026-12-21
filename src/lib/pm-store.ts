@@ -675,8 +675,9 @@ export async function acceptInboxJob(pj: string, start: string, name = ""): Prom
     }
     const got = await sbAcceptInbox(cur.pj, patch);
     refreshPm();
-    /* กระดานรับงานกลาง — คนอื่นอาจกดรับไปก่อนระหว่างที่เราเปิดหน้าค้างไว้ */
-    if (!got.ok) return { ok: false, reason: "taken", takenBy: cur.takenBy ?? "" };
+    /* กระดานรับงานกลาง — คนอื่นอาจกดรับไปก่อนระหว่างที่เราเปิดหน้าค้างไว้
+       ใช้ชื่อคนรับที่อ่านสดจากฐานข้อมูล ไม่ใช่ค่าว่างจากหน้าที่เปิดค้าง (PRJ-P40) */
+    if (!got.ok) return { ok: false, reason: "taken", takenBy: got.takenBy || cur.takenBy || "" };
     return { ok: true };
   }
   store.update((s) => ({
