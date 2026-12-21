@@ -1033,7 +1033,13 @@ export async function createOwnProject(input: {
  * งานเดิมเก็บสถานะ ความคืบหน้า ไฟล์ และรอบส่งงานไว้ทั้งหมด เปลี่ยนแค่ชื่อ เฟส คน และวัน
  * งานที่เพิ่มใหม่เริ่มที่ "ยังไม่เริ่ม"
  */
-export async function replanProject(pj: string, tasks: PlannedTask[], phases: ProjectPhase[]): Promise<PlanSaved> {
+export async function replanProject(
+  pj: string,
+  tasks: PlannedTask[],
+  phases: ProjectPhase[],
+  /** ชื่อคนที่กดบันทึกแผนจริง — ลงเป็น "ผู้มอบหมาย" ให้ตรงคน (PRJ-P46) */
+  by: string,
+): Promise<PlanSaved> {
   const at = bkkStamp();
   if (live) {
     const p0 = mergedState().projects.find((x) => isRef(x, pj));
@@ -1054,9 +1060,11 @@ export async function replanProject(pj: string, tasks: PlannedTask[], phases: Pr
         brief: t.brief?.trim() || undefined,
       };
       /* งานเก่าที่ไม่ได้แตะไม่ต้องประทับใหม่ ไม่งั้นทุกใบจะขึ้นว่า "เพิ่งเปลี่ยน" ทั้งกระดาน */
-      if (!old) return stampAssign(next, "assign", at, p0.pm);
-      if (old.whos.join(",") !== next.whos.join(",")) return stampAssign(next, "owner", at, p0.pm);
-      if (old.due !== next.due) return stampAssign(next, "due", at, p0.pm);
+      if (!old) return stampAssign(next, "assign", at, by);
+      /* งานที่ตั้งไว้ยังไม่มีคนรับ พอมอบครั้งแรกถือเป็น "งานใหม่" ไม่ใช่ "เปลี่ยนผู้รับผิดชอบ" (PRJ-P46) */
+      if (old.whos.length === 0 && next.whos.length > 0) return stampAssign(next, "assign", at, by);
+      if (old.whos.join(",") !== next.whos.join(",")) return stampAssign(next, "owner", at, by);
+      if (old.due !== next.due) return stampAssign(next, "due", at, by);
       return next;
     });
     const got = await sbConfirmPlan(p0.pj, phases, made, tasks.map((t) => t.from ?? -1), lastEnd);
@@ -1098,9 +1106,11 @@ export async function replanProject(pj: string, tasks: PlannedTask[], phases: Pr
            * สิ่งที่ผู้รับงานต้องรู้มีสามอย่าง — เพิ่งได้รับงาน · เปลี่ยนคนทำ · เลื่อนกำหนดส่ง
            * งานเก่าที่ไม่ได้แตะไม่ต้องประทับใหม่ ไม่งั้นทุกใบจะขึ้นว่า "เพิ่งเปลี่ยน" ทั้งกระดาน
            */
-          if (!old) return stampAssign(next, "assign", at, p.pm);
-          if (old.whos.join(",") !== next.whos.join(",")) return stampAssign(next, "owner", at, p.pm);
-          if (old.due !== next.due) return stampAssign(next, "due", at, p.pm);
+          if (!old) return stampAssign(next, "assign", at, by);
+          /* มอบครั้งแรกให้งานที่ยังไม่มีคนรับ = งานใหม่ ไม่ใช่เปลี่ยนผู้รับผิดชอบ (PRJ-P46) */
+          if (old.whos.length === 0 && next.whos.length > 0) return stampAssign(next, "assign", at, by);
+          if (old.whos.join(",") !== next.whos.join(",")) return stampAssign(next, "owner", at, by);
+          if (old.due !== next.due) return stampAssign(next, "due", at, by);
           return next;
         }),
         /* เวลาที่กดจริง ไม่ใช่ 09:00 ตายตัว — นี่คือหลักฐานว่าใครแก้แผนตอนไหน */

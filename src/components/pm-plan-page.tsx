@@ -349,7 +349,7 @@ export function PmPlanPage() {
     setSaveFailed(null);
     /* โปรเจคที่เดินงานอยู่ — บันทึกแผนใหม่แล้วกลับไปหน้าโปรเจคนั้น (ร่างถูกล้างในสโตร์แล้ว) */
     const res = job.project
-      ? await replanProject(job.pj, tasks, outPhases)
+      ? await replanProject(job.pj, tasks, outPhases, me.name)
       : await confirmPlan(job.pj, tasks, me.name, outPhases);
     setSaving(false);
     /* ไม่ผ่านต้องอยู่หน้าเดิม ร่างยังอยู่ให้แก้แล้วกดใหม่ */
