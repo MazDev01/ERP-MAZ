@@ -98,10 +98,16 @@ export function ProposalDialog({
           </div>
           <div>
             <Label>เอกสารแนบ</Label>
-            <p className="mt-1 text-[13px] font-semibold break-all">
-              {round.file}
-              <KindTag kind={round.kind === "canva" ? "canva" : "pdf"} className="ml-1.5" />
-            </p>
+            {/* แสดงทุกไฟล์ในรอบ ไม่ใช่ไฟล์แรกไฟล์เดียว (รายงานปัญหา PRS-P06) */}
+            {(round.files && round.files.length
+              ? round.files
+              : [{ name: round.file, url: round.url as string | undefined }]
+            ).map((f, i) => (
+              <p key={i} className="mt-1 text-[13px] font-semibold break-all">
+                {f.name}
+                <KindTag kind={f.url ? "canva" : "pdf"} className="ml-1.5" />
+              </p>
+            ))}
           </div>
         </div>
 
@@ -114,7 +120,15 @@ export function ProposalDialog({
           <Label>เอกสารที่ติดไปกับงานเมื่อรับชำระงวดแรก</Label>
           <ul className="mt-1.5 grid gap-2">
             {[
-              { name: round.file, from: `ข้อเสนอรอบที่ ${round.round}`, kind: (round.kind === "canva" ? "canva" : "pdf") as DocKind },
+              /* ทุกไฟล์ของรอบ (รายงานปัญหา PRS-P06) ไม่ใช่เฉพาะไฟล์แรก */
+              ...(round.files && round.files.length
+                ? round.files
+                : [{ name: round.file, url: round.url as string | undefined }]
+              ).map((f) => ({
+                name: f.name,
+                from: `ข้อเสนอรอบที่ ${round.round}`,
+                kind: (f.url ? "canva" : "pdf") as DocKind,
+              })),
               /* ลิงก์จากลูกค้าขึ้นเป็นชื่อ "เว็บไซต์เดิมของลูกค้า" ตาม mockup (เหมือนหน้าโครงการของ PM) */
               ...request.attachments.map((a) => ({
                 name: kindOf(a) === "link" ? "เว็บไซต์เดิมของลูกค้า" : a,

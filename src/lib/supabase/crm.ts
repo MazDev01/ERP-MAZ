@@ -436,7 +436,10 @@ export async function fetchPresales(codeById: Record<string, string>): Promise<S
     id: r.id,
     requestNo: noById[r.request_id] ?? "",
     round: r.round,
-    at: r.at,
+    /* เก็บเป็นวันไทย (yyyy-mm-dd) ไม่ใช่ datetime ดิบ — ปฏิทินก่อนการขายป้อนค่านี้เป็น
+       วันที่ของ BoardEvent ถ้าเป็น datetime จะได้ Invalid Date แถบส่งข้อเสนอจึงไม่ลงช่อง
+       (รายงานปัญหา PRS-P08) · thaiDate/inRange ยังทำงานได้กับ yyyy-mm-dd */
+    at: thaiDay(r.at),
     by: r.by_name,
     hours: Number(r.hours),
     note: r.note,

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { optionsOf } from "@/lib/options";
-import { addLead, nextLeadCode, useCrm } from "@/lib/crm-store";
+import { addLead, useCrm } from "@/lib/crm-store";
 import { todayIso } from "@/lib/format";
 import { Field, Sheet } from "./lead-dialogs";
 import { BranchInput } from "./lead-facts";
@@ -54,9 +54,6 @@ export function LeadForm({
   const [summary, setSummary] = useState("");
   const [nextAction, setNextAction] = useState("");
   const [followUp, setFollowUp] = useState("");
-
-  /* รหัสที่รายนี้จะได้เมื่อกดบันทึก — เลขเดินหน้าอย่างเดียว ไม่เอาเลขที่เคยออกไปแล้วกลับมาใช้ซ้ำ */
-  const nextCode = useMemo(() => nextLeadCode(crm.customers), [crm.customers]);
 
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -143,12 +140,9 @@ export function LeadForm({
         </p>
       )}
       <section className={card}>
-        <h2 className="mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-border pb-3 text-[15px] font-semibold">
-          ข้อมูลผู้สนใจ
-          <span className="text-xs font-normal text-muted-foreground">
-            รหัสที่จะได้ <b className="num font-semibold text-foreground">{nextCode}</b>
-          </span>
-        </h2>
+        {/* ไม่โชว์ "รหัสที่จะได้" ล่วงหน้า — รหัสจริงออกจากตัวนับในฐานข้อมูล ซึ่งเดินหน้า
+            ต่อแม้รายการถูกลบ/ล้าง ตัวเลขจากรายชื่อในเครื่องจึงไม่ตรง (รายงานปัญหา SAL-P06) */}
+        <h2 className="mb-4 border-b border-border pb-3 text-[15px] font-semibold">ข้อมูลผู้สนใจ</h2>
         <div className="grid gap-x-5 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Field

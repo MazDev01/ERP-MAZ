@@ -609,25 +609,36 @@ function LatestButton({ round, onOpen }: { round: PresalesRound; onOpen: () => v
   );
 }
 
-/** ไฟล์ข้อเสนอในตารางรอบ — PDF เปิดกล่องเอกสาร · Canva เปิดลิงก์ในแท็บใหม่ */
+/** ไฟล์ข้อเสนอในตารางรอบ — แสดง "ทุก" ไฟล์ในรอบ (ของเดิมเห็นแค่ไฟล์แรก · รายงานปัญหา PRS-P06)
+ *  ลิงก์ (Canva ฯลฯ) เปิดแท็บใหม่ · ไฟล์ในถังเปิดด้วย openFileInTab · ไม่มีทั้งคู่ค่อยเปิดกล่องเอกสาร */
 function FileButton({ round, onOpen }: { round: PresalesRound; onOpen: () => void }) {
-  const canva = isCanva(round);
-  const text = round.file;
   const cls = "inline-flex max-w-full items-center gap-1.5 font-semibold text-primary hover:underline";
-  if (canva) {
-    return (
-      <a href={round.url} target="_blank" rel="noopener noreferrer" className={cls}>
-        <LinkIcon className="size-3.5 shrink-0" strokeWidth={2} />
-        <span className="truncate">{text}</span>
-      </a>
-    );
-  }
-  const real = round.files?.find((f) => f.path)?.path;
+  /* รอบเก่าที่ยังไม่มี files[] ถอยไปใช้ไฟล์ตัวแทนของรอบ */
+  const items =
+    round.files && round.files.length
+      ? round.files
+      : [{ name: round.file, url: round.url, path: undefined as string | undefined }];
   return (
-    <button type="button" className={cls} onClick={() => (real ? void openFileInTab(real) : onOpen())}>
-      <FileIcon className="size-3.5 shrink-0" strokeWidth={2} />
-      <span className="truncate">{text}</span>
-    </button>
+    <span className="inline-flex max-w-full flex-col items-start gap-1">
+      {items.map((f, i) =>
+        f.url ? (
+          <a key={i} href={f.url} target="_blank" rel="noopener noreferrer" className={cls}>
+            <LinkIcon className="size-3.5 shrink-0" strokeWidth={2} />
+            <span className="truncate">{f.name}</span>
+          </a>
+        ) : (
+          <button
+            key={i}
+            type="button"
+            className={cls}
+            onClick={() => (f.path ? void openFileInTab(f.path) : onOpen())}
+          >
+            <FileIcon className="size-3.5 shrink-0" strokeWidth={2} />
+            <span className="truncate">{f.name}</span>
+          </button>
+        ),
+      )}
+    </span>
   );
 }
 

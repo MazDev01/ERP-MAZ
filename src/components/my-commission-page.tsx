@@ -82,7 +82,7 @@ export function MyCommissionPage() {
       ) : list.length === 0 ? (
         <section className="glass rounded-[18px] px-4 py-10 text-center sm:px-5">
           <p className="text-[13px] text-muted-foreground">
-            ยังไม่มีค่าคอม — จะขึ้นเมื่อลูกค้าชำระเงินของโปรเจคที่คุณดูแลแล้ว
+            ยังไม่มีค่าคอม — จะขึ้นหลังผู้จัดการทั่วไปคิดยอดค่าคอมจากใบเสร็จของดีลที่คุณขายแล้ว
           </p>
         </section>
       ) : (

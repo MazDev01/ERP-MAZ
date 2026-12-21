@@ -441,6 +441,11 @@ function WorkDialog({
           sent.push({ name: f.name, url: f.url });
           continue;
         }
+        /* เทมเพลตจากคลังอยู่ในถังแล้ว — ส่ง path เดิมต่อไป ไม่ต้องอัปซ้ำ (PRS-P05) */
+        if (f.path) {
+          sent.push({ name: f.name, path: f.path });
+          continue;
+        }
         const up = f.file ? await uploadAttachment("presales", r.id, f.file) : null;
         sent.push({ name: f.name, ...(up?.ok ? { path: up.attachment.path } : {}) });
       }
@@ -723,9 +728,11 @@ function WorkDialog({
                   ...files,
                   {
                     id: `tpl:${t.id}:${(pickSeqRef.current += 1)}`,
-                    name: t.url ?? t.file,
+                    name: t.name ?? t.file ?? t.url ?? "ไฟล์",
                     size: t.url ? 0 : (t.size ?? 0),
                     url: t.url,
+                    /* เทมเพลตแบบไฟล์อยู่ในถังแล้ว ส่ง path ต่อไปด้วย ไม่งั้นฝ่ายขายได้แค่ชื่อ เปิดไม่ได้ (PRS-P05) */
+                    path: t.path,
                   },
                 ]);
                 setSendErr(false);
@@ -936,7 +943,12 @@ function BackToDetail({ onBack }: { onBack: () => void }) {
  * ไม่วางแผนไว้ก็ได้ — PM จะได้แม่แบบเฟสมาตรฐานไปจัดเอง
  */
 function ProposalPlan({ request, readOnly }: { request: PresalesRequest; readOnly: boolean }) {
+  const crm = useCrm();
   const saved = request.plan ?? [];
+  /* เกิดดีลจากใบเสนอราคาที่อ้างคำขอนี้แล้ว ล็อกการแก้แผน (รายงานปัญหา PRS-P16) */
+  const dealt = crm.quotations.some(
+    (q) => q.ps === request.no && q.no && crm.deals.some((d) => d.quotationNo === q.no),
+  );
   const [editing, setEditing] = useState(false);
   const [rows, setRows] = useState<ProposalPlanPhase[]>(saved);
   const roles = teamRoles();
@@ -959,11 +971,12 @@ function ProposalPlan({ request, readOnly }: { request: PresalesRequest; readOnl
       {addRole.dialog}
       <div className="mb-2 flex items-center gap-2">
         <p className="text-[13px] font-bold">แผนงานของข้อเสนอ</p>
-        {!readOnly && !editing && (
+        {!readOnly && !editing && !dealt && (
           <button type="button" className="btn glass-thin btn-mini ml-auto" onClick={start}>
             {saved.length ? "แก้แผนงาน" : "วางแผนงาน"}
           </button>
         )}
+        {dealt && <span className="ml-auto text-[12px] text-muted-foreground">เกิดดีลแล้ว · แก้แผนไม่ได้</span>}
       </div>
 
       {!editing && saved.length === 0 && (

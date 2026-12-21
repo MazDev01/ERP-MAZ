@@ -26,6 +26,7 @@ import { ChevronLeftIcon, DownloadIcon, EditIcon, PrintIcon, RotateIcon } from "
 import { RichEditor } from "./rich-editor";
 import { ContractPaper } from "./contract-paper";
 import { CopyPicker, copySets, useCopyMode, type CopyKind } from "./doc-copy";
+import { pdfName, savePdf } from "@/lib/pdf";
 
 export function ContractPage({
   dealNo,
@@ -91,6 +92,9 @@ export function ContractPage({
   /* พิมพ์ต้นฉบับ/สำเนา — ?copy= ตั้งค่าเริ่มได้ ?pdf=1 พิมพ์ตามค่านี้ (ผู้ใช้สั่ง 15 ต.ค. 2569) */
   const [copyMode, setCopyMode] = useCopyMode();
   const printed = useRef(false);
+  /* ดาวน์โหลดเป็นไฟล์ PDF จริง ไม่ใช่เปิดหน้าต่างพิมพ์ (รายงานปัญหา SAL-P30) */
+  const paper = useRef<HTMLDivElement>(null);
+  const [savingPdf, setSavingPdf] = useState(false);
   useEffect(() => {
     if (!pdf || !shown || printed.current) return;
     printed.current = true;
@@ -234,10 +238,19 @@ export function ContractPage({
                   <button
                     type="button"
                     className="btn solid btn-solid btn-block-mobile shrink-0"
-                    onClick={() => window.print()}
+                    disabled={savingPdf}
+                    onClick={async () => {
+                      if (!paper.current || savingPdf) return;
+                      setSavingPdf(true);
+                      try {
+                        await savePdf(paper.current, pdfName(["สัญญา", shown.no]));
+                      } finally {
+                        setSavingPdf(false);
+                      }
+                    }}
                   >
                     <DownloadIcon className="size-[15px]" strokeWidth={2} />
-                    ดาวน์โหลด PDF
+                    {savingPdf ? "กำลังสร้าง PDF…" : "ดาวน์โหลด PDF"}
                   </button>
                 </>
               )}
@@ -285,7 +298,7 @@ export function ContractPage({
           <div className="flex flex-col items-center gap-5">{paperOf(draft.body)}</div>
         </div>
       ) : shown ? (
-        <div className="flex flex-col items-center gap-5">
+        <div ref={paper} className="flex flex-col items-center gap-5">
           {/* ต้นฉบับ + สำเนา = ทั้งชุดสองรอบ (ผู้ใช้สั่ง 15 ต.ค. 2569) */}
           {copySets(copyMode).map((k, i) => paperOf(shown.body, shown, k, i > 0))}
         </div>

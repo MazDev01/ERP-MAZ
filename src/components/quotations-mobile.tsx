@@ -304,7 +304,7 @@ export function QuotationsMobile() {
                       ปฏิเสธ
                     </button>
                     <Link
-                      href={`/quotations/new?cus=${encodeURIComponent(c.code)}`}
+                      href={`/quotations/new?customer=${encodeURIComponent(c.code)}`}
                       className="btn solid btn-solid h-9! justify-center rounded-[10px]! px-3.5 text-[13px]"
                     >
                       <PlusIcon className="size-3.5" strokeWidth={2.4} />
