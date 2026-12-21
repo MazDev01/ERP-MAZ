@@ -21,6 +21,7 @@ import { TH_MONTHS_SHORT, daysBetween, thaiDate, toIsoDate, todayIso } from "@/l
 import {
   projName,
   projectProgress,
+  WAIT_KIND_LABEL,
   type Project,
   type ProjectTask,
   projectHref,
@@ -547,6 +548,13 @@ function DueTable({ open }: { open: TaskRow[] }) {
                     <i />
                     {tag.text}
                   </span>
+                  {/* คนทำกด "รอข้อมูล" ค้างไว้ — บอกว่างานค้างเพราะอะไร (PRJ-P24) */}
+                  {t.waitingOn && (
+                    <span className="tag t-job mt-1 whitespace-nowrap" title={t.waitingOn.note}>
+                      <i />
+                      {WAIT_KIND_LABEL[t.waitingOn.kind]}
+                    </span>
+                  )}
                   <em className="num mt-1 block text-[11px] text-muted-foreground not-italic">ส่ง {thaiDate(t.due)}</em>
                 </span>
               </li>
@@ -603,6 +611,13 @@ function DueTable({ open }: { open: TaskRow[] }) {
                         <i />
                         {tag.text}
                       </span>
+                      {/* คนทำกด "รอข้อมูล" ค้างไว้ — บอกว่างานค้างเพราะอะไร (PRJ-P24) */}
+                      {t.waitingOn && (
+                        <span className="tag t-job mt-1 whitespace-nowrap" title={t.waitingOn.note}>
+                          <i />
+                          {WAIT_KIND_LABEL[t.waitingOn.kind]}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 );
