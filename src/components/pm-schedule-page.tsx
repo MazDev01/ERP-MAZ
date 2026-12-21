@@ -92,8 +92,9 @@ function pmBoardEvent(e: PmEvent): BoardEvent<PmEvent> {
     dot: e.col ? colorOf(e.col).fg : eventKind(e.kind).dot,
     paint: { cls: paint.cls, style: paint.style },
     tip: `${e.title} · ${thaiDate(e.date)}${endOf(e) > e.date ? ` – ${thaiDate(endOf(e))}` : ""} · ${e.from} – ${e.to}`,
-    /* ใบที่ยกเลิกแล้วไม่ขึ้นเป็นแถบในปฏิทิน แต่ยังอยู่ในรายการของวันแบบขีดฆ่า */
+    /* ใบที่ยกเลิกแล้วไม่ขึ้นเป็นแถบในปฏิทิน แต่ยังอยู่ในรายการของวันแบบขีดฆ่า พร้อมเหตุผล (PRJ-P50) */
     cancelled: Boolean(e.cancel),
+    cancelWhy: e.cancel?.why,
     data: e,
   };
 }

@@ -132,6 +132,7 @@ export function ClientSendSheet({
   onClose: () => void;
 }) {
   const crm = useCrm();
+  const me = useProfile();
   const list = candidates(task);
   const [picked, setPicked] = useState<Set<string>>(() => new Set(list.map((x) => x.key)));
   const [locals, setLocals] = useState<Local[]>([]);
@@ -200,7 +201,8 @@ export function ClientSendSheet({
       pj: project.pj,
       taskName: task.name,
       project: projName(project),
-      createdBy: project.pm,
+      /* ผู้ส่งคือคนที่กดสร้างลิงก์จริง ไม่ใช่ผู้ดูแลโปรเจคเสมอ (PRJ-P48) */
+      createdBy: me.name || project.pm,
       message,
       contact,
       days,
