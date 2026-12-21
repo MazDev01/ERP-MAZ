@@ -69,6 +69,7 @@ export function FileDrop({
   links = false,
   linkPlaceholder = "หรือวางลิงก์ เช่น Google Drive, Canva หรือเว็บไซต์เดิมของลูกค้า",
   onBusy,
+  reject,
 }: {
   files: PickedFile[];
   onChange: (next: PickedFile[]) => void;
@@ -84,12 +85,16 @@ export function FileDrop({
   linkPlaceholder?: string;
   /** ยังมีไฟล์อัปโหลดไม่เสร็จอยู่หรือไม่ — หน้าที่ส่งใบได้ต้องรู้ เพื่อไม่ให้ส่งไฟล์ที่ยังไม่ครบ */
   onBusy?: (busy: boolean) => void;
+  /** ตรวจไฟล์ก่อนรับ — คืนเหตุผลที่รับไม่ได้ (เตือนและไม่แนบ) หรือ null ถ้าผ่าน (PRJ-P19) */
+  reject?: (file: File) => string | null;
 }) {
   const pickerRef = useRef<HTMLInputElement>(null);
   const [link, setLink] = useState("");
   /* ข้อความเตือนใต้ช่องลิงก์ — ว่างคือไม่มีปัญหา
      เดิมเป็น true/false แล้วกดทั้งที่ช่องว่างจะเงียบสนิท ผู้ใช้ไม่รู้ว่าต้องพิมพ์ก่อน */
   const [linkErr, setLinkErr] = useState("");
+  /* ไฟล์ที่เพิ่งเลือกแล้วชนิด/ขนาดไม่ผ่าน — บอกชื่อและเหตุผล ไม่ปล่อยให้หายเงียบ (PRJ-P19) */
+  const [pickErr, setPickErr] = useState("");
 
   function addLink() {
     const v = link.trim();
@@ -143,7 +148,19 @@ export function FileDrop({
 
   function add(list: FileList | null) {
     if (!list) return;
-    const added = Array.from(list).map((f) => {
+    const picked = Array.from(list);
+    /* คัดไฟล์ที่ชนิด/ขนาดไม่ผ่านออกก่อน แล้วบอกชื่อ+เหตุผล (PRJ-P19) */
+    const bad: string[] = [];
+    const good = reject
+      ? picked.filter((f) => {
+          const why = reject(f);
+          if (why) bad.push(`${f.name} (${why})`);
+          return !why;
+        })
+      : picked;
+    setPickErr(bad.length ? `แนบไม่ได้: ${bad.join(" · ")}` : "");
+    if (good.length === 0) return;
+    const added = good.map((f) => {
       const id = newId();
       /* เก็บตัวไฟล์ไว้ในเครื่องด้วย จะได้เปิดกลับมาดูได้ ไม่ใช่จำแค่ชื่อ (ตรวจระบบ 5 ต.ค. 2569) */
       void putFile(id, f);
@@ -208,6 +225,10 @@ export function FileDrop({
           e.target.value = "";
         }}
       />
+
+      {pickErr && (
+        <p role="alert" className="mt-2 text-[12.5px] font-semibold text-destructive">{pickErr}</p>
+      )}
 
       {links && (
         <>

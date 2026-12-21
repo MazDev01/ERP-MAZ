@@ -12,7 +12,7 @@ import { bkkNow, daysBetween, initials, pad2, thaiDate, toIsoDate, todayIso } fr
 import { projectMembers, type ChatMessage, type Project } from "@/lib/pm-data";
 import { memberOf, postChat } from "@/lib/pm-store";
 import { uploadProjectFileBlob } from "@/lib/project-docs";
-import { openFileInTab } from "@/lib/supabase/files";
+import { fileReject, openFileInTab } from "@/lib/supabase/files";
 import { lockScroll } from "@/lib/scroll-lock";
 import { ChevronLeftIcon, CloseIcon, FileIcon, UsersIcon } from "./icons";
 import { Sheet } from "./lead-dialogs";
@@ -91,6 +91,8 @@ function Chat({
   const [pick, setPick] = useState<{ n: string; sz: string; file?: File }[]>([]);
   const [sending, setSending] = useState(false);
   const [dropping, setDropping] = useState(false);
+  /* ไฟล์ที่เลือกแล้วชนิด/ขนาดไม่ผ่าน — เตือนตั้งแต่ตอนเลือก ไม่ให้หายเงียบตอนส่ง (PRJ-P19) */
+  const [pickErr, setPickErr] = useState("");
   /* ไฟล์แนบในแชทที่กดเปิดดู — เปิดแบบเดียวกับไฟล์ส่งงาน (ต้นแบบ data-file) */
   const [viewing, setViewing] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -103,8 +105,16 @@ function Chat({
 
   function take(list: FileList | null) {
     if (!list) return;
-    const add = Array.from(list).map((f) => ({ n: f.name, sz: sizeOf(f.size), file: f }));
-    setPick((p) => [...p, ...add]);
+    const bad: string[] = [];
+    const add = Array.from(list)
+      .filter((f) => {
+        const why = fileReject(f);
+        if (why) bad.push(`${f.name} (${why})`);
+        return !why;
+      })
+      .map((f) => ({ n: f.name, sz: sizeOf(f.size), file: f }));
+    setPickErr(bad.length ? `แนบไม่ได้: ${bad.join(" · ")}` : "");
+    if (add.length) setPick((p) => [...p, ...add]);
   }
 
   /*
@@ -245,6 +255,10 @@ function Chat({
               </li>
             ))}
           </ul>
+        )}
+
+        {pickErr && (
+          <p role="alert" className="mt-2 text-[12px] font-semibold text-destructive">{pickErr}</p>
         )}
 
         <form

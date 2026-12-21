@@ -15,6 +15,7 @@ import { useSearchParams } from "next/navigation";
 import { openTaskFile, uploadProjectFile } from "@/lib/project-docs";
 import { blockers, manualWaitDays, waitText } from "@/lib/task-deps";
 import { sbTaskWaitClear, sbTaskWaitSet } from "@/lib/supabase/pm";
+import { fileReject } from "@/lib/supabase/files";
 import { bkkStamp, daysBetween, thaiDate, thaiStamp, todayIso } from "@/lib/format";
 import { fileKindLabel, lastSub, projName, WAIT_KIND_LABEL, type Project, type ProjectTask, type WaitKind } from "@/lib/pm-data";
 import { memberName, openNudge, postTaskTalk, refreshPmNow, submitWork, taskTalks, usePm, type TaskTalk } from "@/lib/pm-store";
@@ -623,7 +624,11 @@ function DetailDialog({
             {subs.length > 1 && <Kv k="รอบที่" v={String(subs.length)} />}
           </dl>
           <div className="mt-4">
-            <FileList names={sub.files.map((n) => ({ n }))} empty="ไม่ได้แนบไฟล์" />
+            {/* ส่งที่อยู่ไฟล์ของรอบนี้ให้ปุ่มด้วย ผู้ส่งจะได้เปิดไฟล์ที่ตัวเองส่งได้ (PRJ-P19) */}
+            <FileList
+              names={sub.files.map((n) => ({ n, path: sub.refs?.find((r) => r.name === n)?.path }))}
+              empty="ไม่ได้แนบไฟล์"
+            />
           </div>
           {sub.note && <p className="mt-3.5 text-[13.5px] leading-relaxed">{sub.note}</p>}
         </>
@@ -823,6 +828,7 @@ function SubmitDialog({
           }}
           title="ลากไฟล์มาวางที่นี่ หรือกดเพื่อเลือกไฟล์"
           label="เลือกไฟล์ผลงาน"
+          reject={fileReject}
         />
       </div>
 
