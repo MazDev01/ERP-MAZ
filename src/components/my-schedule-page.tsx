@@ -64,9 +64,11 @@ export function MySchedulePage() {
     const out: BoardEvent<PmEvent | null>[] = [];
     const paint = (kind: string) => ({ dot: COLOR[kind], paint: tintPaint(COLOR[kind]) });
 
-    for (const p of pm.projects)
+    for (const p of pm.projects) {
+      /* ข้ามโปรเจคที่ถูกยกเลิก และงานที่เสร็จแล้ว — กติกาเดียวกับตารางงานของ PM (PRJ-P59) */
+      if (p.status === "cancelled") continue;
       p.tasks.forEach((t, ti) => {
-        if (!t.whos.includes(me.employeeId) || !t.due) return;
+        if (!t.whos.includes(me.employeeId) || !t.due || t.status === "done") return;
         const state = TASK_STATE[t.status] ?? TASK_TODO;
         out.push({
           id: `task-${p.deal}-${ti}`,
@@ -82,6 +84,7 @@ export function MySchedulePage() {
           data: null,
         });
       });
+    }
     for (const l of leave) {
       if (l.status === "ไม่อนุมัติ" || l.status === "ยกเลิก") continue;
       out.push({
