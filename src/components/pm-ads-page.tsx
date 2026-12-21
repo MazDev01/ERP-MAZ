@@ -728,7 +728,7 @@ function ReportTab({ pj, contents }: { pj: string; contents: AdContent[] }) {
         {contents.length === 0 ? (
           <li className="py-10 text-center text-[13px] leading-relaxed text-muted-foreground">
             ยังไม่มีชิ้นงานของโปรเจคนี้
-            <span className="mt-1 block text-xs">ชิ้นงานจะขึ้นเองเมื่อทีมส่งอาร์ตเวิร์กและแคปชันในเฟสผลิตชิ้นงาน</span>
+            <span className="mt-1 block text-xs">กด “เพิ่มชิ้นงาน” เพื่อเพิ่มอาร์ตเวิร์กและแคปชันของโปรเจคนี้</span>
           </li>
         ) : (
           contents.map((c) => (
@@ -794,7 +794,7 @@ function ReportTab({ pj, contents }: { pj: string; contents: AdContent[] }) {
                 <td colSpan={9} className="py-10 text-center leading-relaxed text-muted-foreground">
                   ยังไม่มีชิ้นงานของโปรเจคนี้
                   <span className="mt-1 block text-xs">
-                    ชิ้นงานจะขึ้นเองเมื่อทีมส่งอาร์ตเวิร์กและแคปชันในเฟสผลิตชิ้นงาน
+                    กด “เพิ่มชิ้นงาน” เพื่อเพิ่มอาร์ตเวิร์กและแคปชันของโปรเจคนี้
                   </span>
                 </td>
               </tr>
@@ -961,7 +961,7 @@ function MetricSheet({
             <b className="num font-bold text-foreground">{baht(costPerEngage(parsed))}</b> บาท
           </>
         ) : (
-          "กรอกได้เฉพาะตัวเลขจำนวนเต็มไม่ติดลบ · กรอกให้ครบทุกช่องเพื่อดูค่าที่ระบบคำนวณให้"
+          "กรอกได้เฉพาะตัวเลขไม่ติดลบ (ช่องใช้จ่ายมีจุดทศนิยมได้) · กรอกให้ครบทุกช่องเพื่อดูค่าที่ระบบคำนวณให้"
         )}
       </p>
     </Sheet>
