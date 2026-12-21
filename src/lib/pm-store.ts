@@ -49,6 +49,7 @@ import {
   sbPatchTask,
   sbSetReviewers,
   sbTaskReview,
+  sbTaskReviewById,
   sbPostChat,
   sbPostTaskTalk,
   sbRemoveDoc,
@@ -1478,6 +1479,18 @@ export async function reviewTask(pj: string, taskName: string, ok: boolean, note
     ),
   );
   return { ok: true as const, status };
+}
+
+/**
+ * ผู้ตรวจกดผลจากหน้า "งานที่รอฉันตรวจ" ด้วยรหัสงานตรง ๆ (PRJ-P06)
+ * เลี่ยง pmTask ที่หาใบงานไม่เจอเมื่อบทบาทผู้ตรวจอ่านงานในโปรเจคไม่ได้
+ */
+export async function reviewTaskById(taskId: string, ok: boolean, note = "") {
+  const res = await sbTaskReviewById(taskId, ok, note);
+  refreshPm();
+  return res.ok
+    ? { ok: true as const, status: res.status, left: res.left }
+    : { ok: false as const, reason: res.reason };
 }
 
 /**

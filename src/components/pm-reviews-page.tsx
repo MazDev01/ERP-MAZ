@@ -296,6 +296,14 @@ function ReviewDialog({
   const [touched, setTouched] = useState(false);
   /* ข้อความตอนเปิดไฟล์ที่ส่งมาไม่ได้ (รอบที่ 154) */
   const [fileMsg, setFileMsg] = useState("");
+  /* เหตุผลเมื่อกดผ่านไม่สำเร็จ (เช่น ไม่ได้เป็นผู้ตรวจ) — ไม่ปิดกล่องเงียบ ๆ (PRJ-P25) */
+  const [passErr, setPassErr] = useState("");
+  /*
+   * อ่านใบงานสดจากสโตร์ — หลังตั้งผู้ตรวจหรือมีคนกดผ่าน กล่องต้องอัปเดตผู้ตรวจ/ตัวนับทันที
+   * ไม่ใช่ค้างค่าที่จับไว้ตอนเปิด (PRJ-P25)
+   */
+  const pm = usePm();
+  const liveT = pm.projects.find((x) => isRef(x, p.pj))?.tasks.find((x) => x.name === t.name) ?? t;
   /* รอบใหม่อยู่บนสุด คนตรวจจะได้เห็นของล่าสุดก่อนแล้วค่อยไล่ลงไปดูรอบก่อน */
   const subs = [...(t.subs ?? [])].reverse();
   const position = usePosition();
@@ -308,20 +316,26 @@ function ReviewDialog({
    */
   const hr = useHr();
   const people = hr.emp.filter((e) => e.status === "active");
-  const reviewers = t.reviewers ?? [];
-  const okBy = (t.reviews ?? []).filter((r) => r.ok).map((r) => r.who);
+  const reviewers = liveT.reviewers ?? [];
+  const okBy = (liveT.reviews ?? []).filter((r) => r.ok).map((r) => r.who);
   /*
    * รอบที่ 281 — ฐานข้อมูลนับเฉพาะผู้ตรวจที่ตั้งไว้ และไม่นับเสียงของฝ่ายเจ้าของงาน
    * ป้ายบนปุ่มต้องนับแบบเดียวกัน ไม่งั้นหน้าจอขึ้น 1/2 ทั้งที่ยังไม่มีใครเซ็นเลย
    */
-  const need = reviewers.filter((id) => !t.whos.includes(id));
+  const need = reviewers.filter((id) => !liveT.whos.includes(id));
   const okNeed = need.filter((id) => okBy.includes(id));
-  const myTurn = need.includes(myEmpNo());
+  /* ป้ายปุ่มบวกเสียงของเราแบบมองเห็นล่วงหน้า เฉพาะตอนที่ยังไม่ได้กด — ไม่งั้นนับซ้ำหลังผ่านแล้ว (PRJ-P25) */
+  const myTurn = need.includes(myEmpNo()) && !okBy.includes(myEmpNo());
   const [pickOpen, setPickOpen] = useState(false);
   const [draft, setDraft] = useState<string[]>(reviewers);
 
   async function saveReviewers() {
-    await setTaskReviewers(p.pj, t.name, draft);
+    /* บันทึกผู้ตรวจแล้วรีเฟรช (setTaskReviewers เรียก refreshPm) กล่องอ่าน liveT จึงอัปเดตเอง (PRJ-P25) */
+    const ok = await setTaskReviewers(p.pj, t.name, draft);
+    if (!ok) {
+      setPassErr("บันทึกผู้ตรวจไม่สำเร็จ ลองใหม่อีกครั้ง");
+      return;
+    }
     setPickOpen(false);
   }
 
@@ -354,7 +368,16 @@ function ReviewDialog({
             onClick={() => {
               /* มีผู้ตรวจหลายคน = นับผลรายคน ครบทุกคนฐานข้อมูลจึงปิดงาน (รอบที่ 130)
                  ไม่มีใครถูกตั้งไว้ = ฝ่ายโครงการตรวจผ่านได้คนเดียวเหมือนเดิม */
-              if (need.length) void reviewTask(p.pj, t.name, true).then(onDone);
+              setPassErr("");
+              if (need.length)
+                void reviewTask(p.pj, t.name, true).then((res) => {
+                  if (!res.ok) {
+                    /* ฐานข้อมูลไม่รับ (มักเพราะไม่ได้เป็นผู้ตรวจ) — บอกเหตุผล ไม่ปิดกล่องเงียบ (PRJ-P25) */
+                    setPassErr("กดผ่านไม่สำเร็จ — คุณอาจไม่ได้เป็นผู้ตรวจของงานใบนี้ ให้ผู้ที่ถูกตั้งเป็นผู้ตรวจกดผ่าน");
+                    return;
+                  }
+                  onDone();
+                });
               else {
                 approveWorkFlow(p.pj, t.name, bkkStamp());
                 onDone();
@@ -366,6 +389,11 @@ function ReviewDialog({
         </>
       }
     >
+      {passErr && (
+        <p className="mb-3 rounded-[11px] bg-destructive/10 px-3 py-2 text-[12.5px] font-semibold text-destructive">
+          {passErr}
+        </p>
+      )}
       {/* ผู้ตรวจของใบงานนี้ — ฝ่ายโครงการตั้งได้ (รอบที่ 130) */}
       <Section title="ผู้ตรวจ">
         {reviewers.length === 0 ? (
