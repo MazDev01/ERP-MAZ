@@ -77,12 +77,22 @@ export async function POST(request: Request) {
   const token = await accessToken(k);
   if (!token) return Response.json({ ok: false, reason: "bad_keys" }, { status: 502 });
 
+  /*
+   * ต้องส่ง Origin ของผู้เรียกไปตอนเริ่ม resumable session (รอบที่ 390)
+   * เบราว์เซอร์ยิงไฟล์ขึ้น uploadUrl เองโดยตรง (cross-origin ไป googleapis.com)
+   * Google จะใส่ Access-Control-Allow-Origin บนคำตอบของ PUT ให้ก็ต่อเมื่อ session
+   * ถูกสร้างพร้อม Origin นี้ ไม่งั้นเบราว์เซอร์บล็อกการอัปด้วย CORS ทั้งที่ preflight ผ่าน
+   * (csrfGuard ด้านบนยืนยัน Origin นี้เป็นของเว็บเราแล้ว จึงส่งต่อได้ปลอดภัย)
+   */
+  const origin = request.headers.get("origin") ?? "";
+
   /* โฟลเดอร์ปลายทางมาจากการตั้งค่าของระบบเท่านั้น ไม่รับจากหน้าจอ */
   const start = await fetch(UPLOAD_URL, {
     method: "POST",
     headers: {
       authorization: `Bearer ${token}`,
       "content-type": "application/json; charset=UTF-8",
+      ...(origin ? { origin } : {}),
       ...(body.size ? { "x-upload-content-length": String(body.size) } : {}),
       ...(body.type ? { "x-upload-content-type": String(body.type) } : {}),
     },
