@@ -75,11 +75,14 @@ export function LeadForm({
 
   const phoneDigits = phone.replace(/\D/g, "");
   const badPhone = phoneDigits.length > 0 && phoneDigits.length < 9;
+  /* การติดต่อครั้งแรกไม่บังคับแล้ว (SAL-P26) — แต่ถ้าเริ่มกรอกช่องใดช่องหนึ่ง ต้องกรอกให้ครบคู่
+     เพื่อไม่ให้บันทึกการติดต่อตกหล่นครึ่ง ๆ กลาง ๆ */
+  const startedContact = Boolean(channel) || Boolean(summary.trim());
   const problems = {
     name: !name.trim(),
     phone: badPhone || Boolean(duplicate),
-    channel: !channel,
-    summary: !summary.trim(),
+    channel: startedContact && !channel,
+    summary: startedContact && !summary.trim(),
   };
   const blocked = Object.values(problems).some(Boolean);
 
@@ -113,13 +116,16 @@ export function LeadForm({
       type: buyerType,
       legalName: legalName.trim(),
       branch,
-      activity: {
-        date,
-        channel,
-        summary: summary.trim(),
-        nextAction: nextAction.trim(),
-        followUp,
-      },
+      /* บันทึกการติดต่อครั้งแรกเฉพาะเมื่อกรอก — ไม่กรอก = ผู้สนใจใหม่ที่ยังไม่ได้ติดต่อ (SAL-P26) */
+      activity: startedContact
+        ? {
+            date,
+            channel,
+            summary: summary.trim(),
+            nextAction: nextAction.trim(),
+            followUp,
+          }
+        : undefined,
     });
     if (!made.code) {
       setBusy(false);
@@ -283,7 +289,7 @@ export function LeadForm({
 
       <section className={card}>
         <h2 className="mb-4 border-b border-border pb-3 text-[15px] font-semibold">
-          การติดต่อครั้งแรก
+          การติดต่อครั้งแรก <span className="font-normal text-muted-foreground">(ไม่บังคับ)</span>
         </h2>
         <div className="grid gap-x-5 sm:grid-cols-2">
           <Field label="วันที่ติดต่อ" required>
@@ -297,7 +303,6 @@ export function LeadForm({
 
           <Field
             label="ช่องทาง"
-            required
             error={touched && problems.channel ? "เลือกช่องทางการติดต่อ" : undefined}
           >
             <select
@@ -317,7 +322,6 @@ export function LeadForm({
           <div className="sm:col-span-2">
             <Field
               label="สรุปผลการพูดคุย"
-              required
               error={touched && problems.summary ? "กรอกสรุปผลการพูดคุย" : undefined}
             >
               <textarea

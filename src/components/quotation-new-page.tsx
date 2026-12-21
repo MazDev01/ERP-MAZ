@@ -341,6 +341,8 @@ function QuotationForm({
     service: !mainService,
     rep: waiting.length > 0 && !repValue,
     issuer: !issuer,
+    /* SAL-P18: ผู้ออกที่จด VAT ต้องมีเลขผู้เสียภาษีก่อน (เช่น B1 ที่เลือกค้างมาจากใบเก่า) */
+    issuerTax: Boolean(issuer) && issuerOf(issuer).vat && !issuerOf(issuer).taxId.trim(),
     days: days <= 0,
     /* ใบหลายบริการ: ต้องกรอกครบทุกบรรทัด · ใบบริการเดียว: ต้องมีรายละเอียดและจำนวนเงินเหมือนเดิม */
     items: multi ? badLine || totals.gross <= 0 : !htmlToText(body) || totals.gross <= 0,
@@ -356,6 +358,7 @@ function QuotationForm({
     problems.service && "บริการ",
     problems.rep && "ออกแทนใบเดิม",
     problems.issuer && "ออกในนาม",
+    problems.issuerTax && "เลขผู้เสียภาษีของผู้ออกเอกสาร (ยังไม่ได้กรอกในหน้าตั้งค่า)",
     problems.days && "จำนวนวันยืนราคา",
     problems.items && (multi ? "บริการ ชื่อรายการ และราคาของทุกบรรทัด" : "รายละเอียดและจำนวนเงิน"),
     problems.discount && "ส่วนลด",
@@ -531,7 +534,13 @@ function QuotationForm({
               <Field
                 label="ออกในนาม"
                 required
-                error={touched && problems.issuer ? "เลือกผู้ออกเอกสาร" : undefined}
+                error={
+                  touched && problems.issuer
+                    ? "เลือกผู้ออกเอกสาร"
+                    : touched && problems.issuerTax
+                      ? "ผู้ออกรายนี้จด VAT แต่ยังไม่มีเลขผู้เสียภาษี — กรอกในหน้าตั้งค่าก่อน"
+                      : undefined
+                }
                 hint={
                   issuer && !issuerOf(issuer).vat
                     ? "ผู้ออกรายนี้ไม่ได้จดทะเบียน VAT จึงไม่คิดภาษีมูลค่าเพิ่ม"
@@ -546,11 +555,15 @@ function QuotationForm({
                   className="field-control cursor-pointer"
                 >
                   <option value="">— เลือกผู้ออกเอกสาร —</option>
-                  {issuers().map(({ code: k, label }) => (
-                    <option key={k} value={k}>
-                      {label}
-                    </option>
-                  ))}
+                  {/* SAL-P18: ไม่ให้เลือกผู้ออกที่จด VAT แต่ยังไม่มีเลขผู้เสียภาษี (เช่น B1 ที่ยังเป็นข้อมูลตัวอย่าง)
+                     กันออกเอกสารด้วยข้อมูลที่ไม่ครบ — เปิดกลับมาเองเมื่อกรอกเลขผู้เสียภาษีจริงในหน้าตั้งค่า */}
+                  {issuers()
+                    .filter((i) => i.code === issuer || !(i.vat && !i.taxId.trim()))
+                    .map(({ code: k, label }) => (
+                      <option key={k} value={k}>
+                        {label}
+                      </option>
+                    ))}
                   {/* เพิ่มผู้ออกเอกสารได้เฉพาะฝ่ายบุคคล ซึ่งเป็นผู้ดูแลการตั้งค่า (Full Proposal · M5) */}
                   {role === "hr" && (
                     <option value={ADD_VALUE} className="font-semibold text-primary">

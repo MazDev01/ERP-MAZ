@@ -464,7 +464,8 @@ export async function addLead(input: {
   type: BuyerType;
   legalName: string;
   branch: string;
-  activity: {
+  /* การติดต่อครั้งแรกไม่บังคับ (SAL-P26) — ว่างได้ ผู้สนใจจะอยู่คอลัมน์ "ผู้สนใจใหม่" ใน Pipeline */
+  activity?: {
     date: string;
     channel: string;
     summary: string;
@@ -487,7 +488,7 @@ export async function addLead(input: {
       branch: isJuristicBuyer(input.type) ? input.branch : "",
       owner: currentProfile().name,
     });
-    if (made.ok && made.code) await sbLogActivity({ code: made.code, ...input.activity });
+    if (made.ok && made.code && input.activity) await sbLogActivity({ code: made.code, ...input.activity });
     refreshParties();
     /* ไม่สำเร็จต้องบอกเหตุ ไม่ใช่ปิดกล่องเงียบ ๆ (รายงานปัญหา SAL-P04) */
     return made.ok && made.code ? { code: made.code, why: "" } : { code: "", why: crmSay(made.ok ? "unknown" : made.reason) };
@@ -512,15 +513,13 @@ export async function addLead(input: {
       closedReason: "",
       owner: currentProfile().name,
     };
-    const activity: Activity = {
-      id: newId("AC"),
-      customerCode: code,
-      ...input.activity,
-    };
+    const activity: Activity | null = input.activity
+      ? { id: newId("AC"), customerCode: code, ...input.activity }
+      : null;
     return {
       ...s,
       customers: [customer, ...s.customers],
-      activities: [activity, ...s.activities],
+      activities: activity ? [activity, ...s.activities] : s.activities,
     };
   });
   return { code, why: "" };
