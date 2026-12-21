@@ -781,6 +781,19 @@ function planFailed(reason: string | undefined): PlanSaved {
   return { ok: false, message };
 }
 
+const SUBMIT_REASON: Record<string, string> = {
+  not_found: "ไม่พบงานใบนี้แล้ว อาจมีการเปลี่ยนแปลงไปก่อน ลองรีเฟรชหน้าอีกครั้ง",
+  not_mine: "กดได้เฉพาะคนที่ถืองานใบนี้",
+  not_open: "งานใบนี้ส่งไม่ได้ตอนนี้ (อาจรอลูกค้าตรวจหรือรองานก่อนหน้าอยู่)",
+  denied: "ไม่มีสิทธิ์ส่งงานใบนี้",
+};
+
+function submitFailed(reason: string | undefined): PlanSaved {
+  const r = reason ?? "";
+  const message = SUBMIT_REASON[r] ?? (/[ก-๙]/.test(r) ? r : "ส่งงานไม่สำเร็จ ลองใหม่อีกครั้ง");
+  return { ok: false, message };
+}
+
 /**
  * ยืนยันแผนงาน — งานออกจากกล่องเข้าแล้วเปิดเป็นโปรเจคจริง
  *
@@ -1361,16 +1374,22 @@ export async function submitWork(
   if (live) {
     const p0 = mergedState().projects.find((p) => isRef(p, pj));
     const i = p0?.tasks.findIndex((t) => t.name === taskName) ?? -1;
-    if (!p0 || i < 0) return;
+    if (!p0 || i < 0) return submitFailed("not_found");
     const t0 = p0.tasks[i];
-    await sbPatchTask(p0.pj, i, {
+    /* อ้างใบงานด้วย idx จริงจากฐานข้อมูล — ตำแหน่งในอาเรย์ของบทบาททีมงานถูกตัดตามสิทธิ์ */
+    const res = await sbPatchTask(p0.pj, t0.idx ?? i, {
       status: "sent",
       subs: [...(t0.subs ?? []), sub],
       back: null,
     });
+    /* ลงกิจกรรม "ส่งงาน" และขึ้น "ส่งงานแล้ว" เฉพาะเมื่อฐานข้อมูลรับจริง (PRJ-P05/P23) */
+    if (!res.ok) {
+      refreshPm();
+      return submitFailed(res.reason);
+    }
     await sbAddAct(p0.pj, { kind: "done", who: input.by, at: input.at, tx: `ส่งงาน ${taskName} ให้ตรวจ` });
     refreshPm();
-    return;
+    return { ok: true as const };
   }
   store.update((s) =>
     patchTask(
@@ -1393,6 +1412,7 @@ export async function submitWork(
       },
     ),
   );
+  return { ok: true as const };
 }
 
 /** PM ตรวจผ่าน — งานจบที่ 100% ไม่ต้องให้ทีมมากดปิดซ้ำอีกที */

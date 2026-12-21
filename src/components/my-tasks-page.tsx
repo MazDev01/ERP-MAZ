@@ -688,6 +688,9 @@ function SubmitDialog({
   const [touched, setTouched] = useState(false);
   /** ไฟล์ยังอัปโหลดไม่เสร็จตอนกดส่ง */
   const [busyWarn, setBusyWarn] = useState(false);
+  /** กำลังส่ง / เหตุผลที่ส่งไม่สำเร็จ — ขึ้น "ส่งงานแล้ว" เฉพาะเมื่อฐานข้อมูลรับจริง (PRJ-P23) */
+  const [sendBusy, setSendBusy] = useState(false);
+  const [sendErr, setSendErr] = useState("");
   /* เวลาที่แนบแต่ละไฟล์ — ใช้บอกว่าอัปโหลด (จำลอง) เสร็จหรือยัง */
   const addedAt = useRef<Record<string, number>>({});
 
@@ -711,6 +714,7 @@ function SubmitDialog({
           <button
             type="button"
             className="btn solid btn-solid flex-1 justify-center sm:flex-none"
+            disabled={sendBusy}
             onClick={() => {
               const now = Date.now();
               if (files.some((f) => now - (addedAt.current[f.id] ?? 0) < UPLOAD_WAIT_MS)) {
@@ -726,7 +730,10 @@ function SubmitDialog({
               /*
                 * ส่งไฟล์ขึ้นถังของระบบก่อน (รอบที่ 154) — คนตรวจจะได้กดเปิดไฟล์ได้จริง
                 * ไฟล์ไหนขึ้นไม่สำเร็จก็ยังส่งงานได้ แต่จะเห็นแค่ชื่อเหมือนเดิม
+                * รอผลจากฐานข้อมูลก่อนปิดกล่อง/ขึ้น "ส่งงานแล้ว" — ไม่รับก็บอกเหตุผล (PRJ-P05/P23)
                 */
+              setSendErr("");
+              setSendBusy(true);
               void (async () => {
                 const refs: { name: string; path: string }[] = [];
                 for (const f of files) {
@@ -734,18 +741,23 @@ function SubmitDialog({
                   const path = await uploadProjectFile(p.pj, f.fileId);
                   if (path) refs.push({ name: f.name, path });
                 }
-                await submitWork(p.pj, t.name, {
+                const res = await submitWork(p.pj, t.name, {
                   by: me,
                   files: files.map((f) => f.name),
                   note: note.trim(),
                   at: bkkStamp(),
                   refs,
                 });
+                setSendBusy(false);
+                if (!res.ok) {
+                  setSendErr(res.message);
+                  return;
+                }
+                onSent();
               })();
-              onSent();
             }}
           >
-            {revise ? "ส่งแก้ไข" : "ส่งงาน"}
+            {sendBusy ? "กำลังส่ง…" : revise ? "ส่งแก้ไข" : "ส่งงาน"}
           </button>
         </>
       }
@@ -836,6 +848,9 @@ function SubmitDialog({
           />
         </Field>
       </div>
+      {sendErr && (
+        <p className="mt-3 text-[12.5px] font-semibold text-destructive">{sendErr}</p>
+      )}
       </div>
     </Sheet>
   );
@@ -1044,7 +1059,8 @@ const WAIT_KINDS: WaitKind[] = ["customer", "file", "other"];
 
 /** เลิกรอข้อมูลของใบนี้ — ได้ของที่รอแล้ว */
 async function dropWait(row: Row) {
-  await sbTaskWaitClear(row.p.pj, row.p.tasks.indexOf(row.t));
+  /* อ้างใบงานด้วย idx จริง — อาเรย์ของบทบาททีมงานถูกตัดตามสิทธิ์ (PRJ-P05/P24) */
+  await sbTaskWaitClear(row.p.pj, row.t.idx ?? row.p.tasks.indexOf(row.t));
   refreshPmNow();
 }
 
@@ -1064,10 +1080,16 @@ function WaitDialog({
 
   async function save() {
     setBusy(true);
-    const res = await sbTaskWaitSet(row.p.pj, row.p.tasks.indexOf(row.t), kind, note);
+    const res = await sbTaskWaitSet(row.p.pj, row.t.idx ?? row.p.tasks.indexOf(row.t), kind, note);
     setBusy(false);
     if (!res.ok) {
-      setErr(res.reason === "not_mine" ? "กดได้เฉพาะคนที่ถืองานใบนี้" : "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง");
+      setErr(
+        res.reason === "not_mine"
+          ? "กดได้เฉพาะคนที่ถืองานใบนี้"
+          : res.reason === "not_open"
+            ? "งานที่ตีกลับให้แก้ไขหรือส่งไปแล้วกดรอข้อมูลไม่ได้ — ใช้กับงานที่กำลังทำอยู่"
+            : "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง",
+      );
       return;
     }
     refreshPmNow();
