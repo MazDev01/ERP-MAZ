@@ -121,6 +121,27 @@ export function AccBillingPage() {
   const [invDot, setInvDot] = useState(false);
   const today = todayIso();
 
+  /* หน้าถูกเปิดค้างอยู่แล้ว กดลิงก์ ?find= ใบใหม่มา — Next ใช้คอมโพเนนต์เดิม useState ไม่รันซ้ำ
+     จึงต้องตามค่า find ที่เปลี่ยนมาตั้งคำค้นให้เอง (AC-P17) ทำเฉพาะตอน find เปลี่ยนจริง
+     ไม่งั้นพอโหลดข้อมูลรอบใหม่จะไปทับคำที่ผู้ใช้พิมพ์เองในช่องค้นหา */
+  const setFilterF = filter.setF;
+  useEffect(() => {
+    if (find) setFilterF((p) => (p.q === find ? p : { ...p, q: find }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [find]);
+  /* เลือกแท็บที่มีใบนั้นจริง ครั้งเดียวต่อค่า find หลังข้อมูลบัญชีโหลดเสร็จ (AC-P18)
+     เปิดหน้าใหม่ (F5) ข้อมูลยังมาไม่ถึงตอน mount ต้องรอให้โหลดก่อนแล้วค่อยเลือก */
+  const tabResolved = useRef<string | null>(null);
+  useEffect(() => {
+    if (!find || tabResolved.current === find) return;
+    if (acc.invoices.length === 0) return;
+    const inv = acc.invoices.some(
+      (v) => v.status !== "paid" && v.status !== "cancelled" && `${v.no} ${v.cus} ${v.deal}`.includes(find),
+    );
+    setTab(inv ? "inv" : "todo");
+    tabResolved.current = find;
+  }, [find, acc.invoices]);
+
   const canCancel = (dealNo: string) => {
     const d = acc.deals.find((x) => x.no === dealNo);
     return Boolean(d && !d.cancelled && dealPaid(acc, dealNo));
