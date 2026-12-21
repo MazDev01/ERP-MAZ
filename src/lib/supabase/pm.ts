@@ -664,7 +664,7 @@ export async function sbAddDocs(pj: string, docs: ProjectDoc[]): Promise<PmWrite
 export async function sbAcceptInbox(
   pj: string,
   patch: Record<string, unknown>,
-): Promise<PmWrite> {
+): Promise<(PmWrite & { takenBy?: string }) | { ok: true; pj: string }> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
   /* ใครกดรับก่อนได้งาน — เช็กที่ฐานข้อมูลด้วย ไม่ใช่เช็กแค่ที่จอของตัวเอง */
@@ -675,7 +675,11 @@ export async function sbAcceptInbox(
     .eq("stage", "new")
     .select("pj");
   if (got.error) return { ok: false, reason: why(got.error.message) };
-  if (!got.data?.length) return { ok: false, reason: "taken" };
+  if (!got.data?.length) {
+    /* มีคนรับไปก่อนแล้ว — อ่านชื่อคนที่รับจริงกลับมา ให้หน้าจอบอกได้ว่าใครรับไป (PRJ-P40) */
+    const who = await sb.from("project_inbox").select("taken_by").eq("pj", pj).maybeSingle();
+    return { ok: false, reason: "taken", takenBy: (who.data?.taken_by as string | null) ?? "" };
+  }
   return { ok: true, pj };
 }
 
