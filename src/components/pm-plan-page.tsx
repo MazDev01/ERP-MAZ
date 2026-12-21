@@ -439,9 +439,27 @@ export function PmPlanPage() {
 
       {/* ร่างแผนบันทึกเองตั้งแต่ตอนแก้ — บอกให้เห็นว่ามีร่างค้างอยู่และแก้ล่าสุดเมื่อไร */}
       {draft && (
-        <p className="rounded-[10px] bg-[var(--warning-soft)] px-3.5 py-[9px] text-[12.5px] font-semibold text-[var(--warning)]">
-          ร่างแผนยังไม่ยืนยัน · บันทึกอัตโนมัติแล้ว แก้ล่าสุด {thaiStamp(draft.at)} น. โดย {draft.by}
-        </p>
+        <div className="flex flex-wrap items-center gap-2.5 rounded-[10px] bg-[var(--warning-soft)] px-3.5 py-[9px] text-[12.5px] font-semibold text-[var(--warning)]">
+          <span className="min-w-0 flex-1">
+            ร่างแผนยังไม่ยืนยัน · บันทึกอัตโนมัติแล้ว แก้ล่าสุด {thaiStamp(draft.at)} น. โดย {draft.by}
+          </span>
+          {/* ทิ้งร่างที่ไม่ต้องการได้โดยไม่ต้องบันทึกทั้งแผน (PRJ-P14) · GM ดูอย่างเดียวไม่มีปุ่ม */}
+          {!ro && (
+            <button
+              type="button"
+              className="btn glass-thin btn-mini shrink-0"
+              title="ทิ้งสิ่งที่แก้ค้างไว้ แล้วกลับไปใช้แผนที่ใช้อยู่"
+              onClick={() => {
+                void clearPlanDraft(job.pj);
+                setSaveFailed(null);
+                setPicked({});
+                setOpen(null);
+              }}
+            >
+              ทิ้งร่าง
+            </button>
+          )}
+        </div>
       )}
 
       {/* ── เอกสารอ้างอิงและกรอบเวลา — วางบนพื้นหน้า ไม่มีกล่องครอบ (ตามต้นแบบ) ── */}
