@@ -454,8 +454,8 @@ export function PmPlanPage() {
           <button
             type="button"
             className="btn glass-thin disabled:opacity-45 max-sm:h-9 max-sm:flex-1 max-sm:justify-center max-sm:rounded-full!"
-            disabled={!docs?.proposal}
-            title={docs?.proposal ? undefined : "งานนี้ไม่มีข้อเสนอ"}
+            disabled={!docs?.proposal?.no}
+            title={docs?.proposal?.no ? undefined : "งานนี้ไม่มีข้อเสนอ"}
             onClick={() => setDoc("prop")}
           >
             <QuotationIcon className="size-[15px]" strokeWidth={2} />
