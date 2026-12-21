@@ -24,7 +24,7 @@ import { ChevronDownIcon, ClockIcon, DownloadIcon, FileIcon, LinkIcon, PlusIcon,
 import { ConfirmDialog } from "./confirm-dialog";
 import { Sheet } from "./lead-dialogs";
 import { PsChatBox, PsThread } from "./presales-work-page";
-import { ProposalDialog, isCanva } from "./proposal-doc";
+import { ProposalDialog, isCanva, isCanvaUrl } from "./proposal-doc";
 import { Pager, SearchBox, TabStrip, Who, usePaged } from "./sales-ui";
 
 const PER_PAGE = 7;
@@ -619,15 +619,21 @@ function LatestButton({ round, onOpen }: { round: PresalesRound; onOpen: () => v
     /* มือถือสูง 38px ให้นิ้วกดง่าย จอที่ใช้เมาส์คง 30px ตามต้นแบบ */
     "inline-flex h-[30px] max-sm:h-[38px] items-center gap-[7px] rounded-[9px] border bg-white px-3 text-xs font-semibold whitespace-nowrap transition-colors";
   if (isCanva(round)) {
+    /* ลิงก์ Canva จริงใช้สีเขียวน้ำเงินของ Canva · ลิงก์อื่นใช้สีลิงก์ปกติ (SAL-P37) */
+    const canva = isCanvaUrl(round.url);
     return (
       <a
         href={round.url}
         target="_blank"
         rel="noopener noreferrer"
-        className={`${cls} border-[#00c4cc] text-[#0b8f95] hover:bg-[#e7fbfc]`}
+        className={`${cls} ${
+          canva ? "border-[#00c4cc] text-[#0b8f95] hover:bg-[#e7fbfc]" : "border-primary text-primary hover:bg-accent"
+        }`}
       >
         <LinkIcon className="size-[13px] shrink-0" strokeWidth={2} />
-        <span>รอบ {round.round} Canva</span>
+        <span>
+          รอบ {round.round} {canva ? "Canva" : "ลิงก์"}
+        </span>
       </a>
     );
   }

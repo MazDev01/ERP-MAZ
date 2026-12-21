@@ -57,7 +57,7 @@ import { ChevronLeftIcon, FileIcon, LinkIcon, PlanBoardIcon } from "./icons";
 import { Sheet } from "./lead-dialogs";
 import { QuotationPreview } from "./pm-docs";
 import { ReadOnlyNote, usePmReadOnly } from "./pm-readonly";
-import { isCanva, ProposalDialog } from "./proposal-doc";
+import { isCanva, isCanvaUrl, ProposalDialog } from "./proposal-doc";
 
 /* สีแถบบนการ์ดงานตามสถานะ (ตามต้นแบบ) */
 const STATUS_COLOR: Record<TaskStatus, string> = {
@@ -532,7 +532,7 @@ function SalesDocs({ project }: { project: Project }) {
     const top = rounds[0]?.round;
     for (const r of rounds) {
       list.push({
-        k: r.kind === "canva" ? "canva" : "pdf",
+        k: r.url ? (isCanvaUrl(r.url) ? "canva" : "link") : "pdf",
         name: r.file,
         from: `ข้อเสนอรอบที่ ${r.round}${r.round === top ? " (ฉบับล่าสุด)" : ""}`,
         at: r.at,

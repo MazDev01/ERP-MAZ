@@ -19,6 +19,19 @@ export function isCanva(r: PresalesRound) {
   return r.kind === "canva" && Boolean(r.url);
 }
 
+/** ลิงก์นี้เป็นลิงก์ Canva จริงไหม — ดูจาก url ไม่ใช่ชนิดที่เก็บไว้ (บางลิงก์เก็บชนิด canva แต่ไม่ใช่ Canva) */
+export function isCanvaUrl(url?: string) {
+  return Boolean(url) && /canva\.(com|link)/i.test(url ?? "");
+}
+
+/**
+ * ป้ายเรียกของลิงก์ข้อเสนอ — "Canva" เฉพาะลิงก์ Canva จริง นอกนั้นเรียก "ลิงก์" เฉย ๆ
+ * (SAL-P37 เดิมติดป้าย Canva ให้ทุกลิงก์เพราะเก็บ kind เป็น canva ไว้หมด)
+ */
+export function proposalLinkLabel(r: PresalesRound) {
+  return isCanvaUrl(r.url) ? "Canva" : "ลิงก์";
+}
+
 export function ProposalDialog({
   request,
   round,

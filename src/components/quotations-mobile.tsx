@@ -24,6 +24,7 @@ import {
 import { serviceLabel } from "@/lib/pm-data";
 import { baht, daysBetween, initials, thaiDate, todayIso } from "@/lib/format";
 import { ChevronRightIcon, CloseIcon, FileIcon, PlusIcon, SearchIcon, UserIcon } from "./icons";
+import { RejectQuotationDialog } from "./quotation-dialogs";
 
 type Tab = "todo" | "has" | "no";
 
@@ -64,6 +65,8 @@ export function QuotationsMobile() {
   const [tab, setTab] = useState<Tab>("todo");
   /** ลูกค้าที่กำลังจะกดปฏิเสธ — ต้องเลือกเหตุผลก่อนถึงยืนยันได้ */
   const [declining, setDeclining] = useState<Customer | null>(null);
+  /** ใบที่ลูกค้าปฏิเสธ (มีใบแล้วแต่ลูกค้าไม่เอา) — บันทึกผ่านกล่องเดียวกับจอคอม (SAL-P35) */
+  const [rejecting, setRejecting] = useState<{ q: Quotation; c: Customer } | null>(null);
   /** คำค้นในรายการ (ค้นเฉพาะการ์ดที่แสดงอยู่ในแท็บนั้น) */
   const [q, setQ] = useState("");
 
@@ -279,19 +282,34 @@ export function QuotationsMobile() {
                     เปิดรับพิจารณาใหม่
                   </button>
                 ) : q ? (
-                  <div className="mt-3.5 flex justify-center gap-2">
-                    <Link
-                      href={`/quotations/${encodeURIComponent(q.no)}`}
-                      className="btn glass-thin h-9! justify-center rounded-[10px]! px-3.5 text-[13px]"
-                    >
-                      ดูรายละเอียด
-                    </Link>
-                    <Link
-                      href={`/quotations/new?replace=${encodeURIComponent(q.no)}`}
-                      className="btn solid btn-solid h-9! justify-center rounded-[10px]! px-3.5 text-[13px]"
-                    >
-                      ออกใบใหม่แทนใบนี้
-                    </Link>
+                  <div className="mt-3.5 space-y-2.5">
+                    <div className="flex justify-center gap-2">
+                      <Link
+                        href={`/quotations/${encodeURIComponent(q.no)}`}
+                        className="btn glass-thin h-9! justify-center rounded-[10px]! px-3.5 text-[13px]"
+                      >
+                        ดูรายละเอียด
+                      </Link>
+                      <Link
+                        href={`/quotations/new?replace=${encodeURIComponent(q.no)}`}
+                        className="btn solid btn-solid h-9! justify-center rounded-[10px]! px-3.5 text-[13px]"
+                      >
+                        ออกใบใหม่แทนใบนี้
+                      </Link>
+                    </div>
+                    {/* ลูกค้าปฏิเสธใบ — เฉพาะใบที่ยังรอลูกค้าตอบ (ยังไม่ได้งาน/ไม่ถูกแทน/ไม่หมดอายุ) SAL-P35 */}
+                    {!hasDeal.has(q.no) &&
+                      q.status !== "ปฏิเสธ" &&
+                      q.status !== "แทนที่แล้ว" &&
+                      canBillQuotation(q, false, today) && (
+                        <button
+                          type="button"
+                          className="lnk mx-auto block text-[12.5px] text-destructive"
+                          onClick={() => setRejecting({ q, c })}
+                        >
+                          ลูกค้าปฏิเสธ
+                        </button>
+                      )}
                   </div>
                 ) : (
                   <div className="mt-3.5 flex justify-center gap-2">
@@ -318,6 +336,13 @@ export function QuotationsMobile() {
       )}
 
       {declining && <DeclineSheet customer={declining} onClose={() => setDeclining(null)} />}
+      {rejecting && (
+        <RejectQuotationDialog
+          quotation={rejecting.q}
+          customerName={rejecting.c.name}
+          onClose={() => setRejecting(null)}
+        />
+      )}
     </div>
   );
 }

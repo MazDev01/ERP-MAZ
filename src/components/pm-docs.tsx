@@ -12,6 +12,11 @@ import { useCrm } from "@/lib/crm-store";
 import { baht, thaiDate } from "@/lib/format";
 import { roleLabel, type InboxJob } from "@/lib/pm-data";
 import { useRole } from "@/lib/role";
+import { isCanvaUrl } from "./proposal-doc";
+
+/* ป้ายเอกสารข้อเสนอ — ลิงก์ Canva จริง / ลิงก์อื่น / ไฟล์ PDF (SAL-P37) */
+const proposalTag = (p: { kind: string; url: string }) =>
+  p.url ? (isCanvaUrl(p.url) ? "ลิงก์ Canva" : "ลิงก์") : "ไฟล์ PDF";
 
 /* ผู้จัดการทั่วไปไม่เห็นเงินของบริษัท — ฐานข้อมูลไม่ส่งมูลค่างานมาให้ (รอบที่ 119)
    จึงต้องขึ้นขีดไว้ ไม่ใช่ปล่อยให้อ่านเป็นศูนย์บาท */
@@ -236,7 +241,7 @@ export function ProposalPreview({ job, variant = "plan" }: { job: InboxJob; vari
             <Fact
               label="เอกสารแนบ"
               value={pr.file}
-              tag={pr.kind === "canva" ? "ลิงก์ Canva" : "ไฟล์ PDF"}
+              tag={proposalTag(pr)}
             />
           </div>
         </>
@@ -248,7 +253,7 @@ export function ProposalPreview({ job, variant = "plan" }: { job: InboxJob; vari
             <Fact
               label="เอกสารแนบ"
               value={pr.file}
-              tag={pr.kind === "canva" ? "ลิงก์ Canva" : "ไฟล์ PDF"}
+              tag={proposalTag(pr)}
             />
           </div>
 
