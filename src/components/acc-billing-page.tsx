@@ -21,6 +21,7 @@ import { taxInvoiceBuyer } from "@/lib/crm-data";
 import {
   canBill,
   dealPaid,
+  dealPaidAmount,
   invoiceDue,
   invoiceOf,
   invoiceStatus,
@@ -227,7 +228,9 @@ export function AccBillingPage() {
       return;
     }
     const due = invoiceDue(v);
-    const wht = receiptsOf(acc, v.no, v.seq).length === 0 ? v.wht : 0;
+    /* ยอดหัก ณ ที่จ่ายตั้งต้น = ยอดหักทั้งงวด ลบส่วนที่รับใบรับรองไปแล้ว ไม่ติดลบ (ACC-P03) */
+    const paidWht = receiptsOf(acc, v.no, v.seq).reduce((a, r) => a + (r.wht || 0), 0);
+    const wht = Math.max(0, round2(v.wht - paidWht));
     const got = round2(due - wht);
     const msg =
       `ออกใบเสร็จของใบแจ้งหนี้ ${v.no}\nรับชำระ ${baht(got)} บาท` +
@@ -246,7 +249,9 @@ export function AccBillingPage() {
    */
   function quickCash(v: Invoice) {
     const due = invoiceDue(v);
-    const wht = receiptsOf(acc, v.no, v.seq).length === 0 ? v.wht : 0;
+    /* ยอดหัก ณ ที่จ่ายตั้งต้น = ยอดหักทั้งงวด ลบส่วนที่รับใบรับรองไปแล้ว ไม่ติดลบ (ACC-P03) */
+    const paidWht = receiptsOf(acc, v.no, v.seq).reduce((a, r) => a + (r.wht || 0), 0);
+    const wht = Math.max(0, round2(v.wht - paidWht));
     const got = round2(due - wht);
     const msg =
       `บันทึกรับชำระของใบแจ้งหนี้ ${v.no}
@@ -677,7 +682,9 @@ export function AccBillingPage() {
  */
 function cancelRows(acc: AccState, d: AccDeal) {
   const invs = acc.invoices.filter((v) => v.deal === d.no);
-  const got = invs.reduce((a, v) => a + (v.total - invoiceDue(v)), 0);
+  /* เงินที่ลูกค้าจ่ายมาจริง (เท่ากับกรอบสีส้มในกล่องยืนยัน = deal_paid ของฐานข้อมูล · ACC-P05)
+     ไม่ใช่ยอดใบแจ้งหนี้ลบยอดค้าง ซึ่งเพี้ยนเมื่อภาษีหัก ณ ที่จ่ายที่กรอกไม่ตรงกับใบเสนอราคา */
+  const got = dealPaidAmount(acc, d.no);
   /* ใบที่ยังไม่ได้รับชำระเท่านั้นที่จะถูกยกเลิก — ใบที่รับเงินครบแล้วยังอยู่ตามเดิม */
   const open = invs.filter((v) => invoiceStatus(acc, v) !== "cancelled" && invoiceDue(v) > 0);
   const sum = open.reduce((a, v) => a + invoiceDue(v), 0);
@@ -1421,6 +1428,10 @@ function PlanDialog({
   const [draft, setDraft] = useState<{ i: number; f: "pct" | "amt"; v: string } | null>(null);
   const shown = (i: number, f: "pct" | "amt", fmt: string) =>
     draft && draft.i === i && draft.f === f ? draft.v : fmt;
+  /* กันบันทึกเงียบ (ACC-P06) — มีงวดยอด 0 กดไม่ได้ · รอผลก่อนปิดกล่อง · ไม่ผ่านบอกเหตุ */
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState("");
+  const hasZero = rows.some((r) => r.amount <= 0);
 
   return (
     <Sheet
@@ -1435,16 +1446,23 @@ function PlanDialog({
           <button
             type="button"
             className={`btn solid btn-solid disabled:opacity-45 ${PHONE_FOOT} max-md:flex-[1.4]!`}
-            disabled={diff !== 0}
-            onClick={() => {
-              savePlan(
+            disabled={diff !== 0 || hasZero || saving}
+            onClick={async () => {
+              setSaving(true);
+              setSaveErr("");
+              const res = await savePlan(
                 deal.no,
                 rows.map((r, i) => ({ ...r, seq: i + 1 })),
               );
+              setSaving(false);
+              if (!res.ok) {
+                setSaveErr(res.message);
+                return;
+              }
               onSaved();
             }}
           >
-            บันทึกงวด
+            {saving ? "กำลังบันทึก…" : "บันทึกงวด"}
           </button>
         </>
       }
@@ -1477,6 +1495,15 @@ function PlanDialog({
           </p>
         )}
       </div>
+
+      {saveErr && (
+        <p role="alert" className="mt-3 rounded-[10px] bg-[var(--destructive-soft)] px-3.5 py-2.5 text-[13px] font-semibold text-destructive">
+          บันทึกงวดไม่สำเร็จ: {saveErr}
+        </p>
+      )}
+      {!saveErr && hasZero && (
+        <p className="mt-3 text-[12px] text-muted-foreground">ทุกงวดต้องมียอดมากกว่า 0 บาท จึงจะบันทึกได้</p>
+      )}
 
       {/* มือถือ: งวดละการ์ด ช่องใหญ่พอให้นิ้วกด · งวดที่ออกใบแล้วล็อกไว้ */}
       <div ref={phoneRows} className="mt-3 flex flex-col gap-2 md:hidden">

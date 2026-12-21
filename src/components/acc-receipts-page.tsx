@@ -309,8 +309,8 @@ export function AccReceiptsPage() {
         <IssueDialog
           invoice={issuing}
           seqs={seqsOf(acc, issuing.deal)}
-          /* ใบนี้เคยรับชำระบางส่วนมาแล้วหรือยัง — ใบแรกเท่านั้นที่ใช้ยอดหักตามใบเสนอราคาเป็นค่าตั้งต้น */
-          first={receiptsOf(acc, issuing.no, issuing.seq).length === 0}
+          /* ภาษีหัก ณ ที่จ่ายที่รับใบรับรองไปแล้วของงวดนี้ — ใบถัดไปใช้ส่วนที่เหลือเป็นค่าตั้งต้น */
+          priorWht={receiptsOf(acc, issuing.no, issuing.seq).reduce((a, r) => a + (r.wht || 0), 0)}
           buyer={taxInvoiceBuyer(
             customerOfDeal(
               crm,
@@ -341,7 +341,7 @@ export function AccReceiptsPage() {
 function IssueDialog({
   invoice,
   seqs,
-  first,
+  priorWht,
   buyer,
   today,
   onClose,
@@ -349,7 +349,7 @@ function IssueDialog({
 }: {
   invoice: Invoice;
   seqs: number;
-  first: boolean;
+  priorWht: number;
   buyer: TaxInvoiceBuyer;
   today: string;
   onClose: () => void;
@@ -357,8 +357,8 @@ function IssueDialog({
 }) {
   /* มูลค่างวดที่ยังไม่ได้รับ คิดก่อนหักภาษี ณ ที่จ่าย */
   const due = invoiceDue(invoice);
-  /* ยอดหักที่คาดไว้ยกมาจากใบเสนอราคาของดีล — ไม่มีค่ามาก็คือไม่หัก ไม่คิดอัตราให้เอง */
-  const expectWht = first ? invoice.wht : 0;
+  /* ยอดหักตั้งต้น = ยอดหักทั้งงวดตามใบเสนอราคา ลบส่วนที่รับใบรับรองไปแล้ว ไม่ติดลบ (ACC-P03) */
+  const expectWht = Math.max(0, round2(invoice.wht - priorWht));
   const expectGot = round2(due - expectWht);
   const [date, setDate] = useState(today);
   const [got, setGot] = useState(commaInput(String(expectGot)));

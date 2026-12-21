@@ -60,6 +60,9 @@ function accWhy(reason: string) {
   if (ACC_REASON[reason]) return ACC_REASON[reason];
   if (/invoices_due_fit/.test(reason)) return "วันครบกำหนดชำระต้องไม่อยู่ก่อนวันที่ออกใบแจ้งหนี้";
   if (/installment_over_deal/.test(reason)) return "ยอดงวดมากกว่ามูลค่าดีล";
+  /* งวดยอด 0 หรือติดลบ — ฐานข้อมูลปฏิเสธทั้งแผน (ACC-P06) */
+  if (/bad_amount/.test(reason)) return "ทุกงวดต้องมียอดมากกว่า 0 บาท";
+  if (/sum_mismatch|amount_sum/.test(reason)) return "ยอดรวมทุกงวดต้องเท่ากับมูลค่าดีลพอดี";
   /* ชนดัชนีกันซ้ำของใบแจ้งหนี้ — มักเกิดเมื่อสองหน้าต่างออกงวดเดียวกันพร้อมกัน (ACC-P22) */
   if (/duplicate key|invoices_deal_id_seq|invoices_no_seq/.test(reason))
     return "งวดนี้ออกใบแจ้งหนี้ไปแล้ว — โหลดหน้าใหม่แล้วตรวจอีกครั้ง";
@@ -416,15 +419,24 @@ export function receiptsOf(s: AccState, invoiceNo: string, seq: number) {
  * ตั้งหรือแก้งวดชำระของดีล — ยอดรวมทุกงวดต้องเท่ากับยอดดีลพอดี (AC-BR-03)
  * งวดที่ออกใบแจ้งหนี้แล้วคงค่าเดิมเสมอ ไม่ว่าหน้าจอส่งอะไรมา เพราะเอกสารออกเลขไปแล้ว
  */
-export async function savePlan(dealNo: string, plan: Installment[]) {
+/*
+ * คืนผลให้หน้าจอเสมอแบบ issueInvoice (ACC-P06)
+ * เดิมคืน void กด "บันทึกงวด" แล้วถ้าฐานข้อมูลปฏิเสธ (เช่นมีงวดยอด 0) กล่องปิดไปเฉย ๆ
+ * สิ่งที่แก้งวดอื่นในครั้งเดียวกันหายโดยไม่มีใครรู้
+ */
+export async function savePlan(dealNo: string, plan: Installment[]): Promise<AccResult> {
   if (live) {
-    await sbSavePlan(dealNo, plan);
+    const res = await sbSavePlan(dealNo, plan);
     refreshBilling();
-    return;
+    return res.ok ? { ok: true } : { ok: false, message: accWhy(res.reason) };
   }
+  let ok = true;
   store.update((s) => {
     const deal = s.deals.find((d) => d.no === dealNo);
-    if (!deal) return s;
+    if (!deal) {
+      ok = false;
+      return s;
+    }
     const locked = deal.plan.filter((p) => seqLocked(s, dealNo, p.seq));
     const next = [
       ...locked,
@@ -433,9 +445,18 @@ export async function savePlan(dealNo: string, plan: Installment[]) {
       .sort((a, b) => a.seq - b.seq)
       .map((p, i) => ({ ...p, seq: i + 1 }));
     /* ถ้าลำดับงวดที่ล็อกขยับ แปลว่าหน้าจอส่งมาผิด — ไม่บันทึก */
-    if (locked.some((l) => next[l.seq - 1]?.amount !== l.amount)) return s;
+    if (locked.some((l) => next[l.seq - 1]?.amount !== l.amount)) {
+      ok = false;
+      return s;
+    }
+    /* งวดยอด 0 หรือติดลบ — เหมือนด่าน bad_amount ของฐานข้อมูล */
+    if (next.some((p) => p.amount <= 0)) {
+      ok = false;
+      return s;
+    }
     return { ...s, deals: s.deals.map((d) => (d.no === dealNo ? { ...d, plan: next } : d)) };
   });
+  return ok ? { ok: true } : { ok: false, message: "ทุกงวดต้องมียอดมากกว่า 0 บาท และยอดรวมเท่ามูลค่าดีล" };
 }
 
 /**
