@@ -536,6 +536,26 @@ export async function sbTaskReview(
     : { ok: false, reason: out?.reason ?? "unknown" };
 }
 
+/**
+ * ผู้ตรวจกดผลด้วยรหัสงานตรง ๆ — ใช้กับหน้า "งานที่รอฉันตรวจ" ที่บทบาทผู้ตรวจ
+ * (พนักงาน ฝึกงาน ฝ่ายบุคคล แม่บ้าน) อาจอ่านงานในโปรเจคไม่ได้ จึงหาใบงานผ่าน pmTask ไม่เจอ
+ * ฟังก์ชัน task_review ตรวจสิทธิ์ผู้ตรวจอยู่แล้ว · รหัสงานมาจาก my_review_tasks (PRJ-P06)
+ */
+export async function sbTaskReviewById(
+  taskId: string,
+  ok: boolean,
+  note = "",
+): Promise<PmWrite & { status?: string; left?: number }> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return NO_BACKEND;
+  const got = await sb.rpc("task_review", { p_task: taskId, p_ok: ok, p_note: note });
+  if (got.error) return { ok: false, reason: why(got.error.message) };
+  const out = got.data as { ok?: boolean; reason?: string; status?: string; left?: number } | null;
+  return out?.ok
+    ? { ok: true, status: out.status, left: out.left }
+    : { ok: false, reason: out?.reason ?? "unknown" };
+}
+
 export async function sbPatchProject(pj: string, patch: Record<string, unknown>): Promise<PmWrite> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;

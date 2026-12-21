@@ -15,14 +15,19 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { projectHref } from "@/lib/pm-data";
-import { reviewTask } from "@/lib/pm-store";
+import { reviewTaskById } from "@/lib/pm-store";
 import { fetchMyReviews, type MyReviewRow } from "@/lib/supabase/pm";
 import { openFileInTab } from "@/lib/supabase/files";
 import { hasBackend } from "@/lib/supabase/env";
+import { canVisit } from "@/lib/nav";
+import { useRole } from "@/lib/role";
 import { thaiDate } from "@/lib/format";
 import { ClockIcon, TasksIcon } from "./icons";
 
 export function MyReviewsPage() {
+  const role = useRole();
+  /* บทบาทผู้ตรวจบางฝ่ายเปิดหน้าโปรเจคไม่ได้ — ชื่อโปรเจคเป็นข้อความเฉย ๆ ไม่ใช่ลิงก์ตาย (PRJ-P06) */
+  const canOpenProject = canVisit("/pm/projects", role);
   const [rows, setRows] = useState<MyReviewRow[] | null>(hasBackend ? null : []);
   const [busy, setBusy] = useState("");
   const [why, setWhy] = useState<Record<string, string>>({});
@@ -42,11 +47,15 @@ export function MyReviewsPage() {
       return;
     }
     setBusy(key);
-    const res = await reviewTask(r.pj, r.name, ok, why[key] ?? "");
+    const res = await reviewTaskById(r.task, ok, why[key] ?? "");
     setBusy("");
     setToast(
       !res.ok
-        ? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง"
+        ? res.reason === "not_reviewer"
+          ? "คุณไม่ได้เป็นผู้ตรวจของงานใบนี้แล้ว"
+          : res.reason === "already"
+            ? "คุณกดผลของงานใบนี้ไปแล้ว"
+            : "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง"
         : res.status === "done"
           ? "ตรวจผ่านครบทุกคนแล้ว งานนี้เสร็จ"
           : res.status === "revise"
@@ -80,14 +89,18 @@ export function MyReviewsPage() {
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <TasksIcon className="size-[15px] text-primary" strokeWidth={2.1} />
                 <b className="text-[14px]">{r.name}</b>
-                <a className="lnk text-[12.5px]" href={projectHref(r.pj)}>
-                  {r.project}
-                </a>
+                {canOpenProject ? (
+                  <a className="lnk text-[12.5px]" href={projectHref(r.pj)}>
+                    {r.project}
+                  </a>
+                ) : (
+                  <span className="text-[12.5px] text-muted-foreground">{r.project}</span>
+                )}
               </p>
               <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[12px] text-muted-foreground">
                 <ClockIcon className="size-[13px]" strokeWidth={2.1} />
                 กำหนดส่ง {r.due ? thaiDate(r.due) : "—"}
-                {r.sentBy ? ` · ส่งโดย ${r.sentBy}${r.sent ? ` ${r.sent}` : ""}` : ""}
+                {r.sentBy ? ` · ส่งโดย ${r.sentBy}${r.sent ? ` ${thaiDate(r.sent)}` : ""}` : ""}
                 {r.doers.length ? ` · ผู้ทำ ${r.doers.join(", ")}` : ""}
               </p>
               {r.note && <p className="mt-1.5 text-[12.5px]">{r.note}</p>}
