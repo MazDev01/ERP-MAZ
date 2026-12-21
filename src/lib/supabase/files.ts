@@ -72,6 +72,16 @@ export const FILE_REASON: Record<string, string> = {
   bad_type: "รับเฉพาะรูป (JPG · PNG · WebP) · PDF · PowerPoint (PPT · PPTX)",
 };
 
+/**
+ * ตรวจไฟล์ก่อนแนบ — คืนข้อความเหตุผลที่รับไม่ได้ (ชนิด/ขนาด) หรือ null ถ้าผ่าน (PRJ-P19)
+ * ใช้เตือนตั้งแต่ตอนเลือกไฟล์ ไม่ปล่อยให้ไปหายเงียบตอนอัปโหลด
+ */
+export function fileReject(file: File): string | null {
+  if (file.size > MAX_FILE_BYTES) return FILE_REASON.too_big;
+  if (file.type && !ALLOWED_MIME.includes(file.type)) return FILE_REASON.bad_type;
+  return null;
+}
+
 /** แนบไฟล์เข้ากับเอกสารหนึ่งใบ */
 export async function uploadAttachment(
   kind: OwnerKind,
