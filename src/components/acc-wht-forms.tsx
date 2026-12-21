@@ -731,12 +731,13 @@ function CertEditor({
   const seq = seqOf(acc.wht, { id: id || "__draft", kind: f.kind, date: f.date, no: f.no });
   const back = row ? `/acc/wht/cert?id=${encodeURIComponent(row.id)}` : `/acc/wht?month=${f.date.slice(0, 7)}`;
 
-  const save = () => {
+  const save = async () => {
     setTried(true);
     if (invalid) return;
     const rid = f.id || newWhtId();
     const money = (s: string) => Math.round(num(s) * 100) / 100 || undefined;
-    issueWht({
+    /* รอรหัสแถวจริงจากฐานข้อมูลก่อนเปลี่ยนหน้า ไม่งั้นเปิดด้วยรหัสชั่วคราวแล้วขึ้น "ไม่พบรายการนี้" (ACC-P12) */
+    const realId = await issueWht({
       id: rid,
       date: f.date,
       name: f.name.trim(),
@@ -755,7 +756,7 @@ function CertEditor({
       sso: money(f.sso),
       pvd: money(f.pvd),
     });
-    onDone(rid);
+    onDone(realId || rid);
   };
 
   return (

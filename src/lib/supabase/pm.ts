@@ -288,7 +288,8 @@ export async function fetchPm(): Promise<PmData> {
 
   const talks: Record<string, TaskTalkRow[]> = {};
   for (const r of (tl.data ?? []) as { pj: string; task_name: string; who: string; at: string; tx: string; nudge: boolean }[]) {
-    (talks[r.pj + "::" + r.task_name] ??= []).push({
+    /* คีย์ต้องตรงกับ talkKey() ที่ทุกหน้าใช้อ่าน = `${pj}|${ชื่องาน}` เดิมใช้ "::" ข้อความจึงไม่เคยถูกอ่าน (PRJ-P21) */
+    (talks[`${r.pj}|${r.task_name}`] ??= []).push({
       who: r.who,
       at: stampOf(r.at),
       tx: r.tx,

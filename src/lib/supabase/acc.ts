@@ -592,7 +592,7 @@ export async function sbRemoveWht(id: string): Promise<AccWrite> {
  * ออกหนังสือรับรองการหักภาษี ณ ที่จ่าย (50 ทวิ)
  * ยังไม่มีเลข — ฐานข้อมูลออกเลขให้ · มีเลขแล้ว — แก้เนื้อหาได้แต่เลขเดิมคงไว้
  */
-export async function sbIssueWht(row: WhtRow): Promise<{ ok: boolean; no?: string; reason?: string }> {
+export async function sbIssueWht(row: WhtRow): Promise<{ ok: boolean; no?: string; id?: string; reason?: string }> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return { ok: false, reason: "no_backend" };
 
@@ -622,9 +622,18 @@ export async function sbIssueWht(row: WhtRow): Promise<{ ok: boolean; no?: strin
     pvd: row.pvd ?? 0,
   };
   const isDbId = /^[0-9a-f-]{36}$/.test(row.id);
-  const res = isDbId
-    ? await sb.from("wht_rows").update(data).eq("id", row.id)
-    : await sb.from("wht_rows").insert({ ...data, created_by: myId() });
+  if (isDbId) {
+    const res = await sb.from("wht_rows").update(data).eq("id", row.id);
+    if (res.error) return { ok: false, reason: why(res.error.message) };
+    return { ok: true, no, id: row.id };
+  }
+  /* insert แล้ว select id จริงกลับมา — เลขที่ฐานข้อมูลตั้งเอง ไม่ใช่รหัสชั่วคราวของเบราว์เซอร์
+     ไม่งั้นหน้าจอเปิดด้วยรหัสที่ไม่มีอยู่แล้วขึ้น "ไม่พบรายการนี้" (ACC-P12) */
+  const res = await sb
+    .from("wht_rows")
+    .insert({ ...data, created_by: myId() })
+    .select("id")
+    .single();
   if (res.error) return { ok: false, reason: why(res.error.message) };
-  return { ok: true, no };
+  return { ok: true, no, id: (res.data as { id: string } | null)?.id };
 }

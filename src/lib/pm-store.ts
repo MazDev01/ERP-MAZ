@@ -408,12 +408,24 @@ export function refreshPmNow() {
   refreshPm();
 }
 
+/*
+ * ขอข้อมูลใหม่หลังเขียน — โหลดชุดใหม่ให้เสร็จก่อนแล้วค่อยสลับ ไม่ตั้ง null ระหว่างทาง
+ * ของเดิมตั้ง pmData = null ทำให้ mergedState() คืนรายการว่างชั่วขณะ หน้าโปรเจค/จัดคิวงาน
+ * ขึ้น "ไม่พบ…" และกล่องที่เปิดอยู่ (แชท คุยเรื่องงาน ลิงก์ลูกค้า) ถูกถอดแล้วสร้างใหม่
+ * (รายงานปัญหา PRJ-P09 · แนวเดียวกับ SAL-P08 ของงานขาย) · โหลดล้มเหลวคงข้อมูลเดิมไว้
+ */
 function refreshPm() {
   if (!live) return;
-  pmData = null;
-  loading = false;
-  loadPm();
-  tell();
+  void fetchPm()
+    .then((got) => {
+      pmData = got;
+    })
+    .catch(() => {
+      /* อ่านชุดใหม่ไม่ได้ — คงของเดิมบนจอไว้ ไม่ทำให้หน้าว่าง */
+    })
+    .finally(() => {
+      tell();
+    });
 }
 
 let lastLocal: PmState | null = null;

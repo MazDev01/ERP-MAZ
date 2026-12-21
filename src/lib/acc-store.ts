@@ -172,13 +172,24 @@ function loadBilling() {
     });
 }
 
-/** ขอข้อมูลใหม่หลังเขียน — ยอดบนจอจะได้ตรงกับฐานข้อมูลเสมอ */
+/*
+ * ขอข้อมูลใหม่หลังเขียน — โหลดชุดใหม่ให้เสร็จก่อนแล้วค่อยสลับ ไม่ตั้ง null ระหว่างทาง
+ * ของเดิมตั้ง billing = null ทำให้ snapshot() คืนรายการว่างชั่วขณะ หน้าวางบิล/ใบเสร็จ
+ * ขึ้น "ไม่มีรายการ" และหน้าเอกสารขึ้น "ไม่พบใบแจ้งหนี้นี้" ก่อนข้อมูลกลับมา
+ * (รายงานปัญหา ACC-P16 · แนวเดียวกับ SAL-P08) · โหลดล้มเหลวคงข้อมูลเดิมไว้
+ */
 function refreshBilling() {
   if (!live) return;
-  billing = null;
-  loading = false;
-  loadBilling();
-  tell();
+  void fetchAccBilling()
+    .then((got) => {
+      billing = got;
+    })
+    .catch(() => {
+      /* อ่านชุดใหม่ไม่ได้ — คงของเดิมบนจอไว้ */
+    })
+    .finally(() => {
+      tell();
+    });
 }
 
 /* useSyncExternalStore ต้องได้ snapshot ตัวเดิมเมื่อข้อมูลไม่เปลี่ยน ไม่งั้นวาดวนไม่หยุด */
@@ -653,7 +664,8 @@ export async function issueWht(row: WhtRow): Promise<string> {
   if (live) {
     const got = await sbIssueWht({ ...row, issued });
     refreshBilling();
-    return got.ok && got.no ? got.no : "";
+    /* คืนรหัสแถวจริง (ไม่ใช่เลขที่) ให้หน้าจอเปิดเอกสารที่เพิ่งออกได้ถูกใบ (ACC-P12) */
+    return got.ok ? (got.id ?? row.id) : "";
   }
   let no = row.no ?? "";
   store.update((s) => {
@@ -673,7 +685,8 @@ export async function issueWht(row: WhtRow): Promise<string> {
         : [...s.wht, next],
     };
   });
-  return no;
+  /* คืนรหัสแถว (ให้ตรงกับโหมดต่อฐานข้อมูล) — หน้าจอใช้เปิดเอกสารที่เพิ่งออก */
+  return row.id;
 }
 
 export async function saveWht(row: WhtRow) {
