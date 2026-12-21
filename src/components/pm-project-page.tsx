@@ -25,7 +25,7 @@ import { openProjectDoc } from "@/lib/project-docs";
 import { useHydrated } from "@/lib/pwa";
 import type { PresalesRequest, PresalesRound } from "@/lib/crm-data";
 import { useCrm } from "@/lib/crm-store";
-import { addDays, baht, bkkStamp, daysBetween, initials, thaiDate, thaiStamp, todayIso } from "@/lib/format";
+import { baht, bkkStamp, daysBetween, initials, thaiDate, thaiStamp, todayIso } from "@/lib/format";
 import {
   isRef,
   planHref,
@@ -913,11 +913,11 @@ function Tasks({ project, today, count }: { project: Project; today: string; cou
             const st = TASK_STATUS[t.status];
             const n = daysBetween(today, t.due);
             /* วันที่ทีมส่งงานจริงมาจากรอบล่าสุดที่ส่ง ไม่ใช่กำหนดส่งที่ตั้งไว้ในคิวงาน */
-            /* งานเสร็จที่ไม่มีรอบส่งในข้อมูล (โปรเจคตั้งต้น) ใช้วันที่ตรวจผ่าน หรือก่อนกำหนดหนึ่งวันตามต้นแบบ
-               ไม่ขึ้น "เลยกำหนด" ให้งานที่ปิดไปแล้ว */
+            /* งานเสร็จที่ไม่มีรอบส่งในข้อมูล ใช้วันที่ตรวจผ่านจริง (doneAt) ถ้ามี
+               ถ้าไม่มีทั้งรอบส่งและ doneAt (เช่นงานที่ติ๊กเสร็จตอนตั้งโปรเจค) ไม่แสดงวันส่งปลอม
+               — การ์ดขึ้นแค่ป้าย "เสร็จแล้ว" พอ (PRJ-P38) */
             const sentAt =
-              lastSub(t)?.at.split(" ")[0] ??
-              (t.status === "done" ? (t.doneAt?.slice(0, 10) ?? addDays(t.due, -1)) : "");
+              lastSub(t)?.at.split(" ")[0] ?? (t.status === "done" ? (t.doneAt?.slice(0, 10) ?? "") : "");
             const first = t.whos[0] ? (memberOf(t.whos[0])?.name ?? t.whos[0]) : "";
             const taskTalkList = talks[`${project.pj}|${t.name}`] ?? [];
             const talkCount = taskTalkList.length;
@@ -968,14 +968,16 @@ function Tasks({ project, today, count }: { project: Project; today: string; cou
                   </span>
                   <span
                     className={`num flex-none text-[11px] ${
-                      !sentAt && n < 0 ? "font-bold text-destructive" : "text-muted-foreground"
+                      !sentAt && t.status !== "done" && n < 0 ? "font-bold text-destructive" : "text-muted-foreground"
                     }`}
                   >
                     {sentAt
                       ? `ส่งเมื่อ ${thaiDate(sentAt)}`
-                      : n < 0
-                        ? `เลยกำหนด ${Math.abs(n)} วัน`
-                        : `กำหนดส่ง ${thaiDate(t.due)}`}
+                      : t.status === "done"
+                        ? "เสร็จแล้ว"
+                        : n < 0
+                          ? `เลยกำหนด ${Math.abs(n)} วัน`
+                          : `กำหนดส่ง ${thaiDate(t.due)}`}
                   </span>
                 </div>
 

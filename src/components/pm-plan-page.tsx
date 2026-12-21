@@ -232,7 +232,7 @@ export function PmPlanPage() {
     const base: Board = cur ? { phases: cur.phases, plan: cur.plan } : job.initial();
     const next = cloneBoard(base);
     fn(next);
-    savePlanDraft(job.pj, next, `${me.name} (PM)`);
+    savePlanDraft(job.pj, next, me.name);
   }
 
   function dropOn(phase: number, index: number) {
@@ -350,7 +350,7 @@ export function PmPlanPage() {
     /* โปรเจคที่เดินงานอยู่ — บันทึกแผนใหม่แล้วกลับไปหน้าโปรเจคนั้น (ร่างถูกล้างในสโตร์แล้ว) */
     const res = job.project
       ? await replanProject(job.pj, tasks, outPhases)
-      : await confirmPlan(job.pj, tasks, `${me.name} (PM)`, outPhases);
+      : await confirmPlan(job.pj, tasks, me.name, outPhases);
     setSaving(false);
     /* ไม่ผ่านต้องอยู่หน้าเดิม ร่างยังอยู่ให้แก้แล้วกดใหม่ */
     if (!res.ok) {
