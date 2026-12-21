@@ -36,11 +36,13 @@ import {
   roleLabel,
   serviceLabel,
   TASK_STATUS,
+  WAIT_KIND_LABEL,
   type InboxJob,
   type Project,
   type TaskFile,
   type TaskStatus,
 } from "@/lib/pm-data";
+import { manualWaitDays } from "@/lib/task-deps";
 import {
   closeProject,
   memberOf,
@@ -940,6 +942,14 @@ function Tasks({ project, today, count }: { project: Project; today: string; cou
                   <i />
                   {st.label}
                 </span>
+                {/* คนทำกด "รอข้อมูล" ค้างไว้ — บอกฝ่ายโครงการว่างานค้างเพราะอะไร (PRJ-P24) */}
+                {t.waitingOn && (
+                  <span className="tag t-job ml-1.5" title={t.waitingOn.note}>
+                    <i />
+                    {WAIT_KIND_LABEL[t.waitingOn.kind]}
+                    {manualWaitDays(t, today) > 0 ? ` ${manualWaitDays(t, today)} วัน` : ""}
+                  </span>
+                )}
                 <p className="mt-2 text-[13px] leading-[1.5] font-bold">{t.name}</p>
                 {/* คนทำต้องได้โจทย์ ไม่ใช่แค่ชื่องาน — ใบที่ยังไม่มีขึ้นให้เห็นตั้งแต่หน้านี้ */}
                 <p
