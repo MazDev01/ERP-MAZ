@@ -147,7 +147,10 @@ function useHomeStats(role: Role): { k: string; v: string; u?: string; href: str
   const paid = acc.receipts.reduce((sum, r) => sum + r.total, 0);
   const running = pm.projects.filter((p) => p.status === "running");
   const active = hr.emp.filter((e) => e.status === "active");
-  const myTasks = pm.projects.flatMap((p) => p.tasks.filter((t) => t.whos.includes(me.employeeId)));
+  /* นับให้ตรงกับแท็บหน้า "งานที่ได้รับ" — ตัดโปรเจคที่ถูกยกเลิกออก (PRJ-P47) */
+  const myTasks = pm.projects
+    .filter((p) => p.status !== "cancelled")
+    .flatMap((p) => p.tasks.filter((t) => t.whos.includes(me.employeeId)));
 
   /* ผู้บริหาร — ภาพรวมทั้งบริษัทเดือนนี้ (ต้นแบบ home-ceo.html 2 ต.ค. 2569) */
   if (role === "ceo") {
@@ -263,7 +266,13 @@ function useHomeStats(role: Role): { k: string; v: string; u?: string; href: str
 
   /* พนักงานและทีมก่อนการขาย — งานของตัวเองเป็นหลัก */
   return [
-    { k: "งานที่ได้รับ", v: String(myTasks.filter((t) => t.status !== "done").length), u: "งาน", href: "/my-tasks" },
+    {
+      k: "งานที่ได้รับ",
+      /* เฉพาะงานที่ยังไม่ได้ส่ง (ไม่นับส่งรอตรวจ/ต้องแก้/เสร็จ) ให้ตรงกับแท็บ recv ของหน้างาน */
+      v: String(myTasks.filter((t) => t.status !== "done" && t.status !== "sent" && t.status !== "revise").length),
+      u: "งาน",
+      href: "/my-tasks",
+    },
     { k: "รอตรวจ", v: String(myTasks.filter((t) => t.status === "sent").length), u: "งาน", href: "/my-tasks" },
     { k: "เสร็จแล้ว", v: String(myTasks.filter((t) => t.status === "done").length), u: "งาน", href: "/my-tasks" },
     mine,

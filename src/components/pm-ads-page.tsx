@@ -110,16 +110,22 @@ export function PmAdsPage() {
             ))}
           </Select>
         </label>
-        {tab === "run" && (
-          <button
-            type="button"
-            className="btn solid btn-solid max-sm:h-11 max-sm:w-full max-sm:justify-center"
-            onClick={() => setAdding(true)}
-          >
-            <PlusIcon className="size-3.5" strokeWidth={2.4} />
-            สั่งรันโฆษณา
-          </button>
-        )}
+        {tab === "run" &&
+          /* งานที่ยังไม่เปิดเป็นโปรเจคสั่งรันไม่ได้จริง (คำสั่งจะหายเงียบ) — กันไว้ก่อน (PRJ-P34) */
+          (current.opened ? (
+            <button
+              type="button"
+              className="btn solid btn-solid max-sm:h-11 max-sm:w-full max-sm:justify-center"
+              onClick={() => setAdding(true)}
+            >
+              <PlusIcon className="size-3.5" strokeWidth={2.4} />
+              สั่งรันโฆษณา
+            </button>
+          ) : (
+            <span className="text-[12px] text-muted-foreground max-sm:w-full max-sm:text-center">
+              ต้องรับงานและยืนยันแผนก่อนจึงจะสั่งรันโฆษณาได้
+            </span>
+          ))}
       </Head>
 
       <section className="panel glass flex flex-col">

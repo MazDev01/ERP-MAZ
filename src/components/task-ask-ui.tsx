@@ -174,7 +174,7 @@ export function ProposeSheet({
               if (iso) setDue(iso);
             }}
           />
-          <p className="mt-1 text-[11.5px] text-muted-foreground">ฝ่ายโครงการปรับกำหนดส่งได้ตอนอนุมัติ</p>
+          <p className="mt-1 text-[11.5px] text-muted-foreground">ฝ่ายโครงการปรับกำหนดส่งได้ภายหลังในหน้าจัดคิวงาน</p>
         </div>
         {err && <p className="text-[12.5px] font-semibold text-destructive">{err}</p>}
       </div>
