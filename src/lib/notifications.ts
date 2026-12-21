@@ -34,7 +34,7 @@ import type { LeaveRecord } from "./leave-data";
 import type { EmpRequest } from "./emp-requests";
 import type { NotifyEventKey } from "./notify-settings";
 import type { OtRecord } from "./ot-data";
-import { canBill, invoiceDue, invoiceStatus, type AccState } from "./acc-store";
+import { canBill, invoiceDue, invoiceStatus, seqStatus, type AccState } from "./acc-store";
 import { isRef, lastSub, projectHref, type ProjectTask } from "./pm-data";
 import { canVisit, homeOf } from "./nav";
 import { memberName, openNudge } from "./pm-store";
@@ -344,16 +344,19 @@ export function buildNotices(input: {
   for (const d of crm.deals) {
     if (d.status !== "ปิดการขาย") continue;
     const cus = nameOf.get(d.customerCode) ?? d.customerCode;
-    const first = acc.receipts.find((r) => r.deal === d.no && r.seq === 1);
-    if (first && daysBetween(first.date, today) <= RECENT_DAYS) {
+    /* กระดิ่งขึ้นเมื่องวดแรก "ชำระครบและออกใบเสร็จแล้ว" เท่านั้น — ตรงกับเงื่อนไขที่งานเข้า PM (ACC-P09)
+       ชำระบางส่วน/ยังหักภาษีค้างอยู่ไม่นับ เพราะโปรเจคยังไม่เริ่ม */
+    const seq1 = acc.receipts.filter((r) => r.deal === d.no && r.seq === 1);
+    const paidDate = seq1.reduce((a, r) => (r.date > a ? r.date : a), "");
+    if (seqStatus(acc, d.no, 1) === "paid" && daysBetween(paidDate, today) <= RECENT_DAYS) {
       out.push({
         id: `dealpaid-${d.no}`,
         level: "info",
         group: "ลูกค้าชำระงวดแรกแล้ว",
         title: `${d.no} · ${cus}`,
-        detail: `ชำระ ${baht(first.total)} บาท · ส่งงานให้ PM เริ่มโปรเจคแล้ว`,
+        detail: `ชำระ ${baht(seq1.reduce((a, r) => a + r.total, 0))} บาท · ส่งงานให้ PM เริ่มโปรเจคแล้ว`,
         href: `/deals?find=${encodeURIComponent(d.no)}`,
-        date: first.date,
+        date: paidDate,
       });
     }
     const proj = pm.projects.find((p) => p.deal === d.no && p.status === "done");

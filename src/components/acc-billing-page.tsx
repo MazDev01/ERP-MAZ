@@ -228,7 +228,9 @@ export function AccBillingPage() {
       return;
     }
     const due = invoiceDue(v);
-    const wht = receiptsOf(acc, v.no, v.seq).length === 0 ? v.wht : 0;
+    /* ยอดหัก ณ ที่จ่ายตั้งต้น = ยอดหักทั้งงวด ลบส่วนที่รับใบรับรองไปแล้ว ไม่ติดลบ (ACC-P03) */
+    const paidWht = receiptsOf(acc, v.no, v.seq).reduce((a, r) => a + (r.wht || 0), 0);
+    const wht = Math.max(0, round2(v.wht - paidWht));
     const got = round2(due - wht);
     const msg =
       `ออกใบเสร็จของใบแจ้งหนี้ ${v.no}\nรับชำระ ${baht(got)} บาท` +
@@ -247,7 +249,9 @@ export function AccBillingPage() {
    */
   function quickCash(v: Invoice) {
     const due = invoiceDue(v);
-    const wht = receiptsOf(acc, v.no, v.seq).length === 0 ? v.wht : 0;
+    /* ยอดหัก ณ ที่จ่ายตั้งต้น = ยอดหักทั้งงวด ลบส่วนที่รับใบรับรองไปแล้ว ไม่ติดลบ (ACC-P03) */
+    const paidWht = receiptsOf(acc, v.no, v.seq).reduce((a, r) => a + (r.wht || 0), 0);
+    const wht = Math.max(0, round2(v.wht - paidWht));
     const got = round2(due - wht);
     const msg =
       `บันทึกรับชำระของใบแจ้งหนี้ ${v.no}
