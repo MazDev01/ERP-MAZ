@@ -30,7 +30,7 @@ import {
 } from "./pm-data";
 import { createPersistedStore } from "./persisted-store";
 import { currentProfile } from "./profile-data";
-import { hrSnapshot, subscribeHr } from "./hr-store";
+import { hrSnapshot, subscribeHr, useHr } from "./hr-store";
 import type { Employee } from "./hr-data";
 import { TEAM_ROLES_BY_POSITION } from "./pm-data";
 import { hasBackend } from "./supabase/env";
@@ -58,7 +58,9 @@ import {
   type PmData,
 } from "./supabase/pm";
 import { sbMarkJobsDelivered } from "./supabase/crm";
-import { sbInvitableStaff } from "./supabase/roster";
+import type { RosterRow } from "./supabase/roster";
+import { rosterRowOf, rosterRowsNow, subscribeRoster, useRoster } from "./roster-names";
+import { displayName } from "./emp-name";
 
 /* ─── ร่างแผนงานที่ยังไม่ยืนยัน ─────────────────────────────────────
  * เฟสและงานย่อยระหว่างวางแผน เก็บรูปเดียวกับกระดานในหน้าจัดคิวงาน
@@ -521,18 +523,44 @@ export function teamFrom(stored: Member[], emp: Employee[]): Member[] {
 }
 
 /*
+ * ทีมงานฝั่ง live — สร้างจากทะเบียนจริง (invitable_staff) ไม่ใช่ชุดตัวอย่าง PM_TEAM (PRJ-P01)
+ * เก็บเฉพาะสายผลิตงาน (TEAM_ROLES_BY_POSITION) ไว้เป็นรายการมอบหมาย · คนอื่นแปลงชื่อผ่าน memberOf
+ * ทะเบียนที่บัญชีนี้อ่านได้เพิ่มเติม (hr.emp) ใช้ชื่อสดกว่า บอกสถานะพ้นสภาพ และคงคนลาออกไว้โชว์ในงานเก่า
+ * ยังโหลดทะเบียนไม่เสร็จ (rows ว่าง) = มีแค่แถวที่บัญชีนี้อ่านได้ ไม่โชว์ชื่อตัวอย่างเก่า
+ */
+export function teamFromRoster(rows: RosterRow[], emp: Employee[]): Member[] {
+  const byNo = new Map<string, Member>();
+  for (const r of rows) {
+    const roles = TEAM_ROLES_BY_POSITION[r.posKey];
+    if (!roles) continue;
+    byNo.set(r.empNo, { id: r.empNo, name: r.name, roles, load: 0 });
+  }
+  for (const e of emp) {
+    const roles = TEAM_ROLES_BY_POSITION[e.pos];
+    const cur = byNo.get(e.id);
+    if (cur) byNo.set(e.id, { ...cur, name: e.name, left: e.status === "left" });
+    else if (roles && e.status === "left")
+      byNo.set(e.id, { id: e.id, name: e.name, roles, load: 0, left: true });
+  }
+  return [...byNo.values()];
+}
+
+/*
  * ซิงก์รายชื่อทีมในสโตร์ของ PM ตามทะเบียนฝ่ายบุคคล — ตอนเปิดแอป และทุกครั้งที่ทะเบียนเปลี่ยน
  * เขียนลงสโตร์ของ PM เลย ทุกหน้าจึงอ่าน pm.team / memberOf ได้ตามปกติ ไม่ต้องอ่านสองสโตร์ตอนวาด
  * (อ่านสองสโตร์ตอนวาดทำให้หน้าที่ hydrate ช้า เช่นใน Suspense ได้ชื่อไม่ตรงกับฝั่งเซิร์ฟเวอร์)
  */
 function syncTeamFromHr() {
   const cur = store.get().team;
-  const next = teamFrom(cur, hrSnapshot().emp);
+  /* live: ทีมมาจากทะเบียนจริง · เดโม: ใช้ PM_TEAM ในสโตร์ตามเดิม */
+  const next = live ? teamFromRoster(rosterRowsNow(), hrSnapshot().emp) : teamFrom(cur, hrSnapshot().emp);
   if (JSON.stringify(next) !== JSON.stringify(cur)) store.update((s) => ({ ...s, team: next }));
 }
 
 if (typeof window !== "undefined") {
   subscribeHr(syncTeamFromHr);
+  /* ทะเบียนชื่อย่อร่วมโหลดเสร็จเมื่อไร รายชื่อทีมก็อัปเดตตาม */
+  if (live) subscribeRoster(syncTeamFromHr);
   queueMicrotask(syncTeamFromHr);
 }
 
@@ -544,46 +572,38 @@ export function useTeam() {
 /*
  * รายชื่อเพื่อนร่วมงานที่ชวนเข้านัดได้ (PRS-P02)
  * บัญชีทีมก่อนการขายอ่านทะเบียนได้แค่แถวตัวเอง จึงดึงรายชื่อย่อผ่าน RPC invitable_staff
- * แล้วกรองเหลือเฉพาะสายผลิตงานด้วย TEAM_ROLES_BY_POSITION เหมือน teamFrom
+ * (ทะเบียนชื่อย่อร่วม — ดู roster-names.ts) แล้วกรองเหลือเฉพาะสายผลิตงานด้วย TEAM_ROLES_BY_POSITION
  * โหมดเดโม (ไม่ต่อฐานข้อมูล) ใช้ทีมในสโตร์ตามเดิม
  */
-let rosterCache: Member[] | null = null;
-let rosterLoading = false;
-const rosterSubs = new Set<() => void>();
-function loadRoster() {
-  if (!live || rosterCache || rosterLoading) return;
-  rosterLoading = true;
-  sbInvitableStaff().then(
-    (rows) => {
-      rosterCache = rows
-        .filter((r) => TEAM_ROLES_BY_POSITION[r.posKey])
-        .map((r) => ({ id: r.id, name: r.name, roles: TEAM_ROLES_BY_POSITION[r.posKey], load: 0 }));
-      rosterLoading = false;
-      rosterSubs.forEach((f) => f());
-    },
-    () => {
-      rosterLoading = false;
-    },
-  );
-}
 const EMPTY_ROSTER: Member[] = [];
 export function useInvitableStaff(): Member[] {
   const team = useTeam();
-  const roster = useSyncExternalStore(
-    (cb) => {
-      rosterSubs.add(cb);
-      loadRoster();
-      return () => void rosterSubs.delete(cb);
-    },
-    () => rosterCache,
-    () => null,
-  );
+  const rows = useRoster();
   /* ต่อฐานข้อมูล: ใช้รายชื่อจริงจาก RPC (ยังโหลดไม่เสร็จ = ว่างไว้ ไม่โชว์ชื่อตัวอย่างเก่า) */
-  return live ? (roster ?? EMPTY_ROSTER) : team;
+  if (!live) return team;
+  return rows
+    .filter((r) => TEAM_ROLES_BY_POSITION[r.posKey])
+    .map((r) => ({ id: r.id, name: r.name, roles: TEAM_ROLES_BY_POSITION[r.posKey], load: 0 }));
+}
+
+/** รายชื่อทะเบียนจริงสำหรับรายการโอนโปรเจค/ตั้งผู้ตรวจของ PM (PRJ-P02/P36) */
+export function usePmRoster(): RosterRow[] {
+  const rows = useRoster();
+  const hr = useHr();
+  if (live) return rows;
+  /* เดโม (ไม่ต่อฐานข้อมูล): ใช้ทะเบียนตัวอย่างในเครื่อง รายการจะได้ไม่ว่าง */
+  return hr.emp
+    .filter((e) => e.status === "active")
+    .map((e) => ({ id: e.id, empNo: e.id, name: e.name, nick: e.nick ?? "", posKey: e.pos }));
 }
 
 export function memberOf(id: string) {
-  return (rendering === "client" ? store.get() : store.getServer()).team.find((m) => m.id === id);
+  const hit = (rendering === "client" ? store.get() : store.getServer()).team.find((m) => m.id === id);
+  if (hit) return hit;
+  /* ทีมในสโตร์มีแค่สายผลิตงาน — คนอื่น (ผู้ตรวจ/ผู้รับโอน/ผู้ตีกลับ) หาจากทะเบียนชื่อย่อร่วม (PRJ-P02/P36) */
+  const r = rosterRowOf(id);
+  if (r) return { id: r.empNo, name: displayName({ name: r.name, nick: r.nick }), roles: [], load: 0 };
+  return undefined;
 }
 
 export function memberName(id: string) {
