@@ -1181,7 +1181,7 @@ export async function updateCustomer(
   patch: Partial<
     Pick<
       Customer,
-      | "contact" | "phone" | "email" | "source" | "taxId" | "address"
+      | "name" | "contact" | "phone" | "email" | "source" | "taxId" | "address"
       | "legalName" | "legalAddress" | "branch"
     >
   >,

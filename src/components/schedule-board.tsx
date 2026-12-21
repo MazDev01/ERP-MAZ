@@ -714,14 +714,11 @@ export function ScheduleBoard<T>({
                 const to = Math.min(minOf(e.timeEnd ?? `${H1}:00`), (H1 + 1) * 60);
                 const top = ((from - H0 * 60) / 60) * HPX;
                 const h = Math.max(46, ((to - from) / 60) * HPX - 4);
-                return (
-                  <button
-                    key={e.id}
-                    type="button"
-                    onClick={() => onOpen?.(e)}
-                    style={{ top, height: h, background: `color-mix(in srgb, ${e.dot} 12%, transparent)` }}
-                    className="absolute right-0 left-[52px] flex flex-col gap-0.5 overflow-hidden rounded-[14px] px-3 py-2 text-left shadow-[0_6px_14px_-10px_rgb(40_20_25/0.4)]"
-                  >
+                const style = { top, height: h, background: `color-mix(in srgb, ${e.dot} 12%, transparent)` };
+                const cls =
+                  "absolute right-0 left-[52px] flex flex-col gap-0.5 overflow-hidden rounded-[14px] px-3 py-2 text-left shadow-[0_6px_14px_-10px_rgb(40_20_25/0.4)]";
+                const inner = (
+                  <>
                     <b className="text-[13.5px] leading-tight font-bold">{e.title}</b>
                     <small className="text-[11.5px] text-muted-foreground">{dotOf[e.kind]?.label}</small>
                     {h > 70 && e.time && (
@@ -730,6 +727,26 @@ export function ScheduleBoard<T>({
                         {e.timeEnd ? ` – ${e.timeEnd}` : ""} น.
                       </span>
                     )}
+                  </>
+                );
+                /* แถบมุมมองสัปดาห์บนมือถือ: ถ้ามีลิงก์ให้กดแล้วไปหน้าได้ (เดิมเป็นปุ่มเปล่า กดแล้วเงียบ) */
+                if (e.href) {
+                  return (
+                    <Link key={e.id} href={e.href} style={style} className={cls}>
+                      {inner}
+                    </Link>
+                  );
+                }
+                if (e.inert || !onOpen) {
+                  return (
+                    <div key={e.id} style={style} className={cls}>
+                      {inner}
+                    </div>
+                  );
+                }
+                return (
+                  <button key={e.id} type="button" onClick={() => onOpen(e)} style={style} className={cls}>
+                    {inner}
                   </button>
                 );
               })}

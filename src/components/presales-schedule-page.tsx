@@ -341,8 +341,16 @@ function PsEventForm({
           <p className="rounded-[11px] bg-[var(--warning-soft)] px-3.5 py-3 text-[12.5px] leading-relaxed font-semibold text-[var(--warning)]">
             ยังไม่มีคำขอก่อนการขายที่คุณรับผิดชอบอยู่ · นัดของทีมก่อนการขายต้องผูกกับคำขอเสมอ
           </p>
+        ) : event ? (
+          /* แก้นัดที่มีอยู่: ใบคำขอที่ผูกเปลี่ยนไม่ได้ (sbEditEvent ไม่บันทึก ps_no) จึงโชว์เป็นข้อความ
+             ไม่ใช่ดรอปดาวน์ที่กดแล้วไม่มีผล (รายงานปัญหา PRS-P19) */
+          <Field label="คำขอก่อนการขาย" hint="ใบคำขอที่ผูกกับนัดเปลี่ยนไม่ได้หลังสร้างนัดแล้ว">
+            <p className="field-control flex h-9 items-center text-[13.5px] text-muted-foreground">
+              {ps ? `${ps} · ${customerName(requests.find((r) => r.no === ps)?.customerCode ?? "")}` : "—"}
+            </p>
+          </Field>
         ) : (
-          <Field label="คำขอก่อนการขาย" hint="นัดนี้เป็นงานของคำขอใบไหน — เลือกได้เฉพาะใบที่คุณรับผิดชอบ">
+          <Field label="คำขอก่อนการขาย" hint="นัดนี้เป็นงานของคำขอใบไหน — เลือกใบคำขอของทีมก่อนการขาย">
             <Select
               value={ps}
               onChange={(e) => {
