@@ -347,7 +347,7 @@ export function LeadDetailPage({ code }: { code: string }) {
                           {thaiDate(nextFollow)}
                           <span className="chan">นัดติดตามครั้งถัดไป</span>
                         </p>
-                        <p className="sum">{nextFollow >= today ? "ยังไม่ถึงกำหนด" : "เลยกำหนดแล้ว"}</p>
+                        <p className="sum">{nextFollow === today ? "ถึงกำหนดวันนี้" : nextFollow > today ? "ยังไม่ถึงกำหนด" : "เลยกำหนดแล้ว"}</p>
                       </div>
                     )}
                     {acts.map((a) => (
@@ -374,7 +374,7 @@ export function LeadDetailPage({ code }: { code: string }) {
                   <Event
                     tone="next"
                     when={`${thaiDate(nextFollow)} · นัดติดตามครั้งถัดไป`}
-                    body={nextFollow >= today ? "ยังไม่ถึงกำหนด" : "เลยกำหนดแล้ว"}
+                    body={nextFollow === today ? "ถึงกำหนดวันนี้" : nextFollow > today ? "ยังไม่ถึงกำหนด" : "เลยกำหนดแล้ว"}
                     cal={followCal}
                   />
                 )}

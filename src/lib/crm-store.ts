@@ -213,15 +213,32 @@ function loadParties() {
     });
 }
 
-/** ขอข้อมูลใหม่หลังเขียน — ตัวเลขบนจอจะได้ตรงกับฐานข้อมูลเสมอ */
+/** ขอข้อมูลใหม่หลังเขียน — ตัวเลขบนจอจะได้ตรงกับฐานข้อมูลเสมอ
+ *
+ * โหลดชุดใหม่ให้เสร็จก่อนแล้วค่อยสลับ ไม่ตั้ง null ระหว่างทาง — ของเดิม null ทำให้
+ * useCrmReady กลายเป็น false ชั่วขณะ หน้าโชว์ "ไม่พบลูกค้ารหัส …" และกล่อง/แดชบอร์ด
+ * ที่ gate ด้วย useCrmReady ถอดตัวออก (แถบเขียวบอกผลหาย ไฟล์ที่แนบรีเซ็ต)
+ * (รายงานปัญหา SAL-P08 · SAL-P15 · PRS-P04 · PRS-P14) · ถ้าโหลดล้มเหลวคงข้อมูลเดิมไว้ */
 function refreshParties() {
   if (!live) return;
-  parties = null;
-  presalesData = null;
-  docsData = null;
-  loading = false;
-  loadParties();
-  tell();
+  void fetchSalesParties()
+    .then(async (got) => {
+      const codeById: Record<string, string> = {};
+      for (const [code, id] of Object.entries(got.idByCode)) codeById[id] = code;
+      const ps = await fetchPresales(codeById);
+      const psNoById: Record<string, string> = {};
+      for (const [no, id] of Object.entries(ps.idByNo)) psNoById[id] = no;
+      const docs = await fetchSalesDocs(codeById, psNoById);
+      parties = got;
+      presalesData = ps;
+      docsData = docs;
+    })
+    .catch(() => {
+      /* อ่านชุดใหม่ไม่ได้ — คงของเดิมบนจอไว้ ไม่ทำให้หน้าว่าง */
+    })
+    .finally(() => {
+      tell();
+    });
 }
 
 /* useSyncExternalStore ต้องได้ snapshot ตัวเดิมเมื่อข้อมูลไม่เปลี่ยน ไม่งั้นวาดวนไม่หยุด */
@@ -585,8 +602,10 @@ export async function addPresalesRequest(input: {
   /** ตัวไฟล์จริงที่ต้องส่งขึ้นถัง (รอบที่ 228) */
   upload?: File[];
 }) {
-  /* ผู้รับผิดชอบตั้งต้นตามคิวของแต่ละประเภท (ต้นแบบ presales.html) */
-  const firstAssignee = input.kind === "SA" ? "ปิยะวัฒน์ (SA)" : "ธนดล (BD)";
+  /* เปิดคำขอยังไม่มีผู้รับผิดชอบ — เว้นว่างไว้ (psOwner ขึ้น "ยังไม่มีผู้รับผิดชอบ")
+     คนที่กด "รับงาน" จะถูกบันทึกเป็นผู้รับผิดชอบจริง · ของเดิมใส่ชื่อตายตัว "ธนดล (BD)"
+     ซึ่งไม่มีตัวตนในระบบ และ "ปิยะวัฒน์ (SA)" จากม็อกอัป (รายงานปัญหา SAL-P12) */
+  const firstAssignee = "";
   if (live) {
     /* เลขที่คำขอออกจากฐานข้อมูล ไม่ใช่จากเบราว์เซอร์ */
     const made = await sbAddPresales({
@@ -617,8 +636,8 @@ export async function addPresalesRequest(input: {
       customerCode: input.customerCode,
       kind: input.kind,
       problem: input.problem,
-      /* ผู้รับผิดชอบตั้งต้นตามคิวของแต่ละประเภท (ต้นแบบ presales.html) — คนที่กดรับงานจะถูกบันทึกแทน */
-      assignee: input.kind === "SA" ? "ปิยะวัฒน์ (SA)" : "ธนดล (BD)",
+      /* เปิดคำขอยังไม่มีผู้รับผิดชอบ คนที่กดรับงานจะถูกบันทึกแทน (รายงานปัญหา SAL-P12) */
+      assignee: "",
       due: input.due,
       urgency: input.urgency,
       urgentReason: input.urgentReason,
@@ -900,6 +919,14 @@ export function customerCodeOf(code: string) {
   return code.startsWith(head) ? "CUS-" + code.slice(head.length) : code;
 }
 
+/** ขอบเขตงานของดีลจากใบเสนอราคา — ใบที่แยกราคาตามบริการมักไม่มี body
+ *  ถอยไปใช้ชื่อรายการใน q.lines แทน ไม่งั้นขอบเขตงานว่าง (รายงานปัญหา SAL-P31) */
+function scopeOf(q: { body: string; lines?: QuoteLine[] }): string {
+  const head = firstLine(q.body);
+  if (head) return head;
+  return (q.lines ?? []).map((l) => l.name.trim()).filter(Boolean).join(" · ");
+}
+
 /**
  * ส่งใบเสนอราคาไปวางบิล = ลูกค้าตกลง → เกิดดีลปิดการขายและใบงานตั้งต้นทันที
  * ผู้สนใจกลายเป็นลูกค้า (เปลี่ยนรหัสเป็น CUS-) · เรียกผ่าน acceptQuotationFlow (flow.ts) เท่านั้น
@@ -912,7 +939,7 @@ export async function acceptQuotation(id: string): Promise<string | { reason: st
     if (!q) return "";
     const got = await sbAcceptQuotation({
       no: q.no,
-      scope: firstLine(q.body),
+      scope: scopeOf(q),
       delivery: addDays(today(), 45),
       jobOwner: "", /* ฐานข้อมูลตั้งเป็นคนขายของดีล (รอบที่ 303) */
     });
@@ -936,7 +963,7 @@ export async function acceptQuotation(id: string): Promise<string | { reason: st
     const q = s.quotations.find((x) => x.id === id)!;
     const dealNo = nextNo(settings().docs.deal, s.deals.map((d) => d.no));
     created = dealNo;
-    const scope = firstLine(q.body);
+    const scope = scopeOf(q);
     const delivery = addDays(today(), 45);
     const deal: Deal = {
       id: newId("D"),
@@ -1120,6 +1147,13 @@ export async function removeLead(code: string) {
  * เรียงตามสัปดาห์เริ่มให้เสมอ จะได้อ่านไล่ลำดับได้ และกันช่วงสัปดาห์กลับหัว
  */
 export async function savePresalesPlan(no: string, plan: ProposalPlanPhase[]) {
+  /* เกิดดีลแล้วห้ามแก้แผน — flow.ts คัดลอกแผนเข้าเฟสของ PM ครั้งเดียวตอนรับเงินงวดแรก
+     ถ้าแก้ต่อหลังเกิดดีล แผนสองฝั่งจะไม่ตรงกันเงียบ ๆ (รายงานปัญหา PRS-P16) */
+  const now = snapshot();
+  const dealt = now.quotations.some(
+    (q) => q.ps === no && q.no && now.deals.some((d) => d.quotationNo === q.no),
+  );
+  if (dealt) return;
   const clean = plan
     .filter((p) => p.name.trim())
     .map((p) => ({
@@ -1147,7 +1181,7 @@ export async function updateCustomer(
   patch: Partial<
     Pick<
       Customer,
-      | "contact" | "phone" | "email" | "source" | "taxId" | "address"
+      | "name" | "contact" | "phone" | "email" | "source" | "taxId" | "address"
       | "legalName" | "legalAddress" | "branch"
     >
   >,

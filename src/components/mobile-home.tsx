@@ -210,8 +210,14 @@ function useHomeStats(role: Role): { k: string; v: string; u?: string; href: str
   if (role === "ps") {
     const mineReqs = crm.presales.filter(psMine);
     const today = todayIso();
-    const codes = new Set(mineReqs.map((r) => r.customerCode));
-    const wonDeals = crm.deals.filter((d) => d.status === "ปิดการขาย" && codes.has(d.customerCode));
+    /* "ได้ดีล" = คำขอที่มีรอบข้อเสนอ และมีใบเสนอราคา (q.ps === r.no) ที่ปิดการขายได้
+       ให้ตรงกับแดชบอร์ด (presales-dash-page) ไม่ใช่นับดีลของลูกค้าที่มีคำขอใด ๆ โดยไม่ดูรอบ/ใบเสนอราคา
+       (รายงานปัญหา PRS-P11) */
+    const wonDeals = mineReqs.filter((r) => {
+      if (!crm.presalesRounds.some((x) => x.requestNo === r.no)) return false;
+      const qs = crm.quotations.filter((q) => q.ps === r.no);
+      return crm.deals.some((d) => d.status === "ปิดการขาย" && qs.some((q) => q.no && q.no === d.quotationNo));
+    });
     return [
       { k: "รอรับงาน", v: String(mineReqs.filter((r) => psBucket(r) === "todo").length), u: "งาน", href: "/presales-work" },
       { k: "รอข้อมูลเพิ่ม", v: String(mineReqs.filter((r) => psBucket(r) === "wait").length), u: "งาน", href: "/presales-work" },

@@ -40,9 +40,15 @@ import { CancelDealDialog } from "./cancel-deal-dialog";
 import { FollowupTrail } from "./followup-trail";
 import { ProposalDialog, isCanva } from "./proposal-doc";
 import { fileSize } from "./file-drop";
+import { openFileInTab } from "@/lib/supabase/files";
 import { ContractAction, ContractHint, WorkProgress, contractHref, dealsHref } from "./deals-page";
 
 const NOT_UPLOADED = "ไฟล์ยังไม่ได้อัปโหลดจริง";
+
+/* เปิด/ดาวน์โหลดไฟล์: ลิงก์→เปิดตรง · ไฟล์ในถัง (มี path)→openFileInTab · ไม่มีทั้งคู่→ปิดปุ่ม
+   ของเดิมดูแค่ url ไฟล์ที่อัปขึ้นถังจริงจึงขึ้น "ยังไม่ได้อัปโหลด" (รายงานปัญหา SAL-P19) */
+const fileAct = (f: { url?: string; path?: string }): Act =>
+  f.url ? { url: f.url } : f.path ? { onClick: () => void openFileInTab(f.path!) } : { disabled: NOT_UPLOADED };
 
 const quoHref = (no: string, ceo: boolean) =>
   ceo ? `/ceo/sales/quotations/${encodeURIComponent(no)}` : `/quotations/${encodeURIComponent(no)}`;
@@ -237,13 +243,15 @@ function DealFolders({ deal: d, cus, ceo }: { deal: Deal; cus: string; ceo: bool
         .sort((a, b) => b.round - a.round)
         .flatMap((r) => {
           const meta = `รอบ ${r.round} · ${thaiDate(r.at)} · ${empName(r.by)}`;
+          /* ไฟล์จริงของรอบ (มี path หรือ url) — เปิด/ดาวน์โหลดได้จริง ไม่ต้องตกไปที่เอกสารระบบ (SAL-P19) */
+          const real = r.files?.find((f) => f.path || f.url);
           const first: DocRow = {
             key: r.id,
             title: r.file,
             meta,
             tag: { label: isCanva(r) ? "ลิงก์ Canva" : "ข้อเสนอ", cls: "t-info" },
-            view: isCanva(r) ? { url: r.url! } : { onClick: () => setDoc({ req, r }) },
-            download: isCanva(r) ? { url: r.url! } : { disabled: NOT_UPLOADED },
+            view: isCanva(r) ? { url: r.url! } : real ? fileAct(real) : { onClick: () => setDoc({ req, r }) },
+            download: isCanva(r) ? { url: r.url! } : real ? fileAct(real) : { disabled: NOT_UPLOADED },
             detail: r.note ? <p className="leading-relaxed">{r.note}</p> : undefined,
           };
           /* ไฟล์อื่นที่แนบมาในรอบเดียวกัน — รายการแรกคือไฟล์หลักข้างบน */
@@ -251,8 +259,8 @@ function DealFolders({ deal: d, cus, ceo }: { deal: Deal; cus: string; ceo: bool
             key: `${r.id}-${i}`,
             title: f.name,
             meta,
-            view: f.url ? { url: f.url } : { disabled: NOT_UPLOADED },
-            download: f.url ? { url: f.url } : { disabled: NOT_UPLOADED },
+            view: fileAct(f),
+            download: fileAct(f),
           }));
           return [first, ...more];
         });
@@ -267,8 +275,8 @@ function DealFolders({ deal: d, cus, ceo }: { deal: Deal; cus: string; ceo: bool
         title: f.name,
         meta: `แนบที่หน้า Lead · ${empName(f.by)} · ${thaiStamp(f.at)}${!f.url && f.size > 0 ? ` · ${fileSize(f.size)}` : ""}`,
         tag: { label: f.url ? "ลิงก์" : "ไฟล์แนบ", cls: "t-miss" },
-        view: f.url ? { url: f.url } : { disabled: NOT_UPLOADED },
-        download: f.url ? { url: f.url } : { disabled: NOT_UPLOADED },
+        view: fileAct(f),
+        download: fileAct(f),
       }));
 
     /* ใบสัญญาที่ระบบออก ทุกฉบับ — ใหม่สุดก่อน */

@@ -222,8 +222,19 @@ export function buildNotices(input: {
   // ═══ เรื่องของฝั่งขาย ═══════════════════════════════════════════
   if (role === "sales") {
   // ── นัดติดตามลูกค้าที่ถึงกำหนดหรือเลยแล้ว ──
+  /* เอาเฉพาะกิจกรรม "ล่าสุด" ของแต่ละลูกค้า — ถ้ามีการติดต่อใหม่ที่ไม่ได้ตั้งนัด
+     ถือว่านัดเก่าถูกจัดการแล้ว ไม่ต้องเด้งซ้ำ · และข้ามลูกค้าที่ปิดงาน/ปฏิเสธ/ไม่เสนองาน
+     ไปแล้ว (รายงานปัญหา SAL-P09) */
+  const DONE_STATUS = new Set<string>(["ปิดงาน", "ปฏิเสธ", "ไม่เสนองาน"]);
+  const statusByCode = new Map(crm.customers.map((c) => [c.code, c.status]));
+  const latestAct = new Map<string, (typeof crm.activities)[number]>();
   for (const a of crm.activities) {
+    const cur = latestAct.get(a.customerCode);
+    if (!cur || a.date > cur.date) latestAct.set(a.customerCode, a);
+  }
+  for (const a of latestAct.values()) {
     if (!a.followUp || a.followUp > today) continue;
+    if (DONE_STATUS.has(statusByCode.get(a.customerCode) ?? "")) continue;
     const late = daysBetween(a.followUp, today);
     out.push({
       id: `follow-${a.id}`,
@@ -410,7 +421,9 @@ export function buildNotices(input: {
         group: "คำขอก่อนการขายยังไม่มีใครรับ",
         title: `${p.no} · ${cus}`,
         detail: `ประเภท ${p.kind} · ${psOwner(p)} · ค้างมา ${days} วัน · ต้องส่งงาน ${thaiDate(p.due)}`,
-        href: `/presales-work?find=${encodeURIComponent(p.no)}`,
+        /* GM เปิด /presales-work ไม่ได้ (canVisit คืน false → กระดิ่งกรองทิ้ง) จึงไม่เคยเห็น
+           แจ้งเตือนนี้เลย พากลับไปแดชบอร์ดของ GM ตามที่คอมเมนต์ด้านบนตั้งใจ (รายงานปัญหา PRS-P09) */
+        href: `/gm/dashboard`,
         date: p.createdAt,
       });
     }
@@ -923,11 +936,16 @@ export function buildNotices(input: {
      ยกเลิกแล้วยิ่งต้องบอก เพราะเขากันเวลาไว้แล้ว (ใบที่จบไปแล้วไม่ต้องเตือน) */
   if (input.events && input.meId) {
     const meId = input.meId;
+    /* ปลายทางต้องเป็นหน้าที่บทบาทนั้นเปิดได้ ไม่งั้นกระดิ่งกรองแจ้งเตือนทิ้ง (รายงานปัญหา PRS-P10)
+       ของเดิมทุกบทบาทที่ไม่ใช่ staff/ps/gm ถูกส่งไป /pm/schedule ซึ่งมีแต่ pm เปิดได้
+       บทบาทที่ไม่มีหน้าตารางของตัวเอง (acc·hr·maid·ceo) พาไปหน้าแจ้งเตือนรวม */
     const backTo =
-      role === "staff" ? "/my-schedule"
+      role === "staff" || role === "intern" ? "/my-schedule"
       : role === "ps" ? "/presales-schedule"
       : role === "gm" ? "/gm/calendar"
-      : "/pm/schedule";
+      : role === "sales" ? "/sales-schedule"
+      : role === "pm" ? "/pm/schedule"
+      : "/notifications";
     for (const n of eventNotices(input.events, today)) {
       if (!n.who.includes(meId)) continue;
       const e = n.event;

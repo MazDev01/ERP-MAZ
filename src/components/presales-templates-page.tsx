@@ -28,7 +28,7 @@ import {
 import { ConfirmDialog } from "./confirm-dialog";
 import { FileDrop, type PickedFile } from "./file-drop";
 import { getFile, openStoredFile } from "@/lib/file-store";
-import { fileUrl } from "@/lib/supabase/files";
+import { openFileInTab } from "@/lib/supabase/files";
 import { PlusIcon } from "./icons";
 import { Sheet } from "./lead-dialogs";
 import { useAddOption } from "./add-option";
@@ -251,12 +251,10 @@ export function PresalesTemplatesPage() {
                             className="btn glass-thin btn-mini"
                             onClick={async () => {
                               if (t.path) {
-                                const url = await fileUrl(t.path);
-                                if (url) {
-                                  window.open(url, "_blank", "noopener,noreferrer");
-                                  return;
-                                }
-                                setOpenError("เปิดไฟล์ไม่ได้ ลองใหม่อีกครั้ง");
+                                /* เปิดแท็บไว้ก่อน await เพื่อไม่ให้ Safari/ตัวบล็อกป๊อปอัปตัดทิ้งเงียบ ๆ
+                                   (รายงานปัญหา PRS-P12) */
+                                const ok = await openFileInTab(t.path);
+                                if (!ok) setOpenError("เปิดไฟล์ไม่ได้ ลองใหม่อีกครั้ง");
                                 return;
                               }
                               const why = await openStoredFile(t.fileId!);

@@ -7,7 +7,7 @@ import { useAddOption } from "./add-option";
 
 type Editable = Pick<
   Customer,
-  "contact" | "phone" | "email" | "source" | "taxId" | "address"
+  "name" | "contact" | "phone" | "email" | "source" | "taxId" | "address"
 > & {
   /* สามช่องของใบกำกับภาษี — ของเก่าไม่มี เก็บเป็นค่าว่างไว้ก่อน */
   legalName: string;
@@ -25,6 +25,8 @@ const FIELDS: {
   /** เฉพาะลูกค้านิติบุคคล — บุคคลธรรมดาไม่มีชื่อจดทะเบียนและไม่มีสาขา */
   juristic?: boolean;
 }[] = [
+  /* แก้ชื่อผู้สนใจที่กรอกผิดได้ (รายงานปัญหา SAL-P07) */
+  { key: "name", label: "ชื่อผู้สนใจ / บริษัท", placeholder: "ยังไม่ได้กรอก", wide: true },
   { key: "contact", label: "ผู้ติดต่อ", placeholder: "ยังไม่ได้กรอก" },
   { key: "phone", label: "เบอร์โทรศัพท์", placeholder: "ยังไม่ได้กรอก", num: true },
   { key: "email", label: "อีเมล", placeholder: "ยังไม่ได้กรอก" },
@@ -102,9 +104,18 @@ export function ProfileFacts({
   }
 
   async function save() {
+    /* เลขผู้เสียภาษีต้องว่าง หรือครบ 13 หลัก — ของเดิมบันทึกเลขไม่ครบได้ (รายงานปัญหา SAL-P07) */
+    if (draft.taxId && draft.taxId.length !== 13) {
+      setFailed("เลขประจำตัวผู้เสียภาษีต้องมี 13 หลัก หรือเว้นว่างไว้");
+      return;
+    }
+    if (!draft.name.trim()) {
+      setFailed("ต้องมีชื่อผู้สนใจ / บริษัท");
+      return;
+    }
     setBusy(true);
     setFailed("");
-    const why = (await onSave({ ...draft, phone: formatPhone(draft.phone) })) || "";
+    const why = (await onSave({ ...draft, name: draft.name.trim(), phone: formatPhone(draft.phone) })) || "";
     setBusy(false);
     if (why) {
       setFailed(why);
@@ -241,6 +252,7 @@ function shown(c: Customer, key: keyof Editable) {
 
 function pick(c: Customer): Editable {
   return {
+    name: c.name,
     contact: c.contact,
     phone: c.phone,
     email: c.email,

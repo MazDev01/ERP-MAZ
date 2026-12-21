@@ -37,6 +37,13 @@ function recentMonths(): string[] {
   return out;
 }
 
+/** เดือนถัดไปของ "yyyy-MM" — ค่าคอมจ่ายในงวดเดือนถัดจากเดือนที่ลูกค้าชำระ (ฐานข้อมูลตั้ง pay_month แบบนี้) */
+function nextMonthKey(key: string): string {
+  const [y, m] = key.split("-").map(Number);
+  const d = new Date(y, m, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
 const ROLE_LABEL: Record<CommissionRow["role"], string> = { sales: "ฝ่ายขาย", pm: "ผู้จัดการโครงการ" };
 const STATUS: Record<CommissionRow["status"], { label: string; cls: string }> = {
   pending: { label: "รออนุมัติ", cls: "t-late" },
@@ -147,7 +154,8 @@ export function GmCommissionPage() {
           </button>
           <p className="ml-auto text-[12.5px] text-muted-foreground">
             จ่ายในเงินเดือนงวดวันที่ {payDay} ของ{" "}
-            <b className="font-semibold text-foreground">{thaiMonth(rows[0]?.payMonth ?? month)}</b>
+            {/* ยังไม่มีรายการ: เดาเป็นงวดเดือนถัดไป ไม่ใช่เดือนที่ลูกค้าชำระ (รายงานปัญหา SAL-P38) */}
+            <b className="font-semibold text-foreground">{thaiMonth(rows[0]?.payMonth ?? nextMonthKey(month))}</b>
           </p>
         </div>
         {msg && <p className="mt-2 text-[12.5px] font-semibold text-[var(--success)]">{msg}</p>}
