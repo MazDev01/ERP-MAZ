@@ -919,6 +919,14 @@ export function customerCodeOf(code: string) {
   return code.startsWith(head) ? "CUS-" + code.slice(head.length) : code;
 }
 
+/** ขอบเขตงานของดีลจากใบเสนอราคา — ใบที่แยกราคาตามบริการมักไม่มี body
+ *  ถอยไปใช้ชื่อรายการใน q.lines แทน ไม่งั้นขอบเขตงานว่าง (รายงานปัญหา SAL-P31) */
+function scopeOf(q: { body: string; lines?: QuoteLine[] }): string {
+  const head = firstLine(q.body);
+  if (head) return head;
+  return (q.lines ?? []).map((l) => l.name.trim()).filter(Boolean).join(" · ");
+}
+
 /**
  * ส่งใบเสนอราคาไปวางบิล = ลูกค้าตกลง → เกิดดีลปิดการขายและใบงานตั้งต้นทันที
  * ผู้สนใจกลายเป็นลูกค้า (เปลี่ยนรหัสเป็น CUS-) · เรียกผ่าน acceptQuotationFlow (flow.ts) เท่านั้น
@@ -931,7 +939,7 @@ export async function acceptQuotation(id: string): Promise<string | { reason: st
     if (!q) return "";
     const got = await sbAcceptQuotation({
       no: q.no,
-      scope: firstLine(q.body),
+      scope: scopeOf(q),
       delivery: addDays(today(), 45),
       jobOwner: "", /* ฐานข้อมูลตั้งเป็นคนขายของดีล (รอบที่ 303) */
     });
@@ -955,7 +963,7 @@ export async function acceptQuotation(id: string): Promise<string | { reason: st
     const q = s.quotations.find((x) => x.id === id)!;
     const dealNo = nextNo(settings().docs.deal, s.deals.map((d) => d.no));
     created = dealNo;
-    const scope = firstLine(q.body);
+    const scope = scopeOf(q);
     const delivery = addDays(today(), 45);
     const deal: Deal = {
       id: newId("D"),

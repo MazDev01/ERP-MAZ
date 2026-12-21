@@ -710,7 +710,7 @@ function WorkDialog({
               setSendErr(false);
             }}
             title="ลากไฟล์มาวาง หรือกดเพื่อเลือกไฟล์"
-            hint="PDF, รูปภาพ หรือไฟล์เอกสาร เลือกได้หลายไฟล์"
+            hint="PDF หรือรูปภาพ เลือกได้หลายไฟล์ (หรือวางลิงก์)"
             label="เลือกไฟล์ข้อเสนอ"
             links
             linkPlaceholder="หรือวางลิงก์ เช่น Canva, Google Drive"

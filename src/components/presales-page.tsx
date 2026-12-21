@@ -238,8 +238,11 @@ export function PresalesPage() {
                   const rounds = roundsOf(r.no);
                   const thread = threadOf(r);
                   const meets = meetsOf(r);
-                  /* กางแถวได้ถ้ามีรอบการจัดทำ สายถามตอบ หรือนัดหมายให้ดู */
-                  const hasMore = rounds.length > 0 || thread.length > 0 || meets.length > 0;
+                  /* กางแถวได้ถ้ามีรอบการจัดทำ สายถามตอบ หรือนัดหมายให้ดู
+                     หรือคำขอยังไม่ปิด — ฝ่ายขายต้องกางเพื่อเริ่มแชทได้แม้คำขอใหม่ยังไม่มีอะไร
+                     (รายงานปัญหา SAL-P13) */
+                  const canChat = r.status !== "ปิดคำขอ";
+                  const hasMore = rounds.length > 0 || thread.length > 0 || meets.length > 0 || canChat;
                   const isOpen = Boolean(open[r.no]);
                   return (
                     <Fragment key={r.id}>
@@ -414,7 +417,9 @@ export function PresalesPage() {
                         ? `รอบการจัดทำ ${rounds.length} รอบ`
                         : thread.length > 0
                           ? "สายถามตอบกับทีม"
-                          : "นัดหมายของใบนี้"}
+                          : meets.length > 0
+                            ? "นัดหมายของใบนี้"
+                            : "คุยกับทีมก่อนการขาย"}
                       <ChevronDownIcon
                         className={`size-3.5 transition-transform ${open[r.no] ? "rotate-180" : ""}`}
                         strokeWidth={2.4}

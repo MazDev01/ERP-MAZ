@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { pdfName, savePdf } from "@/lib/pdf";
 import { canBillQuotation, quotationTotals } from "@/lib/crm-data";
 import { useCrm } from "@/lib/crm-store";
@@ -20,11 +20,14 @@ export function QuotationDocPage({
   rev,
   ceo = false,
   acc = false,
+  pdf = false,
 }: {
   no: string;
   rev?: number;
   ceo?: boolean;
   acc?: boolean;
+  /** เปิดด้วย ?pdf=1 (ลิงก์ "ดาวน์โหลด" จากแฟ้มเอกสารดีล) → ดาวน์โหลดไฟล์ทันที (รายงานปัญหา SAL-P19) */
+  pdf?: boolean;
 }) {
   const back = ceo ? "/ceo/deals" : acc ? "/acc/quotations" : "/quotations";
   const docHref = ceo
@@ -53,6 +56,22 @@ export function QuotationDocPage({
   const [pdfError, setPdfError] = useState("");
   const canBill =
     Boolean(current) && !old && !ceo && !acc && canBillQuotation(current!, Boolean(deal), todayIso());
+  const doSavePdf = useCallback(async () => {
+    if (!paper.current || saving || !q) return;
+    setSaving(true);
+    setPdfError("");
+    const res = await savePdf(paper.current, pdfName(["ใบเสนอราคา", q.no, customer?.name]));
+    setSaving(false);
+    if (!res.ok) setPdfError(`ดาวน์โหลดไม่สำเร็จ: ${res.error} — ใช้ปุ่มพิมพ์แล้วเลือกบันทึกเป็น PDF แทนได้`);
+  }, [saving, q, customer?.name]);
+  /* เปิดหน้ามาด้วย ?pdf=1 → รอให้เอกสารวาดเสร็จแล้วดาวน์โหลดเป็นไฟล์ทันที ครั้งเดียว (SAL-P19) */
+  const autoPdf = useRef(false);
+  useEffect(() => {
+    if (!pdf || autoPdf.current || !q) return;
+    autoPdf.current = true;
+    const t = setTimeout(() => void doSavePdf(), 600);
+    return () => clearTimeout(t);
+  }, [pdf, q, doSavePdf]);
   const docLink = (n: string) => (
     <Link
       href={
@@ -161,14 +180,7 @@ export function QuotationDocPage({
             type="button"
             className="btn solid btn-solid btn-block-mobile shrink-0 disabled:opacity-60"
             disabled={saving}
-            onClick={async () => {
-              if (!paper.current || saving) return;
-              setSaving(true);
-              setPdfError("");
-              const res = await savePdf(paper.current, pdfName(["ใบเสนอราคา", q.no, customer?.name]));
-              setSaving(false);
-              if (!res.ok) setPdfError(`ดาวน์โหลดไม่สำเร็จ: ${res.error} — ใช้ปุ่มพิมพ์แล้วเลือกบันทึกเป็น PDF แทนได้`);
-            }}
+            onClick={() => void doSavePdf()}
           >
             <DownloadIcon className="size-[15px]" strokeWidth={2} />
             {saving ? "กำลังสร้างไฟล์…" : "ดาวน์โหลด PDF"}
