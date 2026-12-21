@@ -692,6 +692,8 @@ export async function sbCreateProject(input: {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
   const p = input.project;
+  /* เติมลำดับงานตั้งต้น (เฟสถัดไปรอเฟสก่อนหน้า) ตั้งแต่เปิดโปรเจค เหมือนตอนบันทึกแผน (PRJ-P15) */
+  const tasks = withAuto(input.tasks);
 
   /*
    * เปิดโปรเจคผ่านฟังก์ชันของฐานข้อมูล (#41) — ตารางไม่รับ insert ตรงแล้ว
@@ -714,7 +716,7 @@ export async function sbCreateProject(input: {
       source: p.source ?? null,
       updated: p.updated || "",
       /* งานย่อยไปกับคำขอเดียวกัน ใส่ไม่ผ่านต้องไม่เหลือโปรเจคเปล่าค้างไว้ (#40) */
-      tasks: input.tasks.map((t) => ({
+      tasks: tasks.map((t) => ({
         name: t.name,
         phase: t.phase,
         whos: t.whos ?? [],
@@ -727,6 +729,8 @@ export async function sbCreateProject(input: {
         subs: t.subs ?? [],
         back: t.back ?? null,
         last_change: t.lastChange ?? null,
+        /* ลำดับงานตามเฟส — งานในเฟสถัดไปรอทุกงานของเฟสก่อนหน้า (PRJ-P15) */
+        after_names: t.after ?? [],
       })),
     },
   });
