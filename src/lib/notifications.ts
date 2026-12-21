@@ -363,7 +363,7 @@ export function buildNotices(input: {
         level: "info",
         group: "ส่งมอบงานครบแล้ว",
         title: `${d.no} · ${cus}`,
-        detail: "PM ตรวจงานสุดท้ายผ่านแล้ว ใบงานขึ้น \"ส่งมอบ\"",
+        detail: "PM ตรวจงานสุดท้ายผ่านแล้ว · โปรเจคนี้ส่งมอบครบแล้ว",
         href: `/deals?find=${encodeURIComponent(d.no)}`,
         date: proj.updated,
       });

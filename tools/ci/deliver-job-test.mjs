@@ -8,18 +8,15 @@
  * บัญชีล้างจุดแดงไม่ได้ PM ปิดงานแล้วใบสั่งงานไม่ขึ้นส่งมอบ และทุกใบสั่งงานเป็นของคนเดียวกันหมด
  */
 import { loadApp } from "./lib-fake-supabase.mjs";
-import { as, check, connect, EMP, finish, newDeal, reply, rolledBack, WHO } from "./lib-sales-scene.mjs";
+import { as, check, connect, finish, newDeal, reply, rolledBack, WHO } from "./lib-sales-scene.mjs";
 
 const sql = connect();
 
 await rolledBack(sql, async (tx) => {
   const deal = await newDeal(tx);
   const call = async (who, expr) => reply(await as(tx, who, `select public.${expr} r`));
-  const job = async () => (await tx`select status, owner, owner_id from public.job_orders where no = ${deal.jobNo}`)[0];
 
-  /* ── เจ้าของใบสั่งงาน = คนขายของใบเสนอราคา ไม่มีก็ผู้ดูแลลูกค้า ── */
-  check("เจ้าของใบสั่งงานเป็นคนจริงของดีล", (await job()).owner, "ขาย ทดสอบ");
-  check("และชี้ไปที่พนักงานคนนั้น", (await job()).owner_id, EMP(4));
+  /* รอบที่ 393 (SAL-P32): ตอบรับใบเสนอราคาไม่สร้างใบงานแล้ว "ส่งมอบครบ" จึงอิงสถานะโปรเจค */
 
   /* ── จุดแดงดีลใหม่ ── */
   await tx`update public.deals set acc_seen = false where id = ${deal.id}`;
@@ -45,11 +42,12 @@ await rolledBack(sql, async (tx) => {
   const closed = await close(first);
   if (closed.error) throw new Error("ปิดโปรเจคไม่ได้: " + closed.error);
   const early = await deliver(WHO.pm);
-  check("ยังมีอีกโปรเจคทำอยู่ ใบสั่งงานยังไม่ส่งมอบ", `${early.ok}/${early.n}/${(await job()).status}`, "true/0/สร้างแล้ว");
+  check("ยังมีอีกโปรเจคทำอยู่ ยังส่งมอบครบไม่ได้", `${early.ok}/${early.n}`, "true/0");
   await close(second);
   check("ฝ่ายขายกดส่งมอบเองไม่ได้", (await deliver(WHO.sales)).ok, false);
   const done = await deliver(WHO.pm);
-  check("PM ส่งมอบได้เมื่อโปรเจคปิดครบ", `${done.ok}/${done.n}/${(await job()).status}`, "true/1/ส่งมอบ");
+  check("PM ส่งมอบครบได้เมื่อโปรเจคปิดครบ", `${done.ok}/${done.n}`, "true/1");
+  check("กดส่งมอบซ้ำไม่ลงร่องรอยเพิ่ม", `${(await deliver(WHO.pm)).n}`, "0");
   check("ลงบันทึกการใช้งาน",
     (await tx`select count(*)::int n from public.audit_log where action = 'deliver_job' and target = ${deal.id}`)[0].n, 1);
 });

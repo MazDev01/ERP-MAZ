@@ -4,14 +4,16 @@
  * ผู้สนใจและใบเสนอราคา บนมือถือ (ต้นแบบ quotations-mobile.html ที่เจ้าของส่งมา 29 ก.ย. 2569)
  *
  * จอเล็กไม่ได้ดูเป็น "รายใบ" เหมือนจอคอม แต่ดูเป็น "รายลูกค้า" ว่าใครยังไม่ได้ทำใบให้
- * สามแท็บ — ยังไม่มีใบ · มีใบแล้ว · ปฏิเสธแล้ว
- * ปฏิเสธ = พนักงานขายตัดสินว่าไม่ทำใบให้ ต้องบอกเหตุผลเสมอ (ใช้ closeLead ชุดเดียวกับหน้าผู้สนใจ
- * จึงไม่เกิดสถานะซ้อนกันสองที่ และหน้าผู้สนใจบนจอคอมเห็นเหตุผลเดียวกัน)
+ * สามแท็บ — ยังไม่มีใบ · มีใบแล้ว · ปิดไปแล้ว
+ * ไม่เสนองาน = พนักงานขายตัดสินว่าไม่ทำใบให้ (เราเป็นฝ่ายไม่เสนอ ไม่ใช่ลูกค้าปฏิเสธ) ต้องบอกเหตุผลเสมอ
+ * ใช้ skipLead + เหตุผลจากตั้งค่าระบบ (leadClose) ชุดเดียวกับหน้าผู้สนใจ จึงไม่เกิดสถานะซ้อนกัน
+ * และรายงานยอดปฏิเสธไม่ปนกับรายที่เราไม่เสนอ (SAL-P24)
  */
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { closeLead, reopenLead, useCrm } from "@/lib/crm-store";
+import { skipLead, reopenLead, useCrm } from "@/lib/crm-store";
+import { optionsOf } from "@/lib/options";
 import {
   canBillQuotation,
   quotationTotals,
@@ -28,23 +30,17 @@ type Tab = "todo" | "has" | "no";
 const TAB_LABEL: Record<Tab, string> = {
   todo: "ยังไม่มีใบ",
   has: "มีใบแล้ว",
-  no: "ปฏิเสธแล้ว",
+  no: "ปิดไปแล้ว",
 };
 
 const EMPTY: Record<Tab, string> = {
   todo: "ทำใบเสนอราคาครบทุกรายแล้ว",
   has: "ยังไม่มีลูกค้าที่มีใบเสนอราคา",
-  no: "ยังไม่มีลูกค้าที่ปฏิเสธ",
+  no: "ยังไม่มีลูกค้าที่ปิดไป",
 };
 
-/* เหตุผลที่พนักงานขายไม่ทำใบให้ — ชุดเดียวกับต้นแบบ · เลือก "อื่นๆ" ต้องพิมพ์เพิ่ม */
-const WHY = [
-  "ไม่อยู่ในบริการของเรา",
-  "งบประมาณลูกค้าไม่พอ",
-  "ติดต่อลูกค้าไม่ได้",
-  "ลูกค้ายังไม่พร้อม",
-  "อื่นๆ",
-];
+/* ผู้สนใจที่ปิดไปแล้ว — ลูกค้าปฏิเสธ หรือเราไม่เสนองาน (SAL-P24) */
+const isClosedLead = (s: string) => s === "ปฏิเสธ" || s === "ไม่เสนองาน";
 
 const TINT = [
   "bg-[#FCE3E7] text-[#C0121F]",
@@ -83,7 +79,7 @@ export function QuotationsMobile() {
         const qs = crm.quotations
           .filter((q) => q.customerCode === c.code && !q.replacedBy)
           .sort((a, b) => (a.issued < b.issued ? 1 : -1));
-        const t: Tab = c.status === "ปฏิเสธ" ? "no" : qs.length ? "has" : "todo";
+        const t: Tab = isClosedLead(c.status) ? "no" : qs.length ? "has" : "todo";
         const last = crm.activities
           .filter((a) => a.customerCode === c.code)
           .sort((a, b) => (a.date < b.date ? 1 : -1))[0];
@@ -264,20 +260,23 @@ export function QuotationsMobile() {
                   </div>
                 </Link>
 
-                {c.status === "ปฏิเสธ" && (
+                {isClosedLead(c.status) && (
                   <p className="mt-2.5 rounded-xl bg-muted px-3 py-2.5 text-[12.5px] text-muted-foreground">
-                    <b className="font-semibold text-foreground">เหตุผล:</b> {c.closedReason || "—"}
+                    <b className="font-semibold text-foreground">
+                      {c.status === "ปฏิเสธ" ? "ลูกค้าปฏิเสธ" : "ไม่เสนองาน"} · เหตุผล:
+                    </b>{" "}
+                    {c.closedReason || "—"}
                   </p>
                 )}
 
                 {/* ปุ่มงานหลักของการ์ด — ตามต้นแบบ สองช่องเท่ากัน ปุ่มขวาเป็นปุ่มทึบ */}
-                {c.status === "ปฏิเสธ" ? (
+                {isClosedLead(c.status) ? (
                   <button
                     type="button"
                     className="btn glass-thin mt-3.5 h-9! w-full justify-center rounded-[10px]! text-[13px]"
                     onClick={() => reopenLead(c.code)}
                   >
-                    ยกเลิกการปฏิเสธ
+                    เปิดรับพิจารณาใหม่
                   </button>
                 ) : q ? (
                   <div className="mt-3.5 flex justify-center gap-2">
@@ -301,7 +300,7 @@ export function QuotationsMobile() {
                       className="btn glass-thin h-9! justify-center rounded-[10px]! px-3.5 text-[13px]"
                       onClick={() => setDeclining(c)}
                     >
-                      ปฏิเสธ
+                      ไม่เสนองาน
                     </button>
                     <Link
                       href={`/quotations/new?customer=${encodeURIComponent(c.code)}`}
@@ -323,16 +322,17 @@ export function QuotationsMobile() {
   );
 }
 
-/** กล่องถามเหตุผลที่ไม่ทำใบให้ — ไม่เลือกเหตุผลยืนยันไม่ได้ และเลือก "อื่นๆ" ต้องพิมพ์ */
+/** กล่องถามเหตุผลที่ไม่เสนองาน — เหตุผลจากตั้งค่าระบบ (leadClose) ไม่เลือกเหตุผลยืนยันไม่ได้ (SAL-P24) */
 function DeclineSheet({ customer, onClose }: { customer: Customer; onClose: () => void }) {
+  const reasons = optionsOf("leadClose");
   const [why, setWhy] = useState("");
   const [note, setNote] = useState("");
   const [warn, setWarn] = useState("");
 
   function send() {
     if (!why) return setWarn("เลือกเหตุผลก่อน");
-    if (why === "อื่นๆ" && !note.trim()) return setWarn("กรอกรายละเอียดของเหตุผลอื่นๆ");
-    closeLead(customer.code, note.trim() ? `${why} — ${note.trim()}` : why);
+    /* บันทึกเป็น "ไม่เสนองาน" (เราเป็นฝ่ายไม่เสนอ) ไม่ใช่ "ปฏิเสธ" (ลูกค้าไม่เอา) */
+    skipLead(customer.code, note.trim() ? `${why} — ${note.trim()}` : why);
     onClose();
   }
 
@@ -361,7 +361,7 @@ function DeclineSheet({ customer, onClose }: { customer: Customer; onClose: () =
         </div>
 
         <div className="mt-4 space-y-2">
-          {WHY.map((w) => (
+          {reasons.map((w) => (
             <label
               key={w}
               className={`flex items-center gap-2.5 rounded-[14px] border-[1.5px] px-3.5 py-3 text-[14px] ${
@@ -389,7 +389,7 @@ function DeclineSheet({ customer, onClose }: { customer: Customer; onClose: () =
             setNote(e.target.value);
             setWarn("");
           }}
-          placeholder="รายละเอียดเพิ่มเติม (ถ้าเลือกอื่นๆ ต้องกรอก)"
+          placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)"
           aria-label="รายละเอียดเพิ่มเติม"
           className="mt-2.5 min-h-[76px] w-full rounded-[14px] border-[1.5px] border-border bg-white px-3 py-2.5 text-[14px] outline-none focus:border-ring"
         />
@@ -402,7 +402,7 @@ function DeclineSheet({ customer, onClose }: { customer: Customer; onClose: () =
             ยกเลิก
           </button>
           <button type="button" className="btn solid btn-solid h-11 justify-center" onClick={send}>
-            ยืนยันปฏิเสธ
+            ยืนยันไม่เสนองาน
           </button>
         </div>
       </div>

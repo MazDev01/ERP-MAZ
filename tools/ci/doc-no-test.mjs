@@ -22,14 +22,17 @@ await rolledBack(sql, async (tx) => {
      values ('${MINE}', '${open.customerId}', current_date, current_date + 30, 100) returning no`);
   check("ใบเสนอราคาได้เลขจากระบบ ไม่ใช่เลขที่ส่งมา", q.error ?? q[0].no !== MINE, true);
 
-  /* ── ใบสั่งงาน: ทั้งตอนสร้างและตอนแก้ ── */
+  /* ── ใบสั่งงาน: ทั้งตอนสร้างและตอนแก้ ──
+     ตอบรับใบเสนอราคาไม่สร้างใบงานแล้ว (รอบที่ 393 · SAL-P32) แต่ฝ่ายขายยังเพิ่มใบงานเองได้ตรง
+     และตัวออกเลขยังต้องทำงาน จึงสร้างใบงานของฉากนี้เองเพื่อตรวจกติกาเลข */
   const j = await as(tx, WHO.sales,
     `insert into public.job_orders (no, deal_id, item) values ('${MINE}', '${deal.id}', 'x') returning no`);
   check("ใบสั่งงานได้เลขจากระบบ", j.error ?? j[0].no !== MINE, true);
+  const jobNo = j[0]?.no;
   check("ย้ายเลขใบสั่งงานไปจองเลขถัดไปไม่ได้",
-    outcome(await as(tx, WHO.sales, `update public.job_orders set no = 'JO-RESERVED' where no = '${deal.jobNo}'`)), "ถูกกัน");
+    outcome(await as(tx, WHO.sales, `update public.job_orders set no = 'JO-RESERVED' where no = '${jobNo}'`)), "ถูกกัน");
   check("ฝ่ายขายยังแก้รายการใบสั่งงานได้",
-    outcome(await as(tx, WHO.sales, `update public.job_orders set item = 'y' where no = '${deal.jobNo}'`)), "ทำได้");
+    outcome(await as(tx, WHO.sales, `update public.job_orders set item = 'y' where no = '${jobNo}'`)), "ทำได้");
 
   /* ── ใบเสร็จ ── */
   const [inv] = await tx`insert into public.invoices (no, deal_id, seq, issue, due, base, total)
@@ -46,7 +49,7 @@ await rolledBack(sql, async (tx) => {
      ดีลสร้างเองไม่ได้แล้ว (รอบที่ 303) จึงจองผ่านใบสั่งงานซึ่งยังเพิ่มได้ตรง */
   const next = (no) => no.replace(/\d+$/, (n) => String(Number(n) + 1).padStart(n.length, "0"));
   await as(tx, WHO.sales,
-    `insert into public.job_orders (no, deal_id, item) values ('${next(deal.jobNo)}', '${deal.id}', 'จอง')`);
+    `insert into public.job_orders (no, deal_id, item) values ('${next(jobNo)}', '${deal.id}', 'จอง')`);
   const other = await newQuotation(tx);
   check("จองเลขใบสั่งงานถัดไปแล้ว ยังตอบรับใบเสนอราคาได้", (await accept(tx, other.no)).ok, true);
 

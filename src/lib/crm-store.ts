@@ -464,7 +464,8 @@ export async function addLead(input: {
   type: BuyerType;
   legalName: string;
   branch: string;
-  activity: {
+  /* การติดต่อครั้งแรกไม่บังคับ (SAL-P26) — ว่างได้ ผู้สนใจจะอยู่คอลัมน์ "ผู้สนใจใหม่" ใน Pipeline */
+  activity?: {
     date: string;
     channel: string;
     summary: string;
@@ -487,7 +488,7 @@ export async function addLead(input: {
       branch: isJuristicBuyer(input.type) ? input.branch : "",
       owner: currentProfile().name,
     });
-    if (made.ok && made.code) await sbLogActivity({ code: made.code, ...input.activity });
+    if (made.ok && made.code && input.activity) await sbLogActivity({ code: made.code, ...input.activity });
     refreshParties();
     /* ไม่สำเร็จต้องบอกเหตุ ไม่ใช่ปิดกล่องเงียบ ๆ (รายงานปัญหา SAL-P04) */
     return made.ok && made.code ? { code: made.code, why: "" } : { code: "", why: crmSay(made.ok ? "unknown" : made.reason) };
@@ -512,15 +513,13 @@ export async function addLead(input: {
       closedReason: "",
       owner: currentProfile().name,
     };
-    const activity: Activity = {
-      id: newId("AC"),
-      customerCode: code,
-      ...input.activity,
-    };
+    const activity: Activity | null = input.activity
+      ? { id: newId("AC"), customerCode: code, ...input.activity }
+      : null;
     return {
       ...s,
       customers: [customer, ...s.customers],
-      activities: [activity, ...s.activities],
+      activities: activity ? [activity, ...s.activities] : s.activities,
     };
   });
   return { code, why: "" };
@@ -763,6 +762,25 @@ export async function closePresales(no: string) {
   }));
 }
 
+/* ฝ่ายขายขอให้ทีมแก้ข้อเสนอ — ส่งคำขอที่ "ส่งกลับแล้ว" กลับไป "กำลังทำ" ให้ทีมส่งรอบใหม่ (PRS-P07)
+   ฝ่ายขายเป็นคนเปิดรอบใหม่ จะคุมงานได้ และไม่ให้ขอแก้คำขอที่ปิดหรือเกิดดีลแล้ว */
+export async function reopenPresalesForEdit(no: string): Promise<boolean> {
+  if (live) {
+    const now = snapshot().presales.find((p) => p.no === no);
+    if (!now || now.status !== "ส่งกลับแล้ว") return false;
+    const res = await sbEditPresales(no, { status: "กำลังทำ" });
+    refreshParties();
+    return res.ok;
+  }
+  store.update((s) => ({
+    ...s,
+    presales: s.presales.map((p) =>
+      p.no === no && p.status === "ส่งกลับแล้ว" ? { ...p, status: "กำลังทำ" as const } : p,
+    ),
+  }));
+  return true;
+}
+
 // ─── ใบเสนอราคา ───────────────────────────────────────────────────
 /*
  * วงจรตามต้นแบบ quotations.html — ใบเสนอราคาไม่มีช่องสถานะให้กดเปลี่ยน ระบบอนุมานจากข้อมูลเอง
@@ -980,23 +998,13 @@ export async function acceptQuotation(id: string): Promise<string | { reason: st
       lostReason: "",
       seller: s.customers.find((c) => c.code === q.customerCode)?.owner,
     };
-    const job: JobOrder = {
-      id: newId("J"),
-      dealNo,
-      no: nextNo(settings().docs.jobOrder, s.jobOrders.map((j) => j.no)),
-      owner: deal.seller ?? "",
-      item: scope,
-      due: delivery,
-      status: "สร้างแล้ว",
-    };
-
+    /* รอบที่ 393 (SAL-P32): เลิกสร้างใบงาน — งานไปเป็นโปรเจคในระบบ PM แล้ว */
     const next: CrmState = {
       ...s,
       quotations: s.quotations.map((x) =>
         x.id === id ? { ...x, status: "ตอบรับ" as const } : x,
       ),
       deals: [deal, ...s.deals],
-      jobOrders: [job, ...s.jobOrders],
     };
     return moveCustomer(next, q.customerCode, "ปิดงาน", "ปิดการขายจากใบเสนอราคา " + q.no);
   });

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CloseLeadDialog } from "./lead-dialogs";
-import { closeLead, reopenLead, useCrm } from "@/lib/crm-store";
+import { skipLead, reopenLead, useCrm } from "@/lib/crm-store";
 import { quotationStateOf, quotationTotals, type Customer, type Quotation } from "@/lib/crm-data";
 import { baht, initials, thaiDate, todayIso } from "@/lib/format";
 import { serviceLabel } from "@/lib/pm-data";
@@ -12,22 +12,25 @@ import { serviceLabel } from "@/lib/pm-data";
  * ผู้สนใจและใบเสนอราคา — เมนูรวมของฝ่ายขาย (ต้นแบบ quotations-mobile.html ผู้ใช้ส่งมา 29 ก.ย. 2569)
  * จัดลูกค้าตามขั้นของใบเสนอราคา: ยังไม่มีใบ → มีใบแล้ว · ส่วนที่พนักงานขายไม่ทำใบให้อยู่แท็บปฏิเสธแล้ว
  *
- * "ปฏิเสธ" ใช้สถานะลูกค้าเดิม (closeLead / reopenLead) ไม่ได้เก็บแยก — เหตุผลเลือกจากรายการที่ผู้ดูแลตั้ง (leadClose)
+ * "ไม่เสนองาน" = เราเป็นฝ่ายไม่ทำใบให้ (ไม่ใช่ลูกค้าปฏิเสธ) ใช้ skipLead + เหตุผลจากตั้งค่า (leadClose) · SAL-P24
  * ลูกค้าที่ปิดงานไปแล้วโดยไม่มีใบ ไม่ขึ้นแท็บแรก เพราะไม่ได้รอให้ทำใบ
  */
+
+/** ผู้สนใจที่ปิดไปแล้ว — ลูกค้าปฏิเสธ หรือเราไม่เสนองาน (SAL-P24) */
+const isClosedLead = (s: string) => s === "ปฏิเสธ" || s === "ไม่เสนองาน";
 
 type Tab = "todo" | "has" | "no";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "todo", label: "ยังไม่มีใบ" },
   { key: "has", label: "มีใบแล้ว" },
-  { key: "no", label: "ปฏิเสธแล้ว" },
+  { key: "no", label: "ปิดไปแล้ว" },
 ];
 
 const EMPTY: Record<Tab, string> = {
   todo: "ทำใบเสนอราคาครบทุกรายแล้ว",
   has: "ยังไม่มีลูกค้าที่มีใบเสนอราคา",
-  no: "ยังไม่มีลูกค้าที่ปฏิเสธ",
+  no: "ยังไม่มีลูกค้าที่ปิดไป",
 };
 
 /* สีพื้นตัวย่อชื่อ วนตามลำดับ — ตามต้นแบบ */
@@ -73,13 +76,13 @@ export function LeadsQuotesPage() {
         .filter((q) => q.customerCode === c.code && !q.replacedBy)
         .sort((a, b) => ((a.issued || a.createdAt) < (b.issued || b.createdAt) ? 1 : -1));
       const tab: Tab | null =
-        c.status === "ปฏิเสธ" ? "no" : qs.length ? "has" : c.status === "ปิดงาน" ? null : "todo";
+        isClosedLead(c.status) ? "no" : qs.length ? "has" : c.status === "ปิดงาน" ? null : "todo";
       if (!tab) return;
       const acts = crm.activities
         .filter((a) => a.customerCode === c.code)
         .sort((a, b) => (a.date < b.date ? 1 : -1));
       const declined = crm.changeLogs
-        .filter((l) => l.customerCode === c.code && l.kind === "status" && l.to === "ปฏิเสธ")
+        .filter((l) => l.customerCode === c.code && l.kind === "status" && (l.to === "ไม่เสนองาน" || l.to === "ปฏิเสธ"))
         .sort((a, b) => (a.at < b.at ? 1 : -1))[0];
       out.push({
         c,
@@ -216,9 +219,10 @@ export function LeadsQuotesPage() {
         <CloseLeadDialog
           customerName={declining.name}
           code={declining.code}
+          kind="skip"
           onClose={() => setDeclining(null)}
           onSubmit={(reason) => {
-            closeLead(declining.code, reason);
+            skipLead(declining.code, reason);
             setDeclining(null);
           }}
         />
@@ -308,7 +312,7 @@ function Card({
           <p className="mt-2.5 rounded-xl bg-[#FBF5F5] px-3 py-2.5 text-[12.5px] text-[#6E6164]">
             <b>เหตุผล:</b> {c.closedReason || "—"}
             {r.declinedAt && (
-              <small className="block text-muted-foreground">ปฏิเสธเมื่อ {thaiDate(r.declinedAt.slice(0, 10))}</small>
+              <small className="block text-muted-foreground">ปิดเมื่อ {thaiDate(r.declinedAt.slice(0, 10))}</small>
             )}
           </p>
         )}
@@ -317,14 +321,14 @@ function Card({
     acts =
       r.tab === "todo" ? (
         <div className="mt-3.5 grid grid-cols-2 gap-2.5 max-md:flex max-md:justify-center max-md:gap-2">
-          <ActButton onClick={onDecline}>ปฏิเสธ</ActButton>
+          <ActButton onClick={onDecline}>ไม่เสนองาน</ActButton>
           <ActLink href={`/quotations/new?customer=${encodeURIComponent(c.code)}`} primary>
             สร้างใบเสนอราคา
           </ActLink>
         </div>
       ) : (
         <div className="mt-3.5 grid max-md:flex max-md:justify-center">
-          <ActButton onClick={() => reopenLead(c.code)}>ยกเลิกการปฏิเสธ</ActButton>
+          <ActButton onClick={() => reopenLead(c.code)}>เปิดรับพิจารณาใหม่</ActButton>
         </div>
       );
   }

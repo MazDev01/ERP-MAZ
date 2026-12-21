@@ -85,6 +85,10 @@ export function DealDetailPage({ no, ceo = false }: { no: string; ceo?: boolean 
   /* กติกาเดิมของหน้ารายการ — ยกเลิกได้เฉพาะดีลที่ยังไม่รับเงิน · CEO ไม่เห็นปุ่ม */
   const canCancel = !ceo && deal.status === "ปิดการขาย" && !dealPaid(acc, deal.no);
   const seller = empName(deal.seller || customer?.owner) || "—";
+  /* SAL-P02: "ขายในนาม" เป็นแค่ชื่อบนเอกสาร ค่าคอมเป็นของผู้ดูแลผู้สนใจเสมอ
+     ถ้าผู้ขายบนใบต่างจากผู้ดูแล โชว์ผู้รับค่าคอมให้ชัด จะได้ไม่เข้าใจผิดว่าใครได้ค่าคอม */
+  const commissionTo = empName(customer?.owner) || "—";
+  const sellerDiffers = Boolean(deal.seller) && seller !== commissionTo && commissionTo !== "—";
 
   return (
     <div className="space-y-4">
@@ -122,7 +126,8 @@ export function DealDetailPage({ no, ceo = false }: { no: string; ceo?: boolean 
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4">
           <Cx k="มูลค่าดีล" v={`${baht(deal.total)} บาท`} num />
           <Cx k="วันส่งมอบ" v={deal.delivery ? thaiDate(deal.delivery) : "—"} num />
-          <Cx k="ผู้ขาย" v={seller} />
+          <Cx k={sellerDiffers ? "ผู้ขาย (บนเอกสาร)" : "ผู้ขาย"} v={seller} />
+          {sellerDiffers && <Cx k="ผู้รับค่าคอม" v={commissionTo} />}
           <Cx k="ปิดการขายเมื่อ" v={deal.closedAt ? thaiDate(deal.closedAt.slice(0, 10)) : "—"} num />
           {deal.scope && (
             <div className="col-span-2 md:col-span-4">

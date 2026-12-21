@@ -11,7 +11,7 @@ import {
   type PresalesRound,
   type PresalesStatus,
 } from "@/lib/crm-data";
-import { closePresales, replyPresalesInfo, useCrm } from "@/lib/crm-store";
+import { closePresales, replyPresalesInfo, reopenPresalesForEdit, useCrm } from "@/lib/crm-store";
 import { openFileInTab } from "@/lib/supabase/files";
 import { useProfile } from "@/lib/profile-data";
 import { daysBetween, thaiDate, thaiStamp, todayIso } from "@/lib/format";
@@ -86,6 +86,16 @@ export function PresalesPage() {
   const [replying, setReplying] = useState<PresalesRequest | null>(null);
   /* เอกสารข้อเสนอที่เปิดดูอยู่ — กดจากช่องข้อเสนอล่าสุดหรือไฟล์ในรอบการจัดทำ */
   const [doc, setDoc] = useState<{ request: PresalesRequest; round: PresalesRound } | null>(null);
+  /* คำขอที่เกิดดีลแล้ว (มีใบเสนอราคาที่อ้างคำขอนี้แล้วปิดการขาย) — ขอแก้ข้อเสนอไม่ได้อีก (PRS-P07) */
+  const dealtPs = useMemo(() => {
+    const qByNo = new Map(crm.quotations.map((q) => [q.no, q]));
+    const s = new Set<string>();
+    for (const d of crm.deals) {
+      const q = d.quotationNo ? qByNo.get(d.quotationNo) : undefined;
+      if (q?.ps) s.add(q.ps);
+    }
+    return s;
+  }, [crm.quotations, crm.deals]);
   const today = todayIso();
 
   const nameOf = useMemo(
@@ -317,6 +327,12 @@ export function PresalesPage() {
                                 <QuotationIcon className="size-3.5" strokeWidth={2} />
                               </Link>
                             )}
+                            {/* ขอให้ทีมแก้ข้อเสนอ — ส่งคำขอกลับไป "กำลังทำ" (PRS-P07) · ขอได้ก่อนเกิดดีลเท่านั้น */}
+                            {r.status === "ส่งกลับแล้ว" && !dealtPs.has(r.no) && (
+                              <button type="button" className="lnk" onClick={() => void reopenPresalesForEdit(r.no)}>
+                                ขอแก้ข้อเสนอ
+                              </button>
+                            )}
                             {r.status === "รอข้อมูลเพิ่ม" && (
                               <button type="button" className="lnk" onClick={() => setReplying(r)}>
                                 ตอบข้อมูล
@@ -445,6 +461,16 @@ export function PresalesPage() {
                           สร้างใบเสนอราคาจากคำขอนี้
                         </Link>
                       )}
+                      {/* ขอให้ทีมแก้ข้อเสนอ (PRS-P07) */}
+                      {r.status === "ส่งกลับแล้ว" && !dealtPs.has(r.no) && (
+                        <button
+                          type="button"
+                          className="btn glass-thin h-10 w-full justify-center"
+                          onClick={() => void reopenPresalesForEdit(r.no)}
+                        >
+                          ขอแก้ข้อเสนอ
+                        </button>
+                      )}
                       {r.status === "รอข้อมูลเพิ่ม" && (
                         <button
                           type="button"
@@ -471,6 +497,11 @@ export function PresalesPage() {
                       >
                         สร้างใบเสนอราคาจากคำขอนี้
                       </Link>
+                    )}
+                    {r.status === "ส่งกลับแล้ว" && !dealtPs.has(r.no) && (
+                      <button type="button" className="lnk" onClick={() => void reopenPresalesForEdit(r.no)}>
+                        ขอแก้ข้อเสนอ
+                      </button>
                     )}
                     {r.status === "รอข้อมูลเพิ่ม" && (
                       <button type="button" className="lnk" onClick={() => setReplying(r)}>
