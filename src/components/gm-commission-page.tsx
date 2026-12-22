@@ -146,6 +146,8 @@ export function GmCommissionPage() {
 
   const pending = rows.filter((r) => r.status === "pending");
   const approved = rows.filter((r) => r.status === "approved");
+  /* "รวมทั้งเดือน" คือยอดที่จะจ่ายหรือยังอาจจ่าย — ไม่รวมแถวที่ไม่อนุมัติ (รายงานปัญหา EXE-P02) */
+  const payable = rows.filter((r) => r.status !== "rejected");
   const sum = (list: CommissionRow[]) => list.reduce((a, r) => a + r.amount, 0);
 
   return (
@@ -198,7 +200,7 @@ export function GmCommissionPage() {
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile label="รออนุมัติ" n={pending.length} baht={sum(pending)} />
         <Tile label="อนุมัติแล้ว" n={approved.length} baht={sum(approved)} />
-        <Tile label="รวมทั้งเดือน" n={rows.length} baht={sum(rows)} />
+        <Tile label="รวมทั้งเดือน" n={payable.length} baht={sum(payable)} />
       </div>
 
       <section className="glass overflow-hidden rounded-[18px]">

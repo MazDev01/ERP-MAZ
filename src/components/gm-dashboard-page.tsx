@@ -172,7 +172,8 @@ export function GmDashboardPage() {
         </Card>
       </div>
 
-      <Card title="โปรเจคที่กำลังดำเนินการ" note="ดูอย่างเดียว PM เป็นผู้วางแผน">
+      {/* มือถือมีหัวข้อนี้ในชุด DashWrap แล้ว ซ่อนการ์ดจอคอมที่ซ้ำ (รายงานปัญหา EXE-P10) */}
+      <Card title="โปรเจคที่กำลังดำเนินการ" note="ดูอย่างเดียว PM เป็นผู้วางแผน" className="max-md:hidden">
         {running.length === 0 ? (
           <None>ไม่มีโปรเจคที่กำลังดำเนินการ</None>
         ) : (
@@ -366,14 +367,16 @@ function Card({
   more,
   note,
   children,
+  className = "",
 }: {
   title: string;
   more?: { href: string; label: string };
   note?: string;
   children: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <section className="glass min-w-0 rounded-[18px] px-5 py-[18px] max-sm:px-4">
+    <section className={`glass min-w-0 rounded-[18px] px-5 py-[18px] max-sm:px-4 ${className}`}>
       <div className="mb-2 flex items-center justify-between gap-3 max-sm:flex-wrap max-sm:gap-y-1">
         <h2 className="text-[14.5px] font-bold">{title}</h2>
         {more && (
