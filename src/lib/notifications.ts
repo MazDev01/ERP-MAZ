@@ -516,11 +516,12 @@ export function buildNotices(input: {
      * (แดชบอร์ดนับ กระดิ่งไม่นับ จึงได้ 5 กับ 4) — งานที่ยังไม่เสร็จก็ยังเป็นงานของใครสักคน
      * ไม่ว่าโปรเจคจะถูกปิดไปแล้วหรือไม่ นับทุกโปรเจคที่ไม่ได้ยกเลิก
      * งานที่ส่งมารอเราตรวจ (sent) ไม่นับตรงนี้ เพราะลูกบอลอยู่ที่ PM — อยู่ในกลุ่ม "งานรอตรวจ" ข้างบนแล้ว
+     * งานที่รอลูกค้าตรวจ (wait) ก็ไม่นับ ลูกบอลอยู่ที่ลูกค้า ตรงกับแดชบอร์ด PM และผู้บริหาร (รายงานปัญหา EXE-P05)
      */
     for (const p of pm.projects) {
       if (p.status === "cancelled") continue;
       for (const [i, t] of p.tasks.entries()) {
-        if (t.status === "done" || t.status === "sent") continue;
+        if (t.status === "done" || t.status === "sent" || t.status === "wait") continue;
         const over = daysBetween(t.due, today);
         if (over <= 0) continue;
         out.push({

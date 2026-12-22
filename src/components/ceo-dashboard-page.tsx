@@ -132,8 +132,9 @@ export function CeoDashboardPage() {
   const qOk = decided.filter((q) => dealQuotes.has(q.no)).length;
   const tasks = pm.projects.filter((p) => p.status !== "cancelled").flatMap((p) => p.tasks);
   const openTasks = tasks.filter((t) => t.status !== "done");
-  /* กติกาเดียวกับแดชบอร์ด PM และกระดิ่ง — งานที่ทีมส่งมารอ PM ตรวจแล้วไม่นับว่าทีมล่าช้า */
-  const lateTasks = openTasks.filter((t) => t.status !== "sent" && t.due && t.due < today).length;
+  /* กติกาเดียวกับแดชบอร์ด PM และกระดิ่ง — งานที่ทีมส่งมารอ PM ตรวจ (sent)
+     และงานที่รอลูกค้าตรวจ (wait ลูกบอลอยู่ที่ลูกค้า) ไม่นับว่าทีมล่าช้า (รายงานปัญหา EXE-P05) */
+  const lateTasks = openTasks.filter((t) => t.status !== "sent" && t.status !== "wait" && t.due && t.due < today).length;
   /* ผู้ได้รับค่าจ้าง = คนที่ยังอยู่และไม่ใช่นักศึกษาฝึกงาน (รวมกลุ่มจ่ายรายเดือนกับกลุ่มทดลองงานจ่ายรายวัน) */
   const paidStaff = hr.emp.filter((e) => e.status === "active" && e.type !== "intern").length;
   const kpis = [
@@ -325,7 +326,8 @@ export function CeoDashboardPage() {
           <Trend payments={acc.payments} payruns={hr.payruns} today={today} />
         </Panel>
 
-        <Panel title="พนักงานวันนี้">
+        {/* มือถือมีหัวข้อนี้ในชุด DashWrap แล้ว ซ่อนแผงจอคอมที่ซ้ำ (รายงานปัญหา EXE-P07) */}
+        <Panel title="พนักงานวันนี้" className="max-md:hidden">
           <p className="num text-[40px] leading-none font-extrabold">{cnt("ontime") + cnt("late")}</p>
           <p className="mt-1 text-[12.5px] text-muted-foreground">
             มาทำงานแล้ว จากคนที่ยังอยู่วันนี้ {att.length} คน
@@ -350,7 +352,8 @@ export function CeoDashboardPage() {
       </div>
 
       <div className="grid items-stretch gap-3.5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <Panel title="ยอดขายแยกบริการ (บาท · ช่วงที่เลือก)">
+        {/* มือถือมีหัวข้อนี้ในชุด DashWrap แล้ว ซ่อนแผงจอคอมที่ซ้ำ (รายงานปัญหา EXE-P07) */}
+        <Panel title="ยอดขายแยกบริการ (บาท · ช่วงที่เลือก)" className="max-md:hidden">
           <ul className="space-y-2.5">
             {svc.length === 0 && (
               <li className="py-6 text-center text-[13px] text-muted-foreground">ยังไม่มียอดขายในช่วงที่เลือก</li>
@@ -390,7 +393,8 @@ export function CeoDashboardPage() {
         </Panel>
       </div>
 
-      <section className="panel glass flex min-w-0 flex-col">
+      {/* มือถือมีรายการคำขอรออนุมัติในชุด DashWrap แล้ว ซ่อนแผงจอคอมที่ซ้ำ (รายงานปัญหา EXE-P07) */}
+      <section className="panel glass flex min-w-0 flex-col max-md:hidden">
         <div className="strip">
           <h2 className="py-2.5 text-[14.5px] font-bold">คำขอรออนุมัติ</h2>
         </div>
@@ -532,9 +536,9 @@ function Kpi({ title, value, note, warn }: { title: string; value: string; note:
   );
 }
 
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+function Panel({ title, children, className = "" }: { title: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className="glass flex min-w-0 flex-col rounded-[14px] px-5 py-[18px]">
+    <section className={`glass flex min-w-0 flex-col rounded-[14px] px-5 py-[18px] ${className}`}>
       <h2 className="mb-3.5 text-[15px] font-bold">{title}</h2>
       <div className="min-w-0 flex-1">{children}</div>
     </section>

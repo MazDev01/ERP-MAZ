@@ -105,8 +105,8 @@ export function useTeamLeave(): TeamLeave[] {
         if (v.status !== "รอการอนุมัติ" || seen.has(v.id)) continue;
         seen.add(v.id);
         out.push({
-          /* ไม่พบคนในทะเบียน ให้บอกเป็นบทบาท ไม่ใช่ชื่อคนสมมติ (แก้รอบที่ 163) */
-          key: `role-${role}-${v.id}`, emp, name: nameOf.get(emp) ?? roleLabel(role as Role),
+          /* ชื่อเจ้าของใบจริงของแต่ละใบ — หนึ่งบทบาทมีได้หลายคน ใบของทุกคนเคยขึ้นชื่อคนเดียว (รายงานปัญหา EXE-P03) */
+          key: `role-${role}-${v.id}`, emp, name: (v.employee ?? "").trim() || nameOf.get(emp) || roleLabel(role as Role),
           from: v.date, to: v.toDate || v.date, type: v.type, pending: true,
           id: v.id, mine: gmLeaveFrom.has(role as Role),
         });
@@ -127,21 +127,21 @@ export function useGmPending(): GmPending[] {
 
   return useMemo(() => {
     const out: GmPending[] = [];
+    /* ชื่อเจ้าของใบจริงของแต่ละใบ เหมือนหน้ารายการรออนุมัติ — ไม่รู้ชื่อจึงบอกเป็นบทบาท (รายงานปัญหา EXE-P04) */
+    const reqName = (owner: string | undefined, role: Role) => (owner ?? "").trim() || roleLabel(role);
     for (const { kind, from } of approvesFor(GM, route)) {
-      /* ชื่อผู้ขอของบทบาทนั้น — ไม่รู้ตัวบุคคลจึงบอกเป็นบทบาท (แก้รอบที่ 163) */
-      const name = roleLabel(from);
       if (kind === "leave")
         for (const v of leaves[from])
           if (v.status === "รอการอนุมัติ")
-            out.push({ key: `lv-${from}-${v.id}`, kind, name, what: v.type, from: v.date, to: v.toDate || v.date, at: v.submittedAt || `${v.date} 00:00` });
+            out.push({ key: `lv-${from}-${v.id}`, kind, name: reqName(v.employee, from), what: v.type, from: v.date, to: v.toDate || v.date, at: v.submittedAt || `${v.date} 00:00` });
       if (kind === "ot")
         for (const v of ots[from])
           if (v.status === "รออนุมัติ")
-            out.push({ key: `ot-${from}-${v.id}`, kind, name, what: `ทำงานล่วงเวลา ${v.hours} ชม.`, at: v.submittedAt || `${v.date} 00:00` });
+            out.push({ key: `ot-${from}-${v.id}`, kind, name: reqName(v.employee, from), what: `ทำงานล่วงเวลา ${v.hours} ชม.`, at: v.submittedAt || `${v.date} 00:00` });
       if (kind === "expense")
         for (const v of claims[from])
           if (v.status === "รออนุมัติ")
-            out.push({ key: `ex-${from}-${v.month}`, kind, name, what: `ใบเบิกค่าใช้จ่าย ${thaiMonth(v.month)}`, at: v.submittedAt || `${v.month}-01 00:00` });
+            out.push({ key: `ex-${from}-${v.month}`, kind, name: reqName(v.employee, from), what: `ใบเบิกค่าใช้จ่าย ${thaiMonth(v.month)}`, at: v.submittedAt || `${v.month}-01 00:00` });
     }
     const nameOf = new Map(hr.emp.map((e) => [e.id, e.name]));
     for (const r of extra) {

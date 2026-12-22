@@ -456,13 +456,10 @@ function DealCards({
             <b className="dl-cus">{name}</b>
             <span className="dl-amt num">{baht(d.total)} ฿</span>
             <span className="dl-no num">
-              {ceo ? (
-                d.no
-              ) : (
-                <Link href={dealHref(d.no, false)} onClick={(e) => e.stopPropagation()}>
-                  {d.no}
-                </Link>
-              )}
+              {/* ผู้บริหารบนมือถือก็ต้องเข้าหน้ารายละเอียดดีลของตัวเองได้ เหมือนบนคอม (รายงานปัญหา EXE-P06) */}
+              <Link href={dealHref(d.no, ceo)} onClick={(e) => e.stopPropagation()}>
+                {d.no}
+              </Link>
               {cons.length > 0 && <span className="dl-has">มีสัญญา {cons.length} ฉบับ</span>}
             </span>
             <span className={`dl-st tag ${DEAL_STATUS[d.status]}`}>
