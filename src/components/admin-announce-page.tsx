@@ -8,6 +8,7 @@ import { ROLES, type Role } from "@/lib/role";
 import { useAnnounces, refreshAnnounces } from "@/lib/announce-store";
 import { ANNOUNCE_REASON, postAnnounce, removeAnnounce } from "@/lib/supabase/announce";
 import { logChange } from "@/lib/admin-log";
+import { ConfirmDialog } from "./confirm-dialog";
 import type { Level } from "@/lib/notifications";
 
 /*
@@ -35,6 +36,8 @@ export function AdminAnnouncePage() {
   const [until, setUntil] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  /* ลบประกาศย้อนกลับไม่ได้ — ต้องถามยืนยันก่อน (รายงานปัญหา ADM-P25) */
+  const [asking, setAsking] = useState<{ id: string; title: string } | null>(null);
 
   const toggle = (r: Role) =>
     setRoles((v) => (v.includes(r) ? v.filter((x) => x !== r) : [...v, r]));
@@ -208,7 +211,7 @@ export function AdminAnnouncePage() {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void drop(a.id, a.title)}
+                  onClick={() => setAsking({ id: a.id, title: a.title })}
                   className="btn glass-thin btn-mini text-destructive disabled:opacity-45"
                 >
                   เอาออก
@@ -218,6 +221,20 @@ export function AdminAnnouncePage() {
           </ul>
         )}
       </Card>
+
+      <ConfirmDialog
+        open={asking !== null}
+        title="เอาประกาศออก"
+        description={`ประกาศ “${asking?.title ?? ""}” จะถูกเอาออกจากกระดิ่งของทุกคน`}
+        detail="ทำแล้วย้อนกลับไม่ได้ — ถ้าต้องการแก้ ต้องประกาศใหม่"
+        confirmLabel="เอาออก"
+        tone="destructive"
+        onConfirm={() => {
+          if (asking) void drop(asking.id, asking.title);
+          setAsking(null);
+        }}
+        onCancel={() => setAsking(null)}
+      />
     </div>
   );
 }
