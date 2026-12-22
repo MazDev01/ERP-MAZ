@@ -408,7 +408,9 @@ export function menuAccessNow(): MenuAccess {
 
 /** เมนูที่ผู้ดูแลระบบเปิด/ปิดได้ของบทบาทนี้ — ไม่รวมรายการรออนุมัติ เพราะขึ้นกับสายอนุมัติ */
 export function configurableItems(role: Role): NavItem[] {
-  return NO_MINE.includes(role) ? BY_ROLE[role].work : [...BY_ROLE[role].work, ...MINE];
+  const items = NO_MINE.includes(role) ? BY_ROLE[role].work : [...BY_ROLE[role].work, ...MINE];
+  /* กรองด้วยสิทธิ์ยื่นใบของบทบาทนั้น — เมนูที่สิทธิ์ซ่อนไว้ (เช่นฝึกงานยื่นโอที/เบิกไม่ได้ ไม่มีสลิป) ไม่นับ (รายงานปัญหา ADM-P20) */
+  return allowedHere(items, role);
 }
 
 /**

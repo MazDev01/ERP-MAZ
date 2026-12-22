@@ -80,7 +80,8 @@ export function MenuAccessPane() {
   const hidden = new Set(access[role] ?? []);
   const openCount = items.filter((i) => !hidden.has(i.href)).length;
   const groups = [...new Set(items.map((i) => i.group))];
-  const approves = approvesFor(role, route).length > 0;
+  /* ผู้บริหาร (ceo) ไม่ได้เมนู "รายการรออนุมัติ" แม้เป็นผู้อนุมัติ — เงื่อนไขเดียวกับ navItems (รายงานปัญหา ADM-P20) */
+  const approves = role !== "ceo" && approvesFor(role, route).length > 0;
 
   return (
     <div className="grid gap-0 md:grid-cols-[240px_minmax(0,1fr)]">
