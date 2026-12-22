@@ -259,7 +259,10 @@ export function buildNotices(input: {
   for (const c of crm.customers) {
     if (c.status !== "รอนัดหมาย") continue;
     const last = lastTouch.get(c.code);
-    const idle = daysBetween(last ?? "2000-01-01", today);
+    /* นับค้างจากติดต่อล่าสุด ไม่มีก็วันสร้างราย — ไม่มีทั้งสองอย่าง (รายใหม่) ไม่เตือน (SAL-P41) */
+    const base = last ?? c.createdAt;
+    if (!base) continue;
+    const idle = daysBetween(base, today);
     if (idle <= STALE_DAYS) continue;
     out.push({
       id: `stale-${c.code}`,
@@ -268,7 +271,7 @@ export function buildNotices(input: {
       title: c.name,
       detail: `ไม่ได้ติดต่อมา ${idle} วัน${last ? ` · ล่าสุด ${thaiDate(last)}` : ""}`,
       href: `/leads/${c.code}`,
-      date: last ?? today,
+      date: last ?? c.createdAt ?? today,
     });
   }
 
