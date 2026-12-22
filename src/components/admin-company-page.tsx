@@ -18,6 +18,7 @@ import { AdminHead, Card, Input2, SaveBar, Switch, inputCls, useSectionDraft } f
 import { FileDrop } from "./file-drop";
 import { listAttachments, openFileInTab, uploadAttachment } from "@/lib/supabase/files";
 import { Sheet } from "./lead-dialogs";
+import { ConfirmDialog } from "./confirm-dialog";
 import { DateField } from "./thai-date-picker";
 import { PencilIcon, PlusIcon, PrintIcon, TrashIcon } from "./icons";
 
@@ -120,6 +121,9 @@ export function AdminCompanyPage() {
   /* กล่องเพิ่มไฟล์ / กล่องแก้รายละเอียดไฟล์แนบ */
   const [attAdd, setAttAdd] = useState(false);
   const [attEdit, setAttEdit] = useState("");
+  /* ลบผู้ออกเอกสาร/เอกสารแนบ ลบถาวร ย้อนไม่ได้ — ต้องถามยืนยันก่อน (รายงานปัญหา ADM-P02) */
+  const [askRemove, setAskRemove] = useState(false);
+  const [askDoc, setAskDoc] = useState<string | null>(null);
   /* ที่อยู่ไฟล์ในถังของเอกสารแต่ละใบ — ใช้เปิดดู (ไฟล์ที่เพิ่งแนบในรอบนี้) */
   const [paths, setPaths] = useState<Record<string, string>>({});
   const idx = Math.max(0, list.findIndex((x) => x.code === selCode));
@@ -206,7 +210,7 @@ export function AdminCompanyPage() {
                 className="btn glass-thin text-destructive disabled:opacity-40"
                 disabled={!canRemove}
                 title={!canRemove ? (used ? "มีใบเสนอราคาที่ออกในนามนี้แล้ว" : "ต้องเหลืออย่างน้อยหนึ่งราย") : undefined}
-                onClick={remove}
+                onClick={() => setAskRemove(true)}
               >
                 <TrashIcon className="size-4" strokeWidth={1.9} />
                 ลบผู้ออกเอกสารนี้
@@ -386,7 +390,7 @@ export function AdminCompanyPage() {
                           type="button"
                           aria-label={`ลบ ${f.title || f.name}`}
                           className="btn glass-thin btn-mini"
-                          onClick={() => update({ docs: (c.docs ?? []).filter((x) => x.id !== f.id) })}
+                          onClick={() => setAskDoc(f.id)}
                         >
                           <TrashIcon className="size-4" strokeWidth={2.2} />
                         </button>
@@ -483,6 +487,34 @@ export function AdminCompanyPage() {
           d.toDefault();
           setSelCode("MAZ");
         }}
+      />
+
+      <ConfirmDialog
+        open={askRemove}
+        title={`ลบผู้ออกเอกสาร ${c.code}`}
+        description={`ผู้ออกเอกสาร “${c.name || c.code}” จะถูกลบออกจากรายการ ‘ออกในนาม’`}
+        detail="ทำแล้วย้อนกลับไม่ได้ · ต้องกดบันทึกจึงจะมีผลจริง"
+        confirmLabel="ลบผู้ออกเอกสาร"
+        tone="destructive"
+        onConfirm={() => {
+          remove();
+          setAskRemove(false);
+        }}
+        onCancel={() => setAskRemove(false)}
+      />
+
+      <ConfirmDialog
+        open={askDoc !== null}
+        title="ลบเอกสารแนบ"
+        description="เอกสารแนบใบนี้จะถูกเอาออกจากผู้ออกเอกสารรายนี้"
+        detail="ทำแล้วย้อนกลับไม่ได้ · ต้องกดบันทึกจึงจะมีผลจริง"
+        confirmLabel="ลบเอกสาร"
+        tone="destructive"
+        onConfirm={() => {
+          if (askDoc) update({ docs: (c.docs ?? []).filter((x) => x.id !== askDoc) });
+          setAskDoc(null);
+        }}
+        onCancel={() => setAskDoc(null)}
       />
     </div>
   );
