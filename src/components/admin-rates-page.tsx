@@ -243,6 +243,10 @@ export function AdminRatesPage() {
               key={c.from}
               className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 border-b border-border py-2 last:border-b-0 sm:grid-cols-[82px_82px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_44px]"
             >
+              {/* มือถือซ่อนคอลัมน์ปี — ใส่ป้ายช่วงปีเต็มแถวแทน จะได้รู้ว่าแก้แถวไหน (รายงานปัญหา ADM-P23) */}
+              <span className="num col-span-2 text-[12.5px] font-semibold text-muted-foreground sm:hidden">
+                ปี {c.from}–{c.to}
+              </span>
               <input
                 type="number"
                 value={c.from}
