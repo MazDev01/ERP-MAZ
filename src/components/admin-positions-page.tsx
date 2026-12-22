@@ -29,7 +29,6 @@ import { useHr } from "@/lib/hr-store";
 import {
   approvers,
   personOfRole,
-  positionOfRole,
   ROLES,
   roleLabel,
   pushRoutes,
@@ -82,16 +81,11 @@ function roleNames(pos: string, roles?: string[]) {
   return roleKeysOf(pos, roles).map(roleLabel).join(" · ");
 }
 
-/** บทบาทที่นั่งอยู่ในตำแหน่งนี้ — ใช้กันไม่ให้ตั้งผู้อนุมัติเป็นตัวเอง */
-function rolesOfPos(pos: string): Role[] {
-  return ROLES.map((r) => r.key).filter((r) => positionOfRole(r) === pos);
-}
-
-/** ผู้อนุมัติรายนี้เป็นคนเดียวกับคนในตำแหน่งนี้หรือไม่ */
-function isSelf(key: ApproverKey, pos: string) {
+/** ผู้อนุมัติรายนี้เป็นคนเดียวกับคนในตำแหน่งนี้หรือไม่ — คิดจากบทบาทของตำแหน่งใน catalog ไม่ใช่รายชื่อตัวอย่าง (ADM-P10) */
+function isSelf(key: ApproverKey, pos: string, roles?: string[]) {
   const role = approvers()[key].role;
   if (!role) return false;
-  return rolesOfPos(pos).some((r) => personOfRole(r) === personOfRole(role));
+  return roleKeysOf(pos, roles).some((r) => personOfRole(r) === personOfRole(role));
 }
 
 /** ปิดใช้งานอยู่ไหม — ตำแหน่งตั้งต้นไม่มีคีย์นี้ */
@@ -144,10 +138,11 @@ function describeRoute(a: PosRoute, b: PosRoute) {
  * ตั้งไว้รายตำแหน่ง = ใช้อันนั้น · ไม่ได้ตั้ง = ตกไปที่สายตามบทบาทของคนที่นั่งตำแหน่งนี้
  * ตำแหน่งที่ยังไม่มีบทบาทเข้าระบบ บอกว่า "ตามบทบาท" ไปก่อน
  */
-function apprShort(route: PosRoute, byRole: ApprovalRoute, pos: string, kind: RequestKind) {
+function apprShort(route: PosRoute, byRole: ApprovalRoute, pos: string, roles: string[] | undefined, kind: RequestKind) {
   const own = route[pos]?.[kind];
   if (own) return APPR_SHORT[own as ApproverKey] ?? own;
-  const role = rolesOfPos(pos)[0];
+  /* บทบาทของตำแหน่งจาก catalog (หรือค่าตั้งต้น) ไม่ใช่รายชื่อตัวอย่าง (ADM-P10) */
+  const role = roleKeysOf(pos, roles)[0];
   return role ? APPR_SHORT[byRole[kind][role]] : "ตามบทบาท";
 }
 
@@ -387,13 +382,13 @@ function PositionsPane({ tabs }: { tabs: ReactNode }) {
                                 </small>
                                 {/* จอแคบไม่มีคอลัมน์ป้าย เอาสายอนุมัติมาไว้ใต้ชื่อแทน */}
                                 <small className="mt-0.5 block text-[11.5px] text-muted-foreground md:hidden">
-                                  ลา {apprShort(route.draft, byRole, p.v, "leave")} · โอที {apprShort(route.draft, byRole, p.v, "ot")} ·
-                                  เบิก {apprShort(route.draft, byRole, p.v, "expense")}
+                                  ลา {apprShort(route.draft, byRole, p.v, p.roles, "leave")} · โอที {apprShort(route.draft, byRole, p.v, p.roles, "ot")} ·
+                                  เบิก {apprShort(route.draft, byRole, p.v, p.roles, "expense")}
                                 </small>
                               </div>
                               {KINDS.map((k) => (
                                 <span key={k.key} className="text-center max-md:hidden">
-                                  <ApprChip who={apprShort(route.draft, byRole, p.v, k.key)} dim={off} />
+                                  <ApprChip who={apprShort(route.draft, byRole, p.v, p.roles, k.key)} dim={off} />
                                 </span>
                               ))}
                               <span className="flex justify-center">
@@ -598,7 +593,7 @@ function PosSheet({
                 className={inputCls}
               >
                 <option value="">ตามบทบาท</option>
-                {APPROVER_KEYS.filter((a) => !pos || !isSelf(a, pos)).map((a) => (
+                {APPROVER_KEYS.filter((a) => !pos || !isSelf(a, pos, roles)).map((a) => (
                   <option key={a} value={a}>
                     {names[a].name} · {names[a].title}
                   </option>
@@ -609,7 +604,7 @@ function PosSheet({
         </div>
         <p className="text-[12px] leading-relaxed text-muted-foreground">
           ไม่เลือก = ใช้สายอนุมัติตามบทบาทในแท็บ “สายอนุมัติ” · ผู้อนุมัติอนุมัติคำขอของตนเองไม่ได้ จึงไม่ขึ้นให้เลือกในตำแหน่งของตัวเอง
-          {pos && rolesOfPos(pos).length > 0 && ` · ตำแหน่งนี้เข้าระบบด้วยบทบาท ${rolesOfPos(pos).map(roleLabel).join(" · ")}`}
+          {pos && roleKeysOf(pos, roles).length > 0 && ` · ตำแหน่งนี้เข้าระบบด้วยบทบาท ${roleKeysOf(pos, roles).map(roleLabel).join(" · ")}`}
         </p>
       </div>
     </Sheet>
