@@ -22,6 +22,16 @@ export const APPROVER_ROLE: Record<ApproverKey, Role | null> = {
   exec: "ceo",
 };
 
+/**
+ * บทบาทผู้อนุมัติ → คีย์ที่หน้าจอใช้ (ตรงข้ามกับ APPROVER_ROLE)
+ * ใช้ตอนโหลดสายอนุมัติกลับจากฐานข้อมูล ซึ่งเก็บเป็นบทบาท ไม่ใช่คีย์ (ADM-P03)
+ */
+export const APPROVER_KEY_OF: Record<string, ApproverKey> = Object.fromEntries(
+  (Object.entries(APPROVER_ROLE) as [ApproverKey, Role | null][])
+    .filter(([, role]) => role !== null)
+    .map(([key, role]) => [role as string, key]),
+) as Record<string, ApproverKey>;
+
 /** ชั้นทับรายตำแหน่งที่ตั้งไว้ → แถวที่ฐานข้อมูลเก็บ (approval_routes_pos) */
 export function posRouteRowsOf(
   posRoute: Record<string, { leave?: string; ot?: string; expense?: string }>,
