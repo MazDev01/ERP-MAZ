@@ -518,6 +518,11 @@ export function whtType(key: WhtType) {
   return all.find((t) => t.key === key) ?? all[0];
 }
 
+/** ประเภทเงินได้ที่ยังเปิดใช้ — ใช้ในดรอปดาวน์ตอนสร้างใบหัก ณ ที่จ่าย (ของเดิมที่ปิดไปแล้วยังอ่านชื่อได้ด้วย whtType) */
+export function activeWhtTypes(keep?: string) {
+  return whtTypes().filter((t) => !("off" in t && t.off) || t.key === keep);
+}
+
 export type WhtRow = {
   id: string;
   date: string;

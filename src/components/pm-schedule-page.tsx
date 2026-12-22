@@ -40,6 +40,7 @@ import {
   PM_COLORS,
   eventKind,
   eventKinds,
+  activeEventKinds,
   chipTime,
   colorOf,
   dayDiff,
@@ -822,7 +823,7 @@ function EventForm({
               set("kind", e.target.value as EventKind);
             }}
           >
-            {kindList().map((k) => (
+            {activeEventKinds(form.kind).map((k) => (
               <option key={k.key} value={k.key}>
                 {k.label}
               </option>

@@ -23,7 +23,7 @@ import {
   whtAmount,
   whtFormRow,
   whtType,
-  whtTypes,
+  activeWhtTypes,
   type WhtCond,
   type WhtFormRow,
   type WhtKind,
@@ -791,7 +791,7 @@ function CertEditor({
             }}
             className="h-[38px]"
           >
-            {whtTypes().map((t) => (
+            {activeWhtTypes(f.type).map((t) => (
               <option key={t.key} value={t.key}>
                 {t.label} ({t.rate}%)
               </option>

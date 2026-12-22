@@ -42,6 +42,12 @@ export function eventKind(key: EventKind) {
   return eventKinds().find((k) => k.key === key) ?? { key, label: key, cls: "k-other", dot: "#4A5568" };
 }
 
+/** ประเภทนัดหมายที่ยังเปิดใช้ — ใช้ในดรอปดาวน์ตอนสร้าง/แก้กิจกรรม (ของเดิมที่ปิดไปแล้วยังอ่านชื่อได้ด้วย eventKind) */
+export function activeEventKinds(keep?: EventKind) {
+  const offKeys = new Set((settings().catalog.eventKinds ?? []).filter((x) => x.off).map((x) => x.key));
+  return eventKinds().filter((k) => !offKeys.has(k.key) || k.key === keep);
+}
+
 /*
  * จานสีให้ผู้ใช้เลือกเองตอนสร้างหรือแก้กิจกรรม
  *
