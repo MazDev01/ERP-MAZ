@@ -102,13 +102,18 @@ export function AdminRatesPage() {
     ? "ช่วงปีและจำนวนเงินของเพดานประกันสังคมไม่ถูกต้อง"
     : "";
 
-  /* ค่านี้เริ่มใช้เมื่อไร — ชุดล่าสุดที่มีผลแล้ว ไม่มีประวัติคือค่าตั้งต้นของระบบ */
+  /* ค่านี้เริ่มใช้เมื่อไร — วันแรกของช่วงที่ค่าปัจจุบันเริ่มมีผลต่อเนื่องจนถึงวันนี้
+     ไม่ใช่ชุดบันทึกล่าสุดที่บังเอิญค่าเท่ากัน (รายงานปัญหา ADM-P22) */
   const startedAt = (key: NumKey) => {
-    const hit = [...saved.rateHistory]
-      .filter((h) => h.at <= today && h.rates[key] === rates[key])
-      .sort((a, b) => a.at.localeCompare(b.at))
-      .pop();
-    return hit ? thaiDate(hit.at) : "ค่าตั้งต้นของระบบ";
+    const defs = saved.rateHistory
+      .filter((h) => h.at <= today && h.rates[key] !== undefined)
+      .sort((a, b) => a.at.localeCompare(b.at));
+    let start: string | undefined;
+    for (let i = defs.length - 1; i >= 0; i--) {
+      if (defs[i].rates[key] === rates[key]) start = defs[i].at;
+      else break;
+    }
+    return start ? thaiDate(start) : "ค่าตั้งต้นของระบบ";
   };
 
   function saveOne(f: Field, value: number, at: string) {
@@ -135,6 +140,8 @@ export function AdminRatesPage() {
         {fields.map((f) => {
           const open = openHist.includes(f.key);
           const next = nextSet && nextSet.rates[f.key] !== rates[f.key] ? nextSet : null;
+          /* ประวัติเฉพาะชุดที่ "กำหนดค่านี้จริง" — ชุดที่ไม่มีคีย์นี้ไม่ได้เปลี่ยนค่า จึงไม่แสดงเป็นแถวว่าง (รายงานปัญหา ADM-P22) */
+          const histRows = history.filter((h) => h.rates[f.key] !== undefined);
           return (
             <div key={f.key} className="grid gap-2 border-b border-border px-4 py-3.5 last:border-b-0 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] sm:items-center sm:px-5">
               <div className="min-w-0">
@@ -170,17 +177,17 @@ export function AdminRatesPage() {
 
               {open && (
                 <div className="rounded-[11px] border border-border bg-card px-3 py-2.5 text-[12.5px] sm:col-span-3">
-                  {history.length === 0 ? (
+                  {histRows.length === 0 ? (
                     <span className="text-muted-foreground">ยังไม่เคยเปลี่ยนค่านี้ — ใช้ค่าตั้งต้นของระบบ</span>
                   ) : (
                     <ul className="grid gap-1.5">
-                      {history.map((h) => (
+                      {histRows.map((h) => (
                         <li key={h.at} className="flex flex-wrap items-center gap-2.5">
                           <span className="min-w-[130px] text-muted-foreground">ตั้งแต่ {thaiDate(h.at)}</span>
                           <b className="num font-semibold">
                             {h.rates[f.key]} {f.unit}
                           </b>
-                          {h.at <= today && h === history.find((x) => x.at <= today) && (
+                          {h.at <= today && h === histRows.find((x) => x.at <= today) && (
                             <em className="rounded-full bg-[#E7F5EE] px-2 py-0.5 text-[11px] font-bold text-[#14875A] not-italic">
                               ใช้อยู่
                             </em>
