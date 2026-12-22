@@ -411,10 +411,31 @@ export function issuers() {
   return settings().issuers;
 }
 
-/** ผู้ออกเอกสารตามรหัส — ไม่เจอ (ถูกลบไปแล้ว) ใช้รายแรกแทน เอกสารเก่าจะได้เปิดได้ */
+/**
+ * ผู้ออกเอกสารตามรหัส
+ *
+ * เจอก็คืนรายนั้น · รหัสว่าง (เอกสารรุ่นก่อนมีผู้ออก) คืนรายแรกเป็นค่าตั้งต้น
+ * รหัสมีแต่หาไม่เจอ = ผู้ออกถูกลบไปแล้ว ไม่คืนข้อมูลของผู้ออกรายอื่นมาแทน เพราะจะพิมพ์
+ * ชื่อ ที่อยู่ เลขผู้เสียภาษี และบัญชีรับเงินของคนละบริษัทลงบนใบเก่า (รายงานปัญหา ADM-P02 ข้อ 4)
+ * จึงคืนโครงเปล่าที่คงรหัสเดิมและค่าคิดเลข (vat/prefix) ไว้ แต่ล้างข้อมูลระบุตัวตน พร้อมบอกว่าถูกลบ
+ */
 export function issuerOf(code: IssuerCode) {
   const all = issuers();
-  return all.find((i) => i.code === code) ?? all[0];
+  const hit = all.find((i) => i.code === code);
+  if (hit) return hit;
+  const base = all[0];
+  if (!code) return base;
+  return {
+    ...base,
+    code,
+    label: "(ผู้ออกเอกสารถูกลบแล้ว)",
+    name: "",
+    taxId: "",
+    address: "",
+    bankName: "",
+    bankAccountName: "",
+    bankAccountNo: "",
+  };
 }
 
 /* อัตราภาษี — ผู้ดูแลระบบแก้ได้ที่ /admin/rates อ่านใหม่ทุกครั้ง */
