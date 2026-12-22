@@ -42,7 +42,7 @@ import { logChange } from "@/lib/admin-log";
 import { useAllLeave } from "@/lib/leave-store";
 import { useAllOt } from "@/lib/ot-store";
 import { useAllClaims } from "@/lib/expense-store";
-import { HR_MAX_ROLES, accountRoles, hrPos } from "@/lib/hr-data";
+import { HR_MAX_ROLES, accountRoles, hrPos, rolesOfEmployee } from "@/lib/hr-data";
 import { setAccountRoles, useHr } from "@/lib/hr-store";
 import { ConfirmDialog } from "./confirm-dialog";
 import { PencilIcon } from "./icons";
@@ -539,8 +539,13 @@ export function DualRolePane() {
     return () => window.clearTimeout(id);
   }, [why]);
 
-  function toggle(id: string, name: string, role: Role, now: Role[]) {
+  async function toggle(id: string, name: string, role: Role, now: Role[], own: Role[]) {
     const off = now.includes(role);
+    /* บทบาทที่มาจากตำแหน่งเอาออกไม่ได้ — ใช้กติกาเดียวกับหน้าจัดการบัญชีผู้ใช้ (ADM-P11) */
+    if (off && own.includes(role)) {
+      setWhy(`บทบาท ${roleLabel(role)} ของ ${name} มาจากตำแหน่ง เอาออกจากหน้านี้ไม่ได้ — เปลี่ยนที่ตำแหน่งของพนักงาน`);
+      return;
+    }
     if (!off && now.length >= HR_MAX_ROLES) {
       setWhy(`${name} ถือได้สูงสุด ${HR_MAX_ROLES} บทบาท — เอาบทบาทเดิมออกก่อนจึงเพิ่มบทบาทใหม่ได้`);
       return;
@@ -550,9 +555,14 @@ export function DualRolePane() {
       setWhy(`${name} ต้องมีอย่างน้อยหนึ่งบทบาท ไม่งั้นบัญชีนี้เข้าระบบแล้วไม่มีหน้าให้เปิด`);
       return;
     }
-    /* ทุกปุ่มกดสลับได้อิสระ กดครั้งแรกติด กดซ้ำหลุด เหมือนปุ่มอื่นในหน้านี้ */
+    /* ทุกปุ่มกดสลับได้อิสระ กดครั้งแรกติด กดซ้ำหลุด เหมือนปุ่มอื่นในหน้านี้
+       รอผลจากระบบก่อนลงประวัติ — ถ้าไม่สำเร็จ (เช่นแก้บัญชีตัวเอง) ต้องบอกเหตุ ไม่ใช่ลงประวัติเฉย ๆ (ADM-P11) */
     setWhy("");
-    void setAccountRoles(id, next);
+    const res = await setAccountRoles(id, next);
+    if (!res.ok) {
+      setWhy(res.message);
+      return;
+    }
     logChange("บทบาทและสิทธิ์", `${name} · บทบาทของบัญชี ${next.map(roleLabel).join(" + ")}`);
   }
 
@@ -575,6 +585,7 @@ export function DualRolePane() {
       ) : (
         rows.map((e) => {
           const now = accountRoles(e.account);
+          const own = rolesOfEmployee(e);
           return (
             <li key={e.id} className="rounded-[14px] border border-border bg-card px-3.5 py-3">
               <div className="flex items-start justify-between gap-2">
@@ -596,17 +607,20 @@ export function DualRolePane() {
               <div className="grid grid-cols-2 gap-2">
                 {ACCOUNT_ROLES.map((r) => {
                   const on = now.includes(r.key);
+                  const locked = on && own.includes(r.key);
                   return (
                     <button
                       key={r.key}
                       type="button"
                       aria-pressed={on}
-                      onClick={() => toggle(e.id, e.name, r.key, now)}
+                      title={locked ? "มาจากตำแหน่ง — เปลี่ยนที่ตำแหน่งของพนักงาน" : undefined}
+                      onClick={() => void toggle(e.id, e.name, r.key, now, own)}
                       className={`min-h-11 rounded-[11px] border px-2.5 py-1.5 text-[13px] leading-snug transition-colors ${
                         on ? "border-primary bg-primary text-white" : "border-border"
-                      }`}
+                      } ${locked ? "cursor-default opacity-90" : ""}`}
                     >
                       {r.label}
+                      {locked && <span className="ml-1 text-[10px] opacity-80">· ตำแหน่ง</span>}
                     </button>
                   );
                 })}
@@ -645,6 +659,7 @@ export function DualRolePane() {
           ) : (
             rows.map((e) => {
               const now = accountRoles(e.account);
+              const own = rolesOfEmployee(e);
               return (
                 <tr key={e.id}>
                   <td data-label="บัญชีผู้ใช้">
@@ -661,17 +676,20 @@ export function DualRolePane() {
                     <span className="flex flex-wrap gap-2">
                       {ACCOUNT_ROLES.map((r) => {
                         const on = now.includes(r.key);
+                        const locked = on && own.includes(r.key);
                         return (
                           <button
                             key={r.key}
                             type="button"
                             aria-pressed={on}
-                            onClick={() => toggle(e.id, e.name, r.key, now)}
+                            title={locked ? "มาจากตำแหน่ง — เปลี่ยนที่ตำแหน่งของพนักงาน" : undefined}
+                            onClick={() => void toggle(e.id, e.name, r.key, now, own)}
                             className={`rounded-[11px] border px-3 py-1.5 text-[12.5px] transition-colors ${
                               on ? "border-primary bg-primary text-white" : "border-border hover:border-primary/40"
-                            }`}
+                            } ${locked ? "cursor-default opacity-90" : ""}`}
                           >
                             {r.label}
+                            {locked && <span className="ml-1 text-[10px] opacity-80">· ตำแหน่ง</span>}
                           </button>
                         );
                       })}
