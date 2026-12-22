@@ -27,6 +27,7 @@ import {
   HR_EMPTYPE,
   HR_OT_DIVISOR,
   hrPositions,
+  hrActivePositions,
   HR_STATUS,
   hrDept,
   hrPos,
@@ -889,15 +890,23 @@ function EditDialog({ emp, today, onClose }: { emp: Employee; today: string; onC
                 disabled={isSelf}
                 onChange={(e) => addPos.pick(e.target.value) || setPos(e.target.value as PosKey)}
               >
-                {hrDepts().map((d) => (
-                  <optgroup key={d.v} label={d.label}>
-                    {hrPositions().filter((x) => x.dept === d.v).map((x) => (
-                      <option key={x.v} value={x.v}>
-                        {x.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
+                {/* ดรอปดาวน์เลือกตำแหน่งใหม่ใช้เฉพาะตำแหน่งที่เปิดใช้ (คงตำแหน่งเดิมที่ปิดไปแล้วไว้) · ตัวกรองรายการด้านบนยังเห็นครบ (รายงานปัญหา ADM-P08) */}
+                {(() => {
+                  const actives = hrActivePositions(pos);
+                  return hrDepts()
+                    .filter((d) => actives.some((x) => x.dept === d.v))
+                    .map((d) => (
+                      <optgroup key={d.v} label={d.label}>
+                        {actives
+                          .filter((x) => x.dept === d.v)
+                          .map((x) => (
+                            <option key={x.v} value={x.v}>
+                              {x.label}
+                            </option>
+                          ))}
+                      </optgroup>
+                    ));
+                })()}
                 {addPos.option}
               </Select>
             </Field>
@@ -905,7 +914,8 @@ function EditDialog({ emp, today, onClose }: { emp: Employee; today: string; onC
             <Field label="ตำแหน่งควบ" hint="ทำหลายตำแหน่งได้ · เงินเดือนและสายอนุมัติยังคิดจากตำแหน่งหลักด้านซ้าย">
               <div className="flex flex-wrap gap-1.5">
                 {hrPositions()
-                  .filter((x) => x.v !== pos)
+                  /* ตำแหน่งควบที่เลือกใหม่ใช้เฉพาะที่เปิดใช้ แต่คงตำแหน่งควบเดิมที่ปิดไปแล้วไว้ (รายงานปัญหา ADM-P08) */
+                  .filter((x) => x.v !== pos && (!("off" in x && x.off) || posMore.includes(x.v)))
                   .map((x) => {
                     const on = posMore.includes(x.v);
                     return (
@@ -1502,7 +1512,8 @@ function AddDialog({
             >
               <Select value={f.pos} onChange={(e) => addPos.pick(e.target.value) || set("pos")(e)} aria-label="ตำแหน่ง">
                 <option value="">ยังไม่ระบุ</option>
-                {hrPositions().map((p) => (
+                {/* พนักงานใหม่เลือกได้เฉพาะตำแหน่งที่เปิดใช้ (รายงานปัญหา ADM-P08) */}
+                {hrActivePositions(f.pos as PosKey).map((p) => (
                   <option key={p.v} value={p.v}>
                     {p.label} · {hrDept(p.dept).label}
                   </option>
