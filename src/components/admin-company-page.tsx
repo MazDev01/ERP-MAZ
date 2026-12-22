@@ -10,13 +10,15 @@
  * แก้แล้วเอกสารที่เปิดดูหลังจากนี้ใช้ข้อมูลใหม่ รวมถึงเอกสารเก่าที่พิมพ์ซ้ำ
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { thaiDate, todayIso } from "@/lib/format";
 import type { Issuer, IssuerDoc } from "@/lib/system-settings";
 import { useCrm } from "@/lib/crm-store";
 import { AdminHead, Card, Input2, SaveBar, Switch, inputCls, useSectionDraft } from "./admin-ui";
 import { FileDrop } from "./file-drop";
 import { listAttachments, openFileInTab, uploadAttachment } from "@/lib/supabase/files";
+import { hasBackend } from "@/lib/supabase/env";
+import { fetchIssuerQuoteCounts } from "@/lib/supabase/issuers";
 import { Sheet } from "./lead-dialogs";
 import { ConfirmDialog } from "./confirm-dialog";
 import { DateField } from "./thai-date-picker";
@@ -116,6 +118,22 @@ export function AdminCompanyPage() {
   const d = useSectionDraft("issuers", "ข้อมูลบริษัท", describe, problemOf);
   const crm = useCrm();
   const list = d.draft;
+  /*
+   * นับใบเสนอราคาต่อผู้ออกเอกสาร เพื่อกันการลบผู้ออกที่มีใบแล้ว (รายงานปัญหา ADM-P02)
+   * โหมดต่อฐานข้อมูล: ฝ่ายบุคคลอ่านตาราง quotations ตรง ๆ ไม่ได้ จึงนับผ่านฟังก์ชันนับอย่างเดียว
+   * ระหว่างยังโหลดไม่เสร็จ (counts === null) ถือว่าไม่รู้จำนวน จึงยังลบไม่ได้
+   */
+  const [counts, setCounts] = useState<Record<string, number> | null>(hasBackend ? null : {});
+  useEffect(() => {
+    if (!hasBackend) return;
+    let on = true;
+    fetchIssuerQuoteCounts().then((c) => {
+      if (on) setCounts(c);
+    });
+    return () => {
+      on = false;
+    };
+  }, []);
   /* เลือกการ์ดด้วยตำแหน่งในรายการ ไม่ใช่รหัส — พิมพ์รหัสซ้ำกับรายเดิมจะได้ไม่กระโดดไปรายเดิม (รายงานปัญหา ADM-P12) */
   const [selIdx, setSelIdx] = useState(0);
   /* กล่องเพิ่มไฟล์ / กล่องแก้รายละเอียดไฟล์แนบ */
@@ -129,7 +147,9 @@ export function AdminCompanyPage() {
   const idx = list.length ? Math.min(Math.max(0, selIdx), list.length - 1) : 0;
   const c = list[idx];
   const isNew = !d.saved.some((x) => x.code === c.code);
-  const used = crm.quotations.filter((q) => q.issuer === c.code).length;
+  const used = hasBackend ? (counts?.[c.code] ?? 0) : crm.quotations.filter((q) => q.issuer === c.code).length;
+  /* โหมดต่อฐานข้อมูลต้องรอจำนวนจริงก่อน ถึงจะยอมให้ลบ */
+  const countsReady = counts !== null;
 
   const update = (patch: Partial<Issuer>) => d.setDraft(list.map((x, i) => (i === idx ? { ...x, ...patch } : x)));
   const set = (k: TextKey) => (e: { target: { value: string } }) => update({ [k]: e.target.value });
@@ -166,7 +186,7 @@ export function AdminCompanyPage() {
     setSelIdx(0);
   }
 
-  const canRemove = list.length > 1 && used === 0;
+  const canRemove = list.length > 1 && used === 0 && countsReady;
 
   return (
     <div className="space-y-4">
@@ -209,7 +229,15 @@ export function AdminCompanyPage() {
                 type="button"
                 className="btn glass-thin text-destructive disabled:opacity-40"
                 disabled={!canRemove}
-                title={!canRemove ? (used ? "มีใบเสนอราคาที่ออกในนามนี้แล้ว" : "ต้องเหลืออย่างน้อยหนึ่งราย") : undefined}
+                title={
+                  !canRemove
+                    ? used
+                      ? "มีใบเสนอราคาที่ออกในนามนี้แล้ว"
+                      : !countsReady
+                        ? "กำลังตรวจจำนวนใบเสนอราคา"
+                        : "ต้องเหลืออย่างน้อยหนึ่งราย"
+                    : undefined
+                }
                 onClick={() => setAskRemove(true)}
               >
                 <TrashIcon className="size-4" strokeWidth={1.9} />
