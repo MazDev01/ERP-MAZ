@@ -392,7 +392,9 @@ export function PresalesPage() {
               const rounds = roundsOf(r.no);
               const thread = threadOf(r);
               const meets = meetsOf(r);
-              const hasMore = rounds.length > 0 || thread.length > 0 || meets.length > 0;
+              /* คำขอยังไม่ปิดต้องกางได้เพื่อเริ่มแชท แม้คำขอใหม่ยังไม่มีรอบ/สาย/นัด (SAL-P13 ให้ตรงฝั่งคอม) */
+              const canChat = r.status !== "ปิดคำขอ";
+              const hasMore = rounds.length > 0 || thread.length > 0 || meets.length > 0 || canChat;
               return (
                 <li key={r.id} className="px-5 py-4 max-sm:px-4">
                   <div className="flex items-start justify-between gap-3">
