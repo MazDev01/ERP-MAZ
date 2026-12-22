@@ -2,7 +2,7 @@
 
 import { signedIn, supabase } from "./client";
 import { myId } from "./people";
-import { issuerOf, quotationTotals, type Quotation } from "../crm-data";
+import { issuerOf, quotationTotals, type BuyerType, type Quotation } from "../crm-data";
 import type { AccDeal, Collection, Installment, Invoice, Payment, Receipt, WhtRow } from "../acc-data";
 
 /*
@@ -28,6 +28,7 @@ type DealRow = {
         no: string;
         issued: string;
         issuer: string;
+        buyer_type: string;
         amount: number | string;
         discount: number | string;
         wht: boolean;
@@ -35,6 +36,9 @@ type DealRow = {
       }
     | null;
 };
+
+/** ประเภทผู้ซื้อที่สูตรภาษีรู้จัก — อื่น ๆ ถือเป็นนิติบุคคล (หักตามเกณฑ์ทั่วไป) */
+const BUYER_TYPES: BuyerType[] = ["juristic", "government", "foundation", "individual"];
 
 type InstallmentRow = {
   deal_id: string;
@@ -143,7 +147,7 @@ export async function fetchAccBilling(): Promise<AccBilling> {
     .from("deals")
     .select(
       "id, no, scope, acc_seen, customers(name)," +
-        " quotations(no, issued, issuer, amount, discount, wht, wht_pct)",
+        " quotations(no, issued, issuer, buyer_type, amount, discount, wht, wht_pct)",
     )
     .eq("status", "ปิดการขาย")
     .order("no", { ascending: false });
@@ -221,6 +225,8 @@ export async function fetchAccBilling(): Promise<AccBilling> {
           wht: q.wht,
           whtPct: q.wht_pct === null ? undefined : n(q.wht_pct),
           issuer: q.issuer,
+          /* ต้องส่งประเภทผู้ซื้อด้วย ไม่งั้นบุคคลธรรมดาถูกหัก และราชการยอดเล็กใช้เกณฑ์ผิด (SAL-P03) */
+          buyer: (BUYER_TYPES.includes(q.buyer_type as BuyerType) ? q.buyer_type : "juristic") as BuyerType,
         } as Quotation)
       : { base: 0, whtAmount: 0, whtPct: 0, grand: 0 };
     return {
