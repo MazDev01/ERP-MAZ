@@ -60,6 +60,15 @@ const APPR_SHORT: Record<ApproverKey, string> = {
   exec: "CEO",
 };
 
+/** รหัสจากชื่อที่ไม่ชนรหัสที่มีอยู่ — ชื่อซ้ำจะได้รหัสต่อท้ายเลขแทนที่จะทับกัน (ADM-P10) */
+function uniqueCode(label: string, taken: string[]): string {
+  const base = label.trim().toLowerCase().replace(/\s+/g, "_");
+  if (!taken.includes(base)) return base;
+  let i = 2;
+  while (taken.includes(`${base}_${i}`)) i++;
+  return `${base}_${i}`;
+}
+
 /*
  * ตำแหน่งงานนี้เข้าระบบได้ในฐานะอะไร
  * ฝ่ายบุคคลตั้งเองได้รายตำแหน่ง (roles) · ไม่ตั้ง = ค่าตั้งต้นของระบบ (ตำแหน่งที่เพิ่มใหม่คือพนักงาน)
@@ -244,7 +253,8 @@ function PositionsPane({ tabs }: { tabs: ReactNode }) {
   const names = approvers();
 
   function savePos(prev: string, label: string, dept: string, roles: string[]) {
-    const v = prev || label.trim().toLowerCase().replace(/\s+/g, "_");
+    /* รหัสใหม่ต้องไม่ชนรหัสที่มีอยู่ — ชื่อซ้ำเคยได้รหัสเดียวกันแล้วสองตำแหน่งปนกัน (ADM-P10) */
+    const v = prev || uniqueCode(label, list.map((p) => p.v));
     const next = prev
       ? list.map((p) => (p.v === prev ? { ...p, label: label.trim(), dept, roles } : p))
       : [...list, { v, label: label.trim(), dept, roles }];
@@ -254,6 +264,12 @@ function PositionsPane({ tabs }: { tabs: ReactNode }) {
 
   function removePos(v: string) {
     cat.setDraft({ ...cat.draft, positions: list.filter((p) => p.v !== v) });
+    /* ลบตำแหน่งแล้วต้องล้างผู้อนุมัติรายตำแหน่งของรหัสนั้นด้วย ไม่งั้นค้างอยู่ในร่างและถูกส่งขึ้นระบบ (ADM-P10) */
+    if (route.draft[v]) {
+      const next = { ...route.draft };
+      delete next[v];
+      route.setDraft(next);
+    }
   }
 
   function togglePos(v: string) {
@@ -264,7 +280,7 @@ function PositionsPane({ tabs }: { tabs: ReactNode }) {
   }
 
   function saveDept(prev: string, label: string) {
-    const v = prev || label.trim().toLowerCase().replace(/\s+/g, "_");
+    const v = prev || uniqueCode(label, depts.map((d) => d.v));
     const next = prev
       ? depts.map((d) => (d.v === prev ? { ...d, label: label.trim() } : d))
       : [...depts, { v, label: label.trim() }];
