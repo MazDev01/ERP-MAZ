@@ -533,7 +533,7 @@ async function savePerEmpQuota(edits: Record<string, Record<string, number | nul
     }
     /* ลงประวัติเมื่อฐานข้อมูลรับแล้วเท่านั้น ไม่ใช่ลงทันทีที่กด */
     const res = await setEmpLeaveDays(id, next);
-    if (res.ok) logChange("การลา", `สิทธิ์วันลาเฉพาะคน ${emp.name}: ${words.join(" · ")}`);
+    if (res.ok) logChange("สิทธิ์วันลาเฉพาะคน", `${emp.name}: ${words.join(" · ")}`);
   }
 }
 
