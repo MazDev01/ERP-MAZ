@@ -72,7 +72,7 @@ export function AdminProposalPage() {
 
         {list.length === 0 ? (
           <p className="px-4 py-10 text-center text-[13px] text-muted-foreground">
-            ยังไม่มีแม่แบบ {canEdit ? "กดเพิ่มแม่แบบเพื่ออัปโหลดไฟล์หรือใส่ลิงก์" : "ให้ผู้บริหารอัปโหลดไว้ก่อน"}
+            ยังไม่มีแม่แบบ {canEdit ? "กดเพิ่มแม่แบบเพื่ออัปโหลดไฟล์หรือใส่ลิงก์" : "ฝ่ายบุคคลยังไม่ได้เพิ่มแม่แบบ"}
           </p>
         ) : (
           <ul className="divide-y divide-border">
