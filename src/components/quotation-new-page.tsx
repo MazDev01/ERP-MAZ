@@ -28,7 +28,7 @@ import { closeBilling } from "@/lib/billing-req-store";
 import { holdsPos } from "@/lib/hr-data";
 import { useHr } from "@/lib/hr-store";
 import { settings } from "@/lib/system-settings";
-import { services, type ServiceKey } from "@/lib/pm-data";
+import { activeServices, type ServiceKey } from "@/lib/pm-data";
 import { addDays, baht, commaInput, round2, thaiDate, todayIso } from "@/lib/format";
 import { cleanHtml, htmlToText } from "@/lib/rich-text";
 import { CustomerCombo } from "./customer-combo";
@@ -522,7 +522,7 @@ function QuotationForm({
                   className="field-control cursor-pointer disabled:opacity-60"
                 >
                   <option value="">— เลือกบริการ —</option>
-                  {services().map((s) => (
+                  {activeServices(multi ? lines[0].service : service).map((s) => (
                     <option key={s.key} value={s.key}>
                       {s.label}
                     </option>
@@ -680,7 +680,7 @@ function QuotationForm({
                           className={`field-control cursor-pointer ${touched && !l.service ? "border-destructive" : ""}`}
                         >
                           <option value="">— เลือกบริการ —</option>
-                          {services().map((x) => (
+                          {activeServices(l.service).map((x) => (
                             <option key={x.key} value={x.key}>
                               {x.label}
                             </option>

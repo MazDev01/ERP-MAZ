@@ -13,7 +13,7 @@
 
 import { useState } from "react";
 import { thaiDate } from "@/lib/format";
-import { serviceLabel, services } from "@/lib/pm-data";
+import { serviceLabel, services, activeServices } from "@/lib/pm-data";
 import { usePsMe } from "@/lib/presales-work";
 import {
   addTemplate,
@@ -443,7 +443,7 @@ function TemplateDialog({ template: t, onClose }: { template?: PresalesTemplate;
             aria-invalid={touched && problems.service}
           >
             <option value="">— เลือกบริการ —</option>
-            {services().map((s) => (
+            {activeServices(service).map((s) => (
               <option key={s.key} value={s.key}>
                 {s.label}
               </option>

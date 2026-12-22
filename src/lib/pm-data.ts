@@ -119,6 +119,11 @@ export function serviceLabel(key: ServiceKey) {
   return services().find((s) => s.key === key)?.label ?? key;
 }
 
+/** บริการที่ยังเปิดใช้ — สำหรับช่อง "เลือกบริการใหม่" · keep = รหัสที่เลือกไว้แล้ว ให้คงไว้แม้จะปิดใช้ */
+export function activeServices(keep?: ServiceKey) {
+  return services().filter((s) => !("off" in s && s.off) || s.key === keep);
+}
+
 export type InboxStage = "new" | "plan";
 
 export type Phase = {
