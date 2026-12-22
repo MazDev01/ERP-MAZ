@@ -407,7 +407,7 @@ export function RoutePane() {
       <ConfirmDialog
         open={resetting}
         title="คืนสายอนุมัติเป็นค่าตั้งต้น"
-        description="ใบลาและโอทีกลับไปหาหัวหน้าสายงาน ใบเบิกกลับไปหาฝ่ายบัญชี"
+        description="ใบลาและโอทีกลับไปหาหัวหน้าสายงาน ใบเบิกกลับไปหาผู้จัดการทั่วไป (GM)"
         confirmLabel="คืนค่าตั้งต้น"
         onCancel={() => setResetting(false)}
         onConfirm={() => {

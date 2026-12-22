@@ -505,7 +505,7 @@ export function AdminOptionsPage({ only }: { only?: CatKey } = {}) {
         tone="destructive"
         title="ลบตัวเลือกนี้"
         description={removing ? `ลบ "${removing.label}" ออกจากรายการ` : ""}
-        detail="ข้อมูลเก่าที่เคยเลือกไว้ยังเก็บข้อความเดิม แต่ตัวเลือกนี้จะไม่ขึ้นในดรอปดาวน์อีก และต้องกดบันทึกเพื่อให้มีผล"
+        detail="ข้อมูลเก่าที่เคยเลือกไว้ยังเก็บข้อความเดิม แต่ตัวเลือกนี้จะไม่ขึ้นในดรอปดาวน์อีก · ลบแล้วมีผลทันที"
         confirmLabel="ลบ"
         onConfirm={() => {
           if (removing) removeRow(removing.id);
@@ -658,7 +658,7 @@ function OptionDialog({
       <p className="mt-3 rounded-[11px] bg-muted/60 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-muted-foreground">
         {initial
           ? "แก้ชื่อแล้ว ข้อมูลที่เคยเลือกตัวเลือกนี้ไว้ยังแสดงข้อความเดิม"
-          : `ขึ้นให้เลือกใน${group.where} ทันทีที่กดบันทึกที่แถบล่าง`}
+          : `ขึ้นให้เลือกใน${group.where} ทันที`}
       </p>
     </Sheet>
   );
@@ -807,7 +807,7 @@ function CatDialog({
       <p className="mt-3.5 rounded-[11px] bg-muted/60 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-muted-foreground">
         {initial
           ? "แก้ชื่อแล้ว ข้อมูลเก่าที่ใช้รายการนี้จะแสดงชื่อใหม่ด้วย (อ้างรหัสเดียวกัน)"
-          : `ขึ้นให้เลือกใน${spec.where} ทันทีที่กดบันทึกที่แถบล่าง`}
+          : `ขึ้นให้เลือกใน${spec.where} ทันที`}
       </p>
     </Sheet>
   );
