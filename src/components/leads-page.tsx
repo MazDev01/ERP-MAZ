@@ -65,9 +65,13 @@ export function LeadsPage() {
     return map;
   }, [crm.activities]);
 
-  const isStale = (c: Customer) =>
-    c.status === "รอนัดหมาย" &&
-    daysBetween(lastContact[c.code] ?? "2000-01-01", today) > STALE_DAYS;
+  /* วันตั้งต้นนับค้างติดตาม — ติดต่อล่าสุด ไม่มีก็วันสร้างราย
+     รายที่เพิ่งเพิ่มและยังไม่มีบันทึกติดต่อ จึงไม่ค้างทันที และไม่มีทั้งสองอย่าง = ไม่นับ (SAL-P41) */
+  const baseOf = (c: Customer) => lastContact[c.code] || c.createdAt || "";
+  const isStale = (c: Customer) => {
+    const base = baseOf(c);
+    return c.status === "รอนัดหมาย" && base !== "" && daysBetween(base, today) > STALE_DAYS;
+  };
 
   const scoped = useMemo(() => {
     /* ตัดช่องว่างและขีดทั้งคำค้นและข้อมูล — พิมพ์เบอร์ติดกันจึงเจอเบอร์ที่เก็บแบบมีขีด (SAL-P25) */
@@ -270,6 +274,7 @@ export function LeadsPage() {
             lastContact={lastContact}
             today={today}
             isStale={isStale}
+            baseOf={baseOf}
           />
         )}
 
@@ -291,11 +296,13 @@ function CustomerTable({
   lastContact,
   today,
   isStale,
+  baseOf,
 }: {
   rows: Customer[];
   lastContact: Record<string, string>;
   today: string;
   isStale: (c: Customer) => boolean;
+  baseOf: (c: Customer) => string;
 }) {
   const router = useRouter();
   const crm = useCrm();
@@ -354,7 +361,7 @@ function CustomerTable({
                   <td className="num muted">
                     {last ? thaiDate(last) : "—"}
                     {isStale(c) && (
-                      <span className="diff late">{daysBetween(last, today)} วัน</span>
+                      <span className="diff late">{daysBetween(baseOf(c), today)} วัน</span>
                     )}
                   </td>
                   {/* ตามต้นแบบ leads.html — ป้ายสถานะธรรมดา เปลี่ยนสถานะได้ที่หน้ารายละเอียด */}
@@ -390,7 +397,7 @@ function CustomerTable({
                 ติดต่อล่าสุด {lastContact[c.code] ? thaiDate(lastContact[c.code]) : "—"}
                 {isStale(c) && (
                   <span className="font-semibold text-destructive">
-                    {" "}· ค้าง {daysBetween(lastContact[c.code] ?? "", today)} วัน
+                    {" "}· ค้าง {daysBetween(baseOf(c), today)} วัน
                   </span>
                 )}
               </p>
