@@ -33,6 +33,7 @@ import { useNameOf } from "@/lib/emp-name";
 import { htmlToText } from "@/lib/rich-text";
 import { useCrumb } from "@/lib/crumb";
 import { baht, thaiDate, thaiStamp } from "@/lib/format";
+import { settings } from "@/lib/system-settings";
 import { BanIcon, ChevronLeftIcon, DownloadIcon, EyeIcon } from "./icons";
 import { FOLDER_TONE, FolderArt } from "./folder-art";
 import { BackLink } from "./acc-doc";
@@ -85,10 +86,14 @@ export function DealDetailPage({ no, ceo = false }: { no: string; ceo?: boolean 
   /* กติกาเดิมของหน้ารายการ — ยกเลิกได้เฉพาะดีลที่ยังไม่รับเงิน · CEO ไม่เห็นปุ่ม */
   const canCancel = !ceo && deal.status === "ปิดการขาย" && !dealPaid(acc, deal.no);
   const seller = empName(deal.seller || customer?.owner) || "—";
-  /* SAL-P02: "ขายในนาม" เป็นแค่ชื่อบนเอกสาร ค่าคอมเป็นของผู้ดูแลผู้สนใจเสมอ
-     ถ้าผู้ขายบนใบต่างจากผู้ดูแล โชว์ผู้รับค่าคอมให้ชัด จะได้ไม่เข้าใจผิดว่าใครได้ค่าคอม */
-  const commissionTo = empName(customer?.owner) || "—";
-  const sellerDiffers = Boolean(deal.seller) && seller !== commissionTo && commissionTo !== "—";
+  /* SAL-P02 (เจ้าของเคาะใหม่ 22 ธ.ค. 2569): ค่าคอมเข้าคนที่ "ขายในนาม"
+     เว้นผู้บริหาร (CEO) ที่ขายในนามตัวเองได้แต่ไม่รับค่าคอม → ตกเป็นของผู้ดูแลผู้สนใจ
+     หน้าดีลไม่มี seller_id แยกเคสผู้บริหารจากชื่อที่ตรงกับค่าตั้งค่า approvers.exec
+     ผู้รับค่าคอมต่างจากผู้ขายเฉพาะเคสผู้บริหาร จึงโชว์แยกเฉพาะตอนนั้น */
+  const execName = settings().approvers.exec?.name;
+  const commissionName = deal.seller && deal.seller !== execName ? deal.seller : customer?.owner;
+  const commissionTo = empName(commissionName) || "—";
+  const sellerDiffers = seller !== commissionTo && commissionTo !== "—";
 
   return (
     <div className="space-y-4">
