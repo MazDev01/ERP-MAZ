@@ -142,12 +142,12 @@ function describeOff(a: SystemSettings["optionsOff"], b: SystemSettings["options
 
 /** จำนวนที่ใช้อยู่ของรายการในหมวดที่มีรหัส — นับได้เท่าที่ระบบรู้ */
 function usageOfCat(key: CatKey, id: string, hr: ReturnType<typeof useHr>) {
-  if (key === "depts") return "";
   if (key === "positions") {
     const n = hr.emp.filter((e) => holdsPos(e, id)).length;
     return n ? `พนักงาน ${n}` : "";
   }
-  return "";
+  /* หมวดอื่นนับจากข้อมูลที่หน้านี้ไม่ได้โหลด (ใบเบิก ใบเสนอราคา แผนกจากตำแหน่ง) — บอก "—" แทน "ยังไม่ถูกใช้" ที่ชวนเข้าใจผิด (รายงานปัญหา ADM-P21) */
+  return "—";
 }
 
 /** จำนวนที่ใช้อยู่ของตัวเลือกธรรมดา */
@@ -156,7 +156,8 @@ function usageOfOpt(key: OptionKey, value: string, hr: ReturnType<typeof useHr>)
     const n = hr.emp.filter((e) => e.sex === value).length;
     return n ? `พนักงาน ${n}` : "";
   }
-  return "";
+  /* นับไม่ได้จากข้อมูลที่หน้านี้โหลด — บอก "—" แทน "ยังไม่ถูกใช้" (รายงานปัญหา ADM-P21) */
+  return "—";
 }
 
 function describeCat(a: Catalog, b: Catalog) {
