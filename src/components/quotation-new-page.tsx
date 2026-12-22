@@ -25,8 +25,10 @@ import {
 import { NO_WHT_NOTE } from "@/lib/acc-data";
 import { addQuotation, useCrm, useCrmReady, type CrmState } from "@/lib/crm-store";
 import { closeBilling } from "@/lib/billing-req-store";
-import { holdsPos } from "@/lib/hr-data";
+import { holdsPos, rolesOfPosition } from "@/lib/hr-data";
 import { useHr } from "@/lib/hr-store";
+import { useRoster } from "@/lib/roster-names";
+import { hasBackend } from "@/lib/supabase/env";
 import { settings } from "@/lib/system-settings";
 import { activeServices, type ServiceKey } from "@/lib/pm-data";
 import { addDays, baht, commaInput, round2, thaiDate, todayIso } from "@/lib/format";
@@ -285,15 +287,29 @@ function QuotationForm({
    * ว่าง = ใช้ผู้ดูแลลูกค้า (ฐานข้อมูลเติมให้) · ชื่อคนกรอกฐานข้อมูลเขียนให้เอง
    */
   const [seller, setSeller] = useState("");
-  /* คนที่ขายได้ — ฝ่ายขายในทะเบียน กับผู้บริหาร (ผู้บริหารไม่มีแถวในทะเบียน ใช้ชื่อจากค่าตั้งค่า) */
+  /*
+   * คนที่ขายได้ — ฝ่ายขายในทะเบียน กับผู้บริหาร (ผู้บริหารไม่มีแถวในทะเบียน ใช้ชื่อจากค่าตั้งค่า)
+   * ต้องเก็บ "รหัสพนักงาน" คู่ชื่อด้วย เพื่อส่ง seller_id ให้ค่าคอมเข้าคนที่เลือก "ขายในนาม"
+   * ไม่ใช่ผู้ดูแลเสมอ (SAL-P02 · เจ้าของเคาะ 22 ธ.ค. 2569)
+   * ต่อฐานข้อมูล: บัญชีฝ่ายขายอ่านทะเบียนทั้งก้อนไม่ได้ จึงใช้ทะเบียนชื่อย่อร่วม (invitable_staff)
+   * ที่คืนรหัสพนักงานจริงของพนักงานที่ยังทำงานอยู่ · โหมดเดโมใช้ทะเบียนในเครื่อง
+   */
   const hr = useHr();
+  const roster = useRoster();
   const sellerOptions = useMemo(() => {
-    const names = hr.emp
-      .filter((e) => e.status !== "left" && holdsPos(e, "sales"))
-      .map((e) => e.name);
+    const base = hasBackend
+      ? roster
+          .filter((r) => rolesOfPosition(r.posKey).includes("sales"))
+          .map((r) => ({ name: r.name, id: r.id }))
+      : hr.emp
+          .filter((e) => e.status !== "left" && holdsPos(e, "sales"))
+          .map((e) => ({ name: e.name, id: e.id }));
+    /* ผู้บริหารขายในนามตัวเองได้ แต่ไม่รับค่าคอม — id ว่าง = ค่าคอมตกเป็นของผู้ดูแลผู้สนใจ */
     const exec = settings().approvers.exec?.name;
-    return [...new Set([...names, ...(exec ? [exec] : [])])].filter(Boolean);
-  }, [hr.emp]);
+    const list = exec ? [...base, { name: exec, id: "" }] : base;
+    const seen = new Set<string>();
+    return list.filter((o) => Boolean(o.name) && !seen.has(o.name) && Boolean(seen.add(o.name)));
+  }, [roster, hr.emp]);
   const [touched, setTouched] = useState(false);
   const [preview, setPreview] = useState(false);
   /* กำลังออกใบ — ล็อกปุ่มจนบันทึกเสร็จ กันกดซ้ำแล้วได้เลขที่ใบซ้อนสองใบ (SAL-P14) */
@@ -382,6 +398,9 @@ function QuotationForm({
       ps: ps || (mode.kind === "from" ? mode.src.ps : undefined),
       replaces: repValue && repValue !== "new" ? repValue : undefined,
       seller: seller.trim() || undefined,
+      /* ส่งรหัสพนักงานของคนที่เลือก "ขายในนาม" ด้วย ค่าคอมจะได้เข้าคนนั้น (SAL-P02)
+         ว่าง/ผู้บริหาร (id ว่าง) = ไม่ส่งรหัส ฐานข้อมูลคิดค่าคอมให้ผู้ดูแลผู้สนใจตามเดิม */
+      sellerId: sellerOptions.find((o) => o.name === seller.trim())?.id || undefined,
     };
   }
 
@@ -583,10 +602,10 @@ function QuotationForm({
                 >
                   <option value="">{customer ? customer.owner : "ผู้ดูแลลูกค้า"}</option>
                   {sellerOptions
-                    .filter((n) => n !== customer?.owner)
-                    .map((n) => (
-                      <option key={n} value={n}>
-                        {n}
+                    .filter((o) => o.name !== customer?.owner)
+                    .map((o) => (
+                      <option key={o.name} value={o.name}>
+                        {o.name}
                       </option>
                     ))}
                 </select>
