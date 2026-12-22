@@ -11,7 +11,8 @@ import { bkkNow } from "@/lib/format";
 import type { DocPrefixes } from "@/lib/system-settings";
 import { AdminHead, Card, SaveBar, useSectionDraft } from "./admin-ui";
 
-type Row = { key: keyof DocPrefixes; label: string; sample: (p: string) => string; who: string };
+/* fixed = ระบบกำหนดรูปแบบเอง ไม่มีตัวนำหน้าให้ตั้ง (ใบแจ้งหนี้/ใบเสร็จ) — ตั้งตัวนำหน้าไปก็ไม่มีผล (ADM-P14) */
+type Row = { key: keyof DocPrefixes; label: string; sample: (p: string) => string; who: string; fixed?: boolean };
 
 function rows(): Row[] {
   const d = bkkNow();
@@ -27,8 +28,10 @@ function rows(): Row[] {
     { key: "jobOrder", label: "ใบงาน", who: "ฝ่ายขาย", sample: (p) => `${p}-${be}-0001` },
     /* โปรเจคมีเลขของตัวเองตั้งแต่ย้ายมาผูกกับวางบิลงวดแรก (7 ต.ค. 2569) */
     { key: "project", label: "โปรเจค", who: "ผู้จัดการโครงการ", sample: (p) => `${p}-${be}-0001` },
-    { key: "invoice", label: "ใบแจ้งหนี้", who: "บัญชี", sample: (p) => `${p}-${be}-0001` },
-    { key: "receipt", label: "ใบเสร็จ", who: "บัญชี", sample: (p) => `${p}-${be}-0001` },
+    /* ใบแจ้งหนี้ = INV + เลขใบเสนอราคา (invoice_no_of) ไม่อ่านตัวนำหน้า docs.invoice */
+    { key: "invoice", label: "ใบแจ้งหนี้", who: "บัญชี", fixed: true, sample: () => `INV${be2}-${mm}0001` },
+    /* ใบเสร็จ = {พ.ศ.}{เดือน}-{ลำดับ} (next_receipt_no) ไม่อ่านตัวนำหน้า docs.receipt */
+    { key: "receipt", label: "ใบเสร็จ", who: "บัญชี", fixed: true, sample: () => `${be}${mm}-001` },
     { key: "leave", label: "ใบลา", who: "พนักงาน", sample: (p) => `${p}-${be}-0001` },
     { key: "ot", label: "ใบขอโอที", who: "พนักงาน", sample: (p) => `${p}-${be}-0001` },
     { key: "expense", label: "ใบเบิกค่าใช้จ่าย", who: "พนักงาน", sample: (p) => `${p}-${be}-0001` },
@@ -58,15 +61,18 @@ function problem(p: DocPrefixes) {
 export function AdminDocNumbersPage() {
   const d = useSectionDraft("docs", "เลขที่เอกสาร", describe, problem);
   const list = rows();
-  const prefixInput = (r: (typeof list)[number], cls: string) => (
-    <input
-      value={d.draft[r.key]}
-      aria-label={`ตัวนำหน้า${r.label}`}
-      maxLength={6}
-      onChange={(e) => d.setDraft({ ...d.draft, [r.key]: e.target.value.toUpperCase().trim() })}
-      className={`field-control num w-full uppercase ${cls} ${d.draft[r.key] !== d.saved[r.key] ? "border-primary" : ""}`}
-    />
-  );
+  const prefixInput = (r: (typeof list)[number], cls: string) =>
+    r.fixed ? (
+      <span className="text-[12px] text-muted-foreground">ระบบกำหนดเอง</span>
+    ) : (
+      <input
+        value={d.draft[r.key]}
+        aria-label={`ตัวนำหน้า${r.label}`}
+        maxLength={6}
+        onChange={(e) => d.setDraft({ ...d.draft, [r.key]: e.target.value.toUpperCase().trim() })}
+        className={`field-control num w-full uppercase ${cls} ${d.draft[r.key] !== d.saved[r.key] ? "border-primary" : ""}`}
+      />
+    );
 
   return (
     <div className="space-y-4">
@@ -81,7 +87,7 @@ export function AdminDocNumbersPage() {
                 <b className="block text-[14px] font-semibold">{r.label}</b>
                 <span className="block text-[12px] text-muted-foreground">{r.who}</span>
                 <span className="num mt-0.5 block text-[12.5px] text-muted-foreground">
-                  ถัดไป {r.sample(d.draft[r.key] || "—")}
+                  รูปแบบ {r.sample(d.draft[r.key] || "—")}
                 </span>
               </span>
               <span className="w-[104px] flex-none">{prefixInput(r, "!h-11 !text-[16px] text-center")}</span>
@@ -94,7 +100,7 @@ export function AdminDocNumbersPage() {
               <tr>
                 <th>เอกสาร</th>
                 <th style={{ width: 150 }}>ตัวนำหน้า</th>
-                <th style={{ width: 210 }}>ตัวอย่างเลขถัดไป</th>
+                <th style={{ width: 210 }}>รูปแบบเลข</th>
               </tr>
             </thead>
             <tbody>
