@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AdminHead, Card, Input2, inputCls } from "./admin-ui";
 import { DateField } from "./thai-date-picker";
 import { thaiDate, thaiStamp, todayIso } from "@/lib/format";
-import { ROLES, type Role } from "@/lib/role";
+import { ROLES, roleLabel, type Role } from "@/lib/role";
 import { useAnnounces, refreshAnnounces } from "@/lib/announce-store";
 import { ANNOUNCE_REASON, postAnnounce, removeAnnounce } from "@/lib/supabase/announce";
 import { logChange } from "@/lib/admin-log";
@@ -59,8 +59,8 @@ export function AdminAnnouncePage() {
       return;
     }
     logChange(
-      "บัญชีผู้ใช้",
-      `ประกาศ "${title.trim()}" ถึง ${roles.length ? roles.join(" · ") : "ทุกคน"}${until ? ` · ถึง ${thaiDate(until)}` : ""}`,
+      "ประกาศ",
+      `ประกาศ "${title.trim()}" ถึง ${roles.length ? roles.map(roleLabel).join(" · ") : "ทุกคน"}${until ? ` · ถึง ${thaiDate(until)}` : ""}`,
     );
     refreshAnnounces();
     setTitle("");
@@ -79,7 +79,7 @@ export function AdminAnnouncePage() {
       setMsg({ ok: false, text: ANNOUNCE_REASON[res.reason] ?? res.reason });
       return;
     }
-    logChange("บัญชีผู้ใช้", `เอาประกาศ "${label}" ออก`);
+    logChange("ประกาศ", `เอาประกาศ "${label}" ออก`);
     refreshAnnounces();
     setMsg({ ok: true, text: "เอาประกาศออกแล้ว" });
   }

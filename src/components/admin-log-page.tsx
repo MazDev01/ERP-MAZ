@@ -25,6 +25,7 @@ const AREAS: LogArea[] = [
   "ตัวเลือกในรายการ",
   "ตำแหน่งและสายอนุมัติ",
   "คำขออนุมัติ",
+  "ประกาศ",
 ];
 
 export function AdminLogPage() {
@@ -32,6 +33,9 @@ export function AdminLogPage() {
   const [area, setArea] = useState<LogArea | "">("");
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
+  /* ช่องกรองไล่จากหมวดมาตรฐานก่อน แล้วต่อท้ายหมวดอื่นที่โผล่ในประวัติจริง (เช่นที่ระบบลงเอง) — ทุกหมวดที่มีอยู่จึงกรองได้ (ADM-P24) */
+  const present = Array.from(new Set(log.map((e) => e.area)));
+  const areaOptions = [...AREAS, ...present.filter((a) => !AREAS.includes(a as LogArea))];
   const shown = log.filter(
     (e) => (!area || e.area === area) && (!q || `${e.area} ${e.detail} ${e.by}`.toLowerCase().includes(q)),
   );
@@ -47,7 +51,7 @@ export function AdminLogPage() {
           className="field-control h-10 w-full cursor-pointer text-[13.5px] sm:w-[190px]"
         >
           <option value="">ทุกหมวด</option>
-          {AREAS.map((a) => (
+          {areaOptions.map((a) => (
             <option key={a} value={a}>
               {a}
             </option>
