@@ -242,7 +242,8 @@ export function AdminOptionsPage({ only }: { only?: CatKey } = {}) {
     ? toItems(cat.draft, spec.key).map((x) => ({
         id: x.id,
         label: x.label,
-        extra: spec.key === "whtTypes" && x.rate != null ? `${x.rate}%` : "",
+        /* อัตราที่มีผล "วันนี้" จาก whtHistory เหมือน whtTypes() ที่ฝ่ายบัญชีใช้ ไม่ใช่อัตราที่แช่ไว้ตอนบันทึก (รายงานปัญหา ADM-P16) */
+        extra: spec.key === "whtTypes" && x.rate != null ? `${whtRateOn(x.id, todayIso(), x.rate, wht.draft)}%` : "",
         off: Boolean(x.off),
         used: usageOfCat(spec.key, x.id, hr),
         block: BUILTIN[spec.key].some((b) => b.id === x.id) ? "รายการตั้งต้นของระบบลบไม่ได้ — ปิดใช้งานแทน" : usedBy(spec.key, x.id),
@@ -483,14 +484,18 @@ export function AdminOptionsPage({ only }: { only?: CatKey } = {}) {
           <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             {toItems(cat.draft, "whtTypes")
               .filter((x) => !x.off)
-              .map((x) => (
-                <div key={x.id} className="rounded-[12px] border border-border bg-card px-3 py-2.5">
-                  <small className="block text-[11.5px] text-muted-foreground">
-                    {x.label} {x.rate ?? 0}%
-                  </small>
-                  <b className="num text-[16px] font-bold">หัก {(10000 * (x.rate ?? 0)) / 100} บาท</b>
-                </div>
-              ))}
+              .map((x) => {
+                /* อัตราที่มีผลวันนี้ ตรงกับหน้าของฝ่ายบัญชี (รายงานปัญหา ADM-P16) */
+                const rate = whtRateOn(x.id, todayIso(), x.rate ?? 0, wht.draft);
+                return (
+                  <div key={x.id} className="rounded-[12px] border border-border bg-card px-3 py-2.5">
+                    <small className="block text-[11.5px] text-muted-foreground">
+                      {x.label} {rate}%
+                    </small>
+                    <b className="num text-[16px] font-bold">หัก {(10000 * rate) / 100} บาท</b>
+                  </div>
+                );
+              })}
           </div>
         </section>
       )}
