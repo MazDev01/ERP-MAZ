@@ -117,7 +117,8 @@ export function AdminCompanyPage() {
   const d = useSectionDraft("issuers", "ข้อมูลบริษัท", describe, problemOf);
   const crm = useCrm();
   const list = d.draft;
-  const [selCode, setSelCode] = useState(list[0]?.code ?? "");
+  /* เลือกการ์ดด้วยตำแหน่งในรายการ ไม่ใช่รหัส — พิมพ์รหัสซ้ำกับรายเดิมจะได้ไม่กระโดดไปรายเดิม (รายงานปัญหา ADM-P12) */
+  const [selIdx, setSelIdx] = useState(0);
   /* กล่องเพิ่มไฟล์ / กล่องแก้รายละเอียดไฟล์แนบ */
   const [attAdd, setAttAdd] = useState(false);
   const [attEdit, setAttEdit] = useState("");
@@ -126,7 +127,7 @@ export function AdminCompanyPage() {
   const [askDoc, setAskDoc] = useState<string | null>(null);
   /* ที่อยู่ไฟล์ในถังของเอกสารแต่ละใบ — ใช้เปิดดู (ไฟล์ที่เพิ่งแนบในรอบนี้) */
   const [paths, setPaths] = useState<Record<string, string>>({});
-  const idx = Math.max(0, list.findIndex((x) => x.code === selCode));
+  const idx = list.length ? Math.min(Math.max(0, selIdx), list.length - 1) : 0;
   const c = list[idx];
   const isNew = !d.saved.some((x) => x.code === c.code);
   const used = crm.quotations.filter((q) => q.issuer === c.code).length;
@@ -157,13 +158,13 @@ export function AdminCompanyPage() {
         prefix: code,
       },
     ]);
-    setSelCode(code);
+    setSelIdx(list.length);
   }
 
   function remove() {
     const next = list.filter((_, i) => i !== idx);
     d.setDraft(next);
-    setSelCode(next[0]?.code ?? "");
+    setSelIdx(0);
   }
 
   const canRemove = list.length > 1 && used === 0;
@@ -177,18 +178,18 @@ export function AdminCompanyPage() {
 
       {/* ── รายการผู้ออกเอกสาร ── */}
       <div className="flex flex-wrap items-center gap-2">
-        {list.map((x) => (
+        {list.map((x, i) => (
           <button
-            key={x.code}
+            key={i}
             type="button"
-            aria-pressed={x.code === c.code}
-            onClick={() => setSelCode(x.code)}
+            aria-pressed={i === idx}
+            onClick={() => setSelIdx(i)}
             className={`flex h-10 items-center gap-2 rounded-[12px] border px-3.5 text-[13px] font-semibold ${
-              x.code === c.code ? "border-primary bg-primary text-white" : "border-border bg-card hover:border-primary"
+              i === idx ? "border-primary bg-primary text-white" : "border-border bg-card hover:border-primary"
             }`}
           >
             <span className="num">{x.code}</span>
-            <span className={`max-w-[220px] truncate font-normal ${x.code === c.code ? "text-white/85" : "text-muted-foreground"}`}>
+            <span className={`max-w-[220px] truncate font-normal ${i === idx ? "text-white/85" : "text-muted-foreground"}`}>
               {x.name || "(ยังไม่ตั้งชื่อ)"}
             </span>
           </button>
@@ -225,7 +226,6 @@ export function AdminCompanyPage() {
                   onChange={(e) => {
                     const code = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
                     update({ code });
-                    setSelCode(code);
                   }}
                   className={`${inputCls} num disabled:cursor-not-allowed disabled:opacity-60`}
                 />
@@ -485,7 +485,7 @@ export function AdminCompanyPage() {
         error={d.error}
         onDefault={() => {
           d.toDefault();
-          setSelCode("MAZ");
+          setSelIdx(0);
         }}
       />
 
