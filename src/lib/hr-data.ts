@@ -84,6 +84,10 @@ export function hrPositions() {
 export function hrActivePositions(keep?: PosKey) {
   return hrPositions().filter((p) => !("off" in p && p.off) || p.v === keep);
 }
+/** แผนกที่ยังเปิดใช้ — ใช้ในดรอปดาวน์ตอนเลือกแผนกให้ตำแหน่งใหม่ (ของเดิมที่ปิดไปแล้วยังอ่านชื่อได้ด้วย hrDept) */
+export function hrActiveDepts(keep?: DeptKey) {
+  return hrDepts().filter((d) => !("off" in d && d.off) || d.v === keep);
+}
 export function hrDocs() {
   return merged(settings().catalog.docs, BUILTIN_HR_DOCS, (d) => d.v);
 }

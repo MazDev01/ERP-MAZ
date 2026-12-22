@@ -21,7 +21,7 @@
 import { useState } from "react";
 import { addOption, type OptionKey } from "@/lib/options";
 import { addCatalogItem, type AddCatalogKey } from "@/lib/catalog-add";
-import { hrDepts } from "@/lib/hr-data";
+import { hrActiveDepts } from "@/lib/hr-data";
 import { useRole } from "@/lib/role";
 import { settings } from "@/lib/system-settings";
 import { Sheet } from "./lead-dialogs";
@@ -75,8 +75,9 @@ function AddOptionDialog({
 }) {
   const [text, setText] = useState("");
   const isCat = "catalog" in target;
-  const depts = hrDepts();
-  const [dept, setDept] = useState(("dept" in target && target.dept) || depts[0]?.v || "");
+  const preDept = ("dept" in target && target.dept) || "";
+  const depts = hrActiveDepts(preDept);
+  const [dept, setDept] = useState(preDept || depts[0]?.v || "");
   const [rate, setRate] = useState(() => String(settings().rates.wht));
   const [req, setReq] = useState(false);
   const clean = text.trim();

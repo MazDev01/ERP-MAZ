@@ -31,7 +31,7 @@ import { useHr } from "@/lib/hr-store";
 import { useTeamLeave } from "@/lib/gm-data";
 import {
   KIND_COLOR,
-  eventKinds,
+  activeEventKinds,
   endOf,
   type EventKind,
   type PmEvent,
@@ -62,8 +62,6 @@ const KINDS: BoardKind[] = [
 
 const COLOR = Object.fromEntries(KINDS.map((k) => [k.key, k.color])) as Record<string, string>;
 const paintOf = (kind: string) => ({ dot: COLOR[kind], paint: tintPaint(COLOR[kind]) });
-
-const eventKindList = () => eventKinds();
 
 /*
  * เหตุผลตอนยกเลิกเป็นของบังคับ (เจ้าของสั่ง 24 ก.ย. 2569)
@@ -333,7 +331,7 @@ function GmEventForm({
 
         <Field label="ประเภท">
           <Select value={kind} onChange={(e) => setKind(e.target.value as EventKind)}>
-            {eventKindList().map((k) => (
+            {activeEventKinds(kind).map((k) => (
               <option key={k.key} value={k.key}>
                 {k.label}
               </option>

@@ -29,7 +29,7 @@ import { parseIsoDate, TH_MONTHS_SHORT } from "@/lib/format";
 import { useLeaveRecords } from "@/lib/leave-store";
 import {
   KIND_COLOR,
-  eventKinds,
+  activeEventKinds,
   invitedEvents,
   isPsEvent,
   type EventKind,
@@ -386,7 +386,7 @@ function PsEventForm({
               setKind(e.target.value as EventKind);
             }}
           >
-            {eventKinds().map((k) => (
+            {activeEventKinds(kind).map((k) => (
               <option key={k.key} value={k.key}>
                 {k.label}
               </option>
