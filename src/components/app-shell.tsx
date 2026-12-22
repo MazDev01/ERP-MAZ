@@ -19,7 +19,7 @@ import { signOut } from "@/lib/supabase/client";
 /* หน้าที่เปิดได้โดยไม่ต้องล็อกอิน — หน้าเข้าสู่ระบบ ตั้งรหัสผ่านใหม่ หน้าแนะนำติดตั้ง หน้าออฟไลน์
    และลิงก์ตรวจงานที่ส่งให้ลูกค้า (/review/<โทเคน>) ซึ่งลูกค้าไม่มีบัญชีในระบบ */
 const PUBLIC_PAGES = ["/login", "/set-password", "/install", "/offline", "/review"];
-import { roleLabel, useApprovalRoute, useRole, type Role } from "@/lib/role";
+import { loadRoutes, roleLabel, useApprovalRoute, useRole, type Role } from "@/lib/role";
 import {
   AccBoardIcon,
   AdsIcon,
@@ -317,6 +317,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     goLiveAreas();
     /* สิทธิ์ยื่นใบก็อยู่ในฐานข้อมูล เมนูจะได้ตรงกับที่กติกาแถวบังคับจริง */
     loadRequestRights();
+    /* สายอนุมัติรายบทบาทก็อยู่ในฐานข้อมูล — โหลดมาทับสำเนาในเครื่อง ทุกเครื่องจะเห็นตรงกัน (ADM-P03) */
+    void loadRoutes();
   }, []);
   const settingsKey = settingsId(liveSettings);
 

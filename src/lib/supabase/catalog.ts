@@ -86,6 +86,22 @@ export async function syncLeaveTypes(list: LeaveTypeIn[]): Promise<SyncResult> {
 
 export type RouteRow = { kind: "leave" | "ot" | "expense"; from: string; approver: string };
 
+/**
+ * อ่านสายอนุมัติรายบทบาทที่ระบบใช้จริง — โหลดตอนเปิดแอปให้ทุกเครื่องเห็นค่าตรงกัน (ADM-P03)
+ * ของเดิมหน้าจออ่านจากสำเนาในเบราว์เซอร์เท่านั้น หน้าต่างใหม่จึงเห็นค่าตั้งต้นเสมอ
+ */
+export async function fetchRoutes(): Promise<RouteRow[] | null> {
+  const sb = await db();
+  if (!sb) return null;
+  const { data, error } = await sb.from("approval_routes").select("kind, from_role, approver_role");
+  if (error || !data) return null;
+  return (data as { kind: string; from_role: string; approver_role: string }[]).map((r) => ({
+    kind: r.kind as RouteRow["kind"],
+    from: r.from_role,
+    approver: r.approver_role,
+  }));
+}
+
 /** ใบของบทบาทไหนขึ้นใคร — เขียนทับทั้งชุด เพราะเป็นตารางเล็กที่ต้องตรงกันทั้งหมด */
 export async function syncRoutes(rows: RouteRow[]): Promise<SyncResult> {
   const sb = await db();

@@ -14,8 +14,8 @@
 import { useSyncExternalStore } from "react";
 import { createPersistedStore } from "./persisted-store";
 import { settings } from "./system-settings";
-import { syncPosRoutes, syncRoutes, type PosRouteRow, type RouteRow } from "./supabase/catalog";
-import { APPROVER_ROLE, posRouteRowsOf, type ApproverKey } from "./approver-role";
+import { fetchRoutes, syncPosRoutes, syncRoutes, type PosRouteRow, type RouteRow } from "./supabase/catalog";
+import { APPROVER_KEY_OF, APPROVER_ROLE, posRouteRowsOf, type ApproverKey } from "./approver-role";
 import { HR_EMP, ROLE_EMPLOYEE } from "./hr-data";
 import { setShiftRole } from "./work-schedule";
 
@@ -333,6 +333,30 @@ export async function pushRoutes() {
 
 export function resetApprovalRoute() {
   routeStore.reset();
+}
+
+/*
+ * โหลดสายอนุมัติรายบทบาทจากฐานข้อมูลมาทับสำเนาในเครื่อง — เรียกครั้งเดียวหลัง hydrate (ADM-P03)
+ *
+ * ของเดิมสายรายบทบาทเป็น persisted store ที่ไม่มีตัวโหลดจาก approval_routes หน้าต่างใหม่
+ * จึงเห็นค่าตั้งต้นเสมอ แม้ในระบบมีคนเปลี่ยนไว้ และกดบันทึกทีก็เขียนทั้งตารางทับของในระบบ
+ * โหลดจากฐานข้อมูลตอนเปิดแอป ทั้งตารางบนจอและเมนู "รายการรออนุมัติ" จะตรงกันทุกเครื่อง
+ */
+let routesLoaded = false;
+export async function loadRoutes() {
+  if (routesLoaded) return;
+  routesLoaded = true;
+  const rows = await fetchRoutes().catch(() => null);
+  if (!rows) return;
+  const next = {} as ApprovalRoute;
+  for (const k of KINDS) next[k] = { ...DEFAULT_ROUTE[k] };
+  for (const row of rows) {
+    if (!(row.kind in next)) continue;
+    const kind = row.kind as RequestKind;
+    const key = APPROVER_KEY_OF[row.approver];
+    if (key && row.from in next[kind]) next[kind][row.from as Role] = key;
+  }
+  routeStore.set(next);
 }
 
 /**
