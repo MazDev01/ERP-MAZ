@@ -90,11 +90,13 @@ function delta(now: number, before: number): number {
   return before ? Math.round(((now - before) / before) * 1000) / 10 : now ? 100 : 0;
 }
 
-/* สีตามต้นแบบ */
+/* สีตามต้นแบบ — ต้องครบทุกสถานะ ไม่งั้นสัดส่วนผู้สนใจตกหล่น "ติดราคา"/"ไม่เสนองาน" (SAL-P22) */
 const STATUS_ORDER: [CustomerStatus, string][] = [
   ["รอนัดหมาย", "#1F6FD0"],
-  ["ปฏิเสธ", "#8A919E"],
+  ["ติดราคา", "#B4630B"],
   ["ปิดงาน", "#14875A"],
+  ["ไม่เสนองาน", "#B42318"],
+  ["ปฏิเสธ", "#8A919E"],
 ];
 const SOURCE_COLOR: Record<string, string> = {
   เว็บไซต์: "#1F6FD0",
