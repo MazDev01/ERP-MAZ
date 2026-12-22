@@ -294,7 +294,7 @@ export function AdminCompanyPage() {
           */}
           <Card
             title="เอกสารแนบใบเสนอราคา"
-            note={`${(c.docs ?? []).length} / ${ATT_MAX} ไฟล์ · PDF รูปภาพ Word หรือ Excel · เก็บไฟล์จริงในถังเอกสารของระบบ`}
+            note={`${(c.docs ?? []).length} / ${ATT_MAX} ไฟล์ · PDF รูปภาพ หรือ PowerPoint · เก็บไฟล์จริงในถังเอกสารของระบบ`}
             aside={
               <button
                 type="button"
@@ -431,7 +431,7 @@ export function AdminCompanyPage() {
                     setAttAdd(false);
                   }}
                   hint={`ไฟล์ละไม่เกิน ${ATT_MB} MB · สูงสุด ${ATT_MAX} ไฟล์`}
-                  accept=".pdf,image/*,.doc,.docx,.xls,.xlsx"
+                  accept=".pdf,image/*,.ppt,.pptx"
                   label="เลือกไฟล์แนบ"
                 />
               </div>
