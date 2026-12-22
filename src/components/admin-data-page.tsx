@@ -34,6 +34,7 @@ import { resetApprovalRoute } from "@/lib/role";
 import { resetSystemSettings } from "@/lib/system-settings";
 import { resetAreaSettings } from "@/lib/work-area";
 import { applyBackup, backupWhen, downloadBackup, readBackup, type Backup } from "@/lib/backup";
+import { hasBackend } from "@/lib/supabase/env";
 import { AdminHead, Card } from "./admin-ui";
 import { ConfirmDialog } from "./confirm-dialog";
 import { TrashIcon } from "./icons";
@@ -235,15 +236,27 @@ export function AdminDataPage() {
         {list(WORK_DATA)}
       </Card>
 
-      <Card title="การตั้งค่าระบบ" note="คืนแยกทีละหมวด ไม่รวมอยู่ในปุ่มคืนค่าข้อมูลงานทั้งหมด">
-        {list(SYSTEM_DATA)}
-      </Card>
+      {/*
+        โหมดต่อฐานข้อมูล: ซ่อนการ์ดนี้ — แถวเหล่านี้ (เช่น "เมนูที่ใช้ได้") เขียนค่าจริงของทั้งบริษัท
+        ไม่ใช่ "ล้างแค่ในเครื่อง" ตามที่หัวหน้าหน้าบอก และ resetSystemSettings (ล้างสำเนาในเครื่อง)
+        ตามด้วย saveSection ชุดอื่นจะดันค่าตั้งต้นขึ้นไปทับของจริงทั้งก้อน (ADM-P01)
+        คืนค่าตั้งต้นรายหมวดทำได้ที่หน้าตั้งค่าของหมวดนั้นอยู่แล้ว
+      */}
+      {!hasBackend && (
+        <Card title="การตั้งค่าระบบ" note="คืนแยกทีละหมวด ไม่รวมอยู่ในปุ่มคืนค่าข้อมูลงานทั้งหมด">
+          {list(SYSTEM_DATA)}
+        </Card>
+      )}
 
       <ConfirmDialog
         open={asking !== null}
         title={`คืนค่า${asking?.label ?? ""}`}
-        description={`${asking?.label ?? ""}ที่แก้ไว้จะหายทั้งหมด แล้วกลับไปเป็นชุดตั้งต้น`}
-        detail="ทำแล้วย้อนกลับไม่ได้"
+        description={
+          hasBackend
+            ? `ล้างสำเนา${asking?.label ?? ""}ในเครื่องนี้ แล้วโหลดใหม่จากฐานข้อมูล`
+            : `${asking?.label ?? ""}ที่แก้ไว้จะหายทั้งหมด แล้วกลับไปเป็นชุดตั้งต้น`
+        }
+        detail={hasBackend ? "ข้อมูลจริงบนฐานข้อมูลไม่ถูกแตะ" : "ทำแล้วย้อนกลับไม่ได้"}
         confirmLabel="คืนค่า"
         tone="destructive"
         onConfirm={() => {
@@ -260,8 +273,16 @@ export function AdminDataPage() {
       <ConfirmDialog
         open={all}
         title="คืนค่าข้อมูลงานทั้งหมด"
-        description="ทุกอย่างที่กรอกหรือแก้ไว้ในงานของทุกฝ่ายจะหาย แล้วกลับไปเป็นชุดตัวอย่างเริ่มต้น"
-        detail="รวมงานขาย โครงการ บัญชี ฝ่ายบุคคล และงานส่วนตัวของทุกบทบาท · ไม่รวมการตั้งค่าระบบ · ทำแล้วย้อนกลับไม่ได้"
+        description={
+          hasBackend
+            ? "ล้างสำเนาข้อมูลงานของทุกฝ่ายในเครื่องนี้ แล้วโหลดใหม่จากฐานข้อมูล"
+            : "ทุกอย่างที่กรอกหรือแก้ไว้ในงานของทุกฝ่ายจะหาย แล้วกลับไปเป็นชุดตัวอย่างเริ่มต้น"
+        }
+        detail={
+          hasBackend
+            ? "รวมสำเนางานขาย โครงการ บัญชี ฝ่ายบุคคล และงานส่วนตัวในเครื่องนี้ · ข้อมูลจริงบนฐานข้อมูลไม่ถูกแตะ"
+            : "รวมงานขาย โครงการ บัญชี ฝ่ายบุคคล และงานส่วนตัวของทุกบทบาท · ไม่รวมการตั้งค่าระบบ · ทำแล้วย้อนกลับไม่ได้"
+        }
         confirmLabel="คืนค่าทั้งหมด"
         tone="destructive"
         onConfirm={() => {
