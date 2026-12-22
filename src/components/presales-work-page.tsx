@@ -36,7 +36,7 @@ import {
 import { markReadKey, unreadByKey, useTalkRead } from "@/lib/talk-read";
 import { useHydrated } from "@/lib/pwa";
 import { FileDrop, fileSize, type PickedFile } from "./file-drop";
-import { listAttachments, openFileInTab, uploadAttachment, type Attachment } from "@/lib/supabase/files";
+import { FILE_REASON, listAttachments, openFileInTab, uploadAttachment, type Attachment } from "@/lib/supabase/files";
 import { Sheet } from "./lead-dialogs";
 import { useAddOption } from "./add-option";
 import { ReadOnlyNote, usePmReadOnly } from "./pm-readonly";
@@ -432,7 +432,9 @@ function WorkDialog({
     /*
      * ส่งไฟล์ขึ้นถังเอกสารก่อน (รอบที่ 236) — ของเดิมเก็บแค่ชื่อกับลิงก์
      * ฝ่ายขายจึงเปิดไฟล์ข้อเสนอที่ทีมก่อนการขายทำให้ไม่ได้เลย
-     * ไฟล์ไหนขึ้นไม่สำเร็จก็ยังส่งรอบได้ แต่จะเห็นแค่ชื่อเหมือนเดิม
+     *
+     * ไฟล์ไหนขึ้นไม่สำเร็จต้องหยุดและบอกเหตุก่อนส่งรอบ (PRS-P01) — ของเดิมปล่อยให้ส่งทั้งที่
+     * เก็บได้แค่ชื่อ ฝ่ายขายจึงเปิดข้อเสนอจริงไม่ได้โดยไม่มีใครรู้ว่าไฟล์ไม่ถึง
      */
     void (async () => {
       const sent: { name: string; url?: string; path?: string }[] = [];
@@ -447,7 +449,13 @@ function WorkDialog({
           continue;
         }
         const up = f.file ? await uploadAttachment("presales", r.id, f.file) : null;
-        sent.push({ name: f.name, ...(up?.ok ? { path: up.attachment.path } : {}) });
+        if (!up?.ok) {
+          setSending(false);
+          const why = up ? (FILE_REASON[up.reason] ?? up.reason) : "แนบไฟล์ไม่สำเร็จ";
+          setSendFail(`แนบไฟล์ “${f.name}” ไม่สำเร็จ: ${why} — ยังไม่ส่งรอบนี้ แก้แล้วลองส่งใหม่`);
+          return;
+        }
+        sent.push({ name: f.name, path: up.attachment.path });
       }
       await submitRound(sent);
     })();
