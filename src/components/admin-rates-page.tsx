@@ -271,12 +271,14 @@ export function AdminRatesPage() {
                 onChange={(e) => setSs(i, { ceiling: Number(e.target.value) })}
                 className={`${inputCls} num h-9 text-right`}
               />
+              {/* หักสูงสุด = เพดาน × อัตราประกันสังคม คิดสดทุกครั้งตอนอ่าน แก้ไม่ได้ (เก็บค่าที่แก้ไม่ได้จริง · รายงานปัญหา ADM-P17) */}
               <input
                 type="number"
-                value={c.max}
-                aria-label={`เงินสมทบสูงสุดของช่วงที่ ${i + 1}`}
-                onChange={(e) => setSs(i, { max: Number(e.target.value) })}
-                className={`${inputCls} num h-9 text-right`}
+                value={Math.round((c.ceiling * rates.socialSecurity) / 100)}
+                readOnly
+                aria-label={`เงินสมทบสูงสุดของช่วงที่ ${i + 1} (คิดจากเพดาน × อัตรา)`}
+                title="คิดจากเพดาน × อัตราประกันสังคม — แก้ไม่ได้"
+                className={`${inputCls} num h-9 cursor-not-allowed text-right opacity-60`}
               />
               <button
                 type="button"
