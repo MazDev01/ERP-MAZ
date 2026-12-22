@@ -11,7 +11,7 @@
  */
 
 import { useState } from "react";
-import { bkkNow, thaiDate, todayIso } from "@/lib/format";
+import { thaiDate, todayIso } from "@/lib/format";
 import type { Issuer, IssuerDoc } from "@/lib/system-settings";
 import { useCrm } from "@/lib/crm-store";
 import { AdminHead, Card, Input2, SaveBar, Switch, inputCls, useSectionDraft } from "./admin-ui";
@@ -69,7 +69,6 @@ function problemOf(list: Issuer[]) {
     if (c.taxId.trim() && !/^\d{13}$/.test(c.taxId.trim())) return `${c.code}: เลขประจำตัวผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก`;
     if (c.email.trim() && !/^\S+@\S+\.\S+$/.test(c.email.trim())) return `${c.code}: อีเมลไม่ถูกรูปแบบ`;
     if (!c.bankAccountNo.trim()) return `${c.code}: ระบุเลขที่บัญชีสำหรับรับชำระเงิน`;
-    if (!/^[A-Za-z0-9-]{1,10}$/.test(c.prefix)) return `${c.code}: ตัวนำหน้าเลขใบเสนอราคาต้องเป็นอังกฤษหรือตัวเลข 1–10 ตัว`;
   }
   return "";
 }
@@ -278,13 +277,7 @@ export function AdminCompanyPage() {
               <Input2 label={LABEL.bankAccountNo}>
                 <input value={c.bankAccountNo} onChange={set("bankAccountNo")} className={`${inputCls} num`} />
               </Input2>
-              <Input2 label={LABEL.prefix} hint={`ตัวอย่าง ${c.prefix || "—"}-${bkkNow().getFullYear() + 543}-0001`}>
-                <input
-                  value={c.prefix}
-                  onChange={(e) => update({ prefix: e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 10) })}
-                  className={`${inputCls} num`}
-                />
-              </Input2>
+              {/* เอาช่อง "ตัวนำหน้าเลขใบเสนอราคา" รายผู้ออกออก — ระบบออกเลขใบเสนอราคาชุดเดียวทุกผู้ออก (เจ้าของเคาะ · ADM-P13) */}
             </div>
           </Card>
 
