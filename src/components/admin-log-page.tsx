@@ -26,6 +26,7 @@ const AREAS: LogArea[] = [
   "ตำแหน่งและสายอนุมัติ",
   "คำขออนุมัติ",
   "ประกาศ",
+  "สิทธิ์วันลาเฉพาะคน",
 ];
 
 export function AdminLogPage() {
