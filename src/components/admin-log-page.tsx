@@ -33,10 +33,18 @@ export function AdminLogPage() {
   const [area, setArea] = useState<LogArea | "">("");
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
-  /* ช่องกรองไล่จากหมวดมาตรฐานก่อน แล้วต่อท้ายหมวดอื่นที่โผล่ในประวัติจริง (เช่นที่ระบบลงเอง) — ทุกหมวดที่มีอยู่จึงกรองได้ (ADM-P24) */
-  const present = Array.from(new Set(log.map((e) => e.area)));
+  /*
+   * ทุกครั้งที่บันทึกตั้งค่า มีสามแถวลงประวัติ: แถวที่หน้าจอเขียน (ภาษาไทย อ่านรู้เรื่อง),
+   * แถวที่ saveSection ลงด้วยชื่อคีย์ภาษาอังกฤษ และแถวทริกเกอร์ฐานข้อมูล "ตั้งค่าระบบ"
+   * สองแถวหลังเป็นของระบบ ซ้ำกับแถวภาษาไทยเสมอ — ซ่อนจากหน้านี้ให้เหลือแถวที่คนอ่านได้ (ADM-P24)
+   * ข้อมูลยังอยู่ครบในตาราง setting_log (เขียนอย่างเดียว ลบไม่ได้) ไม่ได้หายไปไหน
+   */
+  const HUMAN = new Set<string>(AREAS);
+  const human = log.filter((e) => HUMAN.has(e.area));
+  /* ช่องกรองไล่จากหมวดมาตรฐานก่อน แล้วต่อท้ายหมวดอื่นที่โผล่ในประวัติจริง — ทุกหมวดที่มีอยู่จึงกรองได้ */
+  const present = Array.from(new Set(human.map((e) => e.area)));
   const areaOptions = [...AREAS, ...present.filter((a) => !AREAS.includes(a as LogArea))];
-  const shown = log.filter(
+  const shown = human.filter(
     (e) => (!area || e.area === area) && (!q || `${e.area} ${e.detail} ${e.by}`.toLowerCase().includes(q)),
   );
   const paged = usePaged(shown, 15);
@@ -65,7 +73,7 @@ export function AdminLogPage() {
         <ul className="divide-y divide-border sm:hidden">
           {paged.list.length === 0 ? (
             <li className="py-10 text-center text-[13px] text-muted-foreground">
-              {log.length === 0 ? "ยังไม่มีการเปลี่ยนการตั้งค่า" : "ไม่พบรายการที่ตรงกับตัวกรอง"}
+              {human.length === 0 ? "ยังไม่มีการเปลี่ยนการตั้งค่า" : "ไม่พบรายการที่ตรงกับตัวกรอง"}
             </li>
           ) : (
             paged.list.map((e) => {
@@ -102,7 +110,7 @@ export function AdminLogPage() {
               {paged.list.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="py-10 text-center text-muted-foreground">
-                    {log.length === 0 ? "ยังไม่มีการเปลี่ยนการตั้งค่า" : "ไม่พบรายการที่ตรงกับตัวกรอง"}
+                    {human.length === 0 ? "ยังไม่มีการเปลี่ยนการตั้งค่า" : "ไม่พบรายการที่ตรงกับตัวกรอง"}
                   </td>
                 </tr>
               ) : (
