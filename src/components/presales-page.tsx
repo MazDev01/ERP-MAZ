@@ -11,7 +11,7 @@ import {
   type PresalesRound,
   type PresalesStatus,
 } from "@/lib/crm-data";
-import { closePresales, replyPresalesInfo, reopenPresalesForEdit, useCrm } from "@/lib/crm-store";
+import { closePresales, replyPresalesInfo, reopenPresalesForEdit, useCrm, useCrmReady } from "@/lib/crm-store";
 import { openFileInTab } from "@/lib/supabase/files";
 import { useProfile } from "@/lib/profile-data";
 import { daysBetween, thaiDate, thaiStamp, todayIso } from "@/lib/format";
@@ -53,6 +53,14 @@ function PsReadMark({ no, others }: { no: string; others: number }) {
 
 export function PresalesPage() {
   const crm = useCrm();
+  /* ทะเบียนคำขอมาถึงหรือยัง — กด F5/เปิดลิงก์ตรง รายการยังว่างชั่วขณะ อย่าเพิ่งขึ้น "ยังไม่มีคำขอ" (SAL-P08) */
+  const ready = useCrmReady();
+  const emptyMsg =
+    !ready && crm.presales.length === 0
+      ? "กำลังโหลดคำขอก่อนการขาย…"
+      : crm.presales.length === 0
+        ? "ยังไม่มีคำขอก่อนการขาย — ฝ่ายขายส่งคำขอเข้ามาแล้วจะขึ้นที่นี่"
+        : "ไม่พบคำขอที่ตรงกับเงื่อนไข";
   const threads = usePsThreads();
   /* ชื่อคนที่พิมพ์ — ติดไปกับข้อความในสายสนทนา */
   const me = useProfile();
@@ -240,7 +248,7 @@ export function PresalesPage() {
               {paged.list.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-[50px] text-center text-muted-foreground">
-                    {crm.presales.length === 0 ? "ยังไม่มีคำขอก่อนการขาย — ฝ่ายขายส่งคำขอเข้ามาแล้วจะขึ้นที่นี่" : "ไม่พบคำขอที่ตรงกับเงื่อนไข"}
+                    {emptyMsg}
                   </td>
                 </tr>
               ) : (
@@ -377,7 +385,7 @@ export function PresalesPage() {
         <ul className="divide-y divide-border md:hidden">
           {paged.list.length === 0 ? (
             <li className="px-5 py-12 text-center text-muted-foreground">
-              {crm.presales.length === 0 ? "ยังไม่มีคำขอก่อนการขาย — ฝ่ายขายส่งคำขอเข้ามาแล้วจะขึ้นที่นี่" : "ไม่พบคำขอที่ตรงกับเงื่อนไข"}
+              {emptyMsg}
             </li>
           ) : (
             paged.list.map((r) => {

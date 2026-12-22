@@ -21,6 +21,7 @@ import {
   leadDeleteBlock,
   removeLead,
   useCrm,
+  useCrmReady,
 } from "@/lib/crm-store";
 import { baht, initials, thaiDate, todayIso } from "@/lib/format";
 import {
@@ -53,6 +54,8 @@ export function LeadDetailPage({ code }: { code: string }) {
   /* ชื่อคนที่ล็อกอินอยู่จริง (รอบที่ 160) — เดิมใช้ชื่อจากข้อมูลสมมติของบทบาท */
   const me = useProfile();
   const crm = useCrm();
+  /* ทะเบียนผู้สนใจมาถึงหรือยัง — กด F5/เปิดลิงก์ตรง รายการยังว่างชั่วขณะ อย่าเพิ่งตัดสินว่า "ไม่พบ" (SAL-P08) */
+  const ready = useCrmReady();
   const router = useRouter();
   const [pane, setPane] = useState<Pane>("timeline");
   const [logOpen, setLogOpen] = useState(false);
@@ -122,6 +125,14 @@ export function LeadDetailPage({ code }: { code: string }) {
   }, [customerName]);
 
   if (!customer) {
+    /* ยังโหลดทะเบียนไม่เสร็จและยังไม่เจอรายที่ย้ายรหัส — กำลังโหลด ไม่ใช่ "ไม่พบ" */
+    if (!ready && !moved) {
+      return (
+        <div className="panel glass px-6 py-16 text-center">
+          <p className="text-lg font-semibold text-muted-foreground">กำลังโหลดข้อมูลผู้สนใจ…</p>
+        </div>
+      );
+    }
     return (
       <div className="panel glass px-6 py-16 text-center">
         <p className="text-lg font-semibold">
