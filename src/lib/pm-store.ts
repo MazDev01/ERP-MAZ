@@ -574,6 +574,11 @@ export function useTeam() {
  * บัญชีทีมก่อนการขายอ่านทะเบียนได้แค่แถวตัวเอง จึงดึงรายชื่อย่อผ่าน RPC invitable_staff
  * (ทะเบียนชื่อย่อร่วม — ดู roster-names.ts) แล้วกรองเหลือเฉพาะสายผลิตงานด้วย TEAM_ROLES_BY_POSITION
  * โหมดเดโม (ไม่ต่อฐานข้อมูล) ใช้ทีมในสโตร์ตามเดิม
+ *
+ * ต้องอ้างคนด้วย "รหัสพนักงาน" (empNo) ไม่ใช่ uuid ของแถว เพราะตัวตนทั้งระบบ
+ * (ME.employeeId · ช่อง who ของนัด · invitedEvents · การแจ้งเตือน) ใช้รหัสพนักงาน
+ * ถ้าเก็บ uuid ลง who เจ้าตัวจะหานัดของตัวเองไม่เจอและไม่ได้แจ้งเตือน และตัวเอง
+ * ก็ถูกกรองออกจากรายชื่อไม่ได้ (เทียบ uuid กับ empNo) — รอบ 417 คืน empNo มาเพื่อการนี้ (PRS-P02)
  */
 const EMPTY_ROSTER: Member[] = [];
 export function useInvitableStaff(): Member[] {
@@ -583,7 +588,7 @@ export function useInvitableStaff(): Member[] {
   if (!live) return team;
   return rows
     .filter((r) => TEAM_ROLES_BY_POSITION[r.posKey])
-    .map((r) => ({ id: r.id, name: r.name, roles: TEAM_ROLES_BY_POSITION[r.posKey], load: 0 }));
+    .map((r) => ({ id: r.empNo, name: r.name, roles: TEAM_ROLES_BY_POSITION[r.posKey], load: 0 }));
 }
 
 /** รายชื่อทะเบียนจริงสำหรับรายการโอนโปรเจค/ตั้งผู้ตรวจของ PM (PRJ-P02/P36) */
