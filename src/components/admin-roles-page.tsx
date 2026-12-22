@@ -143,6 +143,11 @@ export function MenuAccessPane() {
                     item={i}
                     open={!hidden.has(i.href)}
                     last={openCount === 1 && !hidden.has(i.href)}
+                    lockNote={
+                      role === "hr" && i.href === "/admin/settings"
+                        ? "เมนูตั้งค่าระบบของผู้ดูแลระบบปิดไม่ได้ — จะไม่มีใครเปิดเมนูคืนได้"
+                        : undefined
+                    }
                     onToggle={(v) => {
                       setSaveErr("");
                       void setMenuOpen(role, i.href, v).then((res) => {
@@ -195,13 +200,16 @@ function MenuRow({
   item,
   open,
   last,
+  lockNote,
   onToggle,
 }: {
   item: NavItem;
   open: boolean;
   last: boolean;
+  lockNote?: string;
   onToggle: (open: boolean) => void;
 }) {
+  const note = lockNote ?? (last ? "ต้องเปิดไว้อย่างน้อย 1 เมนู" : undefined);
   return (
     <li className="flex items-center gap-3 px-3.5 py-2.5">
       <span className="min-w-0 flex-1">
@@ -212,9 +220,9 @@ function MenuRow({
       </span>
       <Switch
         on={open}
-        disabled={last}
+        disabled={last || Boolean(lockNote)}
         label={`เปิดใช้ ${item.label}`}
-        title={last ? "ต้องเปิดไว้อย่างน้อย 1 เมนู" : undefined}
+        title={note}
         onToggle={() => onToggle(!open)}
       />
     </li>

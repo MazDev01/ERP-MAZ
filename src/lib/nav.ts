@@ -418,6 +418,11 @@ export function configurableItems(role: Role): NavItem[] {
  * คืนผลให้หน้าจอบอกผู้ใช้ได้เมื่อฐานข้อมูลไม่รับ ไม่ใช่เปลี่ยนหน้าจอแล้วเงียบ
  */
 export function setMenuOpen(role: Role, href: string, open: boolean) {
+  /* เมนู "ตั้งค่าระบบ" ปิดไม่ได้ — เป็นหน้าเดียวที่ใช้เปิดเมนูอื่นคืน (resetMenuAccess อยู่ในนี้)
+     ปิดแล้วผู้ดูแลระบบเองก็เข้าไม่ได้ และผู้บริหารไม่มีหน้าตั้งค่า จึงไม่มีใครเปิดกลับได้ (ADM-P07) */
+  if (!open && href === "/admin/settings") {
+    return Promise.resolve({ ok: false as const, message: "ปิดเมนู “ตั้งค่าระบบ” ไม่ได้ — เป็นหน้าเดียวที่ใช้เปิดเมนูอื่นคืน" });
+  }
   const all = menuAccessNow();
   const hidden = new Set(all[role] ?? []);
   if (open) hidden.delete(href);
