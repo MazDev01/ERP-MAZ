@@ -523,14 +523,16 @@ export function toggleCommentDone(token: string, id: string) {
  * ต่างจากคอมเมนต์ของลูกค้าสองอย่าง: ลูกค้าไม่เห็น และแก้/ลบได้เฉพาะเจ้าของบันทึก
  * โหมดไม่มีฐานข้อมูลเก็บลงเครื่องเหมือนของอื่น เพื่อให้หน้าจอทดลองได้
  */
-export function addTeamNote(
+export async function addTeamNote(
   token: string,
   input: { fileId: string; author: string; text: string; pin?: { x: number; y: number; n: number }; t?: number; page?: number },
-) {
-  if (!input.text.trim()) return;
+): Promise<boolean> {
+  if (!input.text.trim()) return false;
   if (live) {
-    after(sbAddTeamNote({ roundId: findRound(snapshot(), token)?.id ?? "", ...input, text: input.text.trim() }));
-    return;
+    /* รอผลจริง — เดิมยิงแบบไม่รอผล (after) หน้าจอจึงล้างช่องเหมือนบันทึกแล้วทั้งที่ล้ม (PRJ-P28) */
+    const ok = await sbAddTeamNote({ roundId: findRound(snapshot(), token)?.id ?? "", ...input, text: input.text.trim() });
+    refresh();
+    return ok;
   }
   patchRound(token, (r) => ({
     ...r,
@@ -550,6 +552,7 @@ export function addTeamNote(
       },
     ],
   }));
+  return true;
 }
 
 export function editTeamNote(token: string, id: string, text: string) {
