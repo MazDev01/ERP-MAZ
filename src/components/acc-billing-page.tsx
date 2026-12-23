@@ -20,6 +20,7 @@ import { customerOfDeal, useCrm } from "@/lib/crm-store";
 import { taxInvoiceBuyer } from "@/lib/crm-data";
 import {
   canBill,
+  pendingBillDeals,
   dealPaid,
   dealPaidAmount,
   invoiceDue,
@@ -150,13 +151,8 @@ export function AccBillingPage() {
 
   /* ดีลอยู่ในแท็บนี้จนทุกงวดออกใบแจ้งหนี้ครบ งวดที่ยังออกไม่ได้แสดงว่ารอชำระงวดก่อนหน้า
      กรองด้วยวันที่ส่งใบเสนอราคา */
-  const todo = acc.deals.filter(
-    (d) =>
-      !d.cancelled &&
-      hit(d.cus, d.quo, d.no) &&
-      inRange(d.quoDate) &&
-      (d.plan.length === 0 || d.plan.some((p) => seqStatus(acc, d.no, p.seq) === "pending")),
-  );
+  /* ชุด "รอวางบิล" เดียวกับที่หน้าหลักมือถือนับ (pendingBillDeals) แล้วค่อยกรองด้วยคำค้นและช่วงเวลา (ACC-P20) */
+  const todo = pendingBillDeals(acc).filter((d) => hit(d.cus, d.quo, d.no) && inRange(d.quoDate));
   /* ใบแจ้งหนี้ที่ยังต้องเก็บเงิน — เงื่อนไขชุดเดียวกับ awaitingReceipt ในสโตร์ กรองด้วยวันที่วางบิล */
   const invoices = acc.invoices
     .filter((v) => invoiceStatus(acc, v) !== "cancelled" && invoiceDue(v) > 0)

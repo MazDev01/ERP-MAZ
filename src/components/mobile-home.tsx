@@ -31,7 +31,7 @@ import { useProfile } from "@/lib/profile-data";
 import { useProfilePhoto } from "@/lib/profile-store";
 import { roleLabel, useRole, type Role } from "@/lib/role";
 import { useCrm } from "@/lib/crm-store";
-import { useAcc } from "@/lib/acc-store";
+import { collected, pendingBillDeals, useAcc } from "@/lib/acc-store";
 import { usePm } from "@/lib/pm-store";
 import { psBucket, psMine } from "@/lib/presales-work";
 import { useHr } from "@/lib/hr-store";
@@ -144,7 +144,8 @@ function useHomeStats(role: Role): { k: string; v: string; u?: string; href: str
 
   const money = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}K` : String(Math.round(n)));
   const open = acc.invoices.filter((v) => v.status !== "cancelled" && v.outstanding > 0);
-  const paid = acc.receipts.reduce((sum, r) => sum + r.total, 0);
+  /* รับชำระแล้วทั้งหมด — รวมเงินที่รับแบบ "ไม่ออกใบเสร็จ" ด้วย ไม่ใช่เฉพาะที่มีใบเสร็จ (ACC-P20) */
+  const paid = collected(acc);
   const running = pm.projects.filter((p) => p.status === "running");
   const active = hr.emp.filter((e) => e.status === "active");
   /* นับให้ตรงกับแท็บหน้า "งานที่ได้รับ" — ตัดโปรเจคที่ถูกยกเลิกออก (PRJ-P47) */
@@ -160,7 +161,8 @@ function useHomeStats(role: Role): { k: string; v: string; u?: string; href: str
       .reduce((a, d) => a + d.total, 0);
     return [
       { k: "ปิดการขาย", v: money(won), u: "฿", href: "/ceo/sales" },
-      { k: "รับชำระแล้ว", v: money(paid), u: "฿", href: "/ceo/acc" },
+      /* ภาพรวมเดือนนี้ — รับชำระต้องนับเฉพาะเดือนนี้ให้ตรงกับยอดปิดการขาย (ACC-P20) */
+      { k: "รับชำระแล้ว", v: money(collected(acc, month)), u: "฿", href: "/ceo/acc" },
       { k: "กำลังทำ", v: String(running.length), u: "โปรเจค", href: "/ceo/pm" },
       { k: "พนักงาน", v: String(active.length), u: "คน", href: "/ceo/hr" },
     ];
@@ -169,7 +171,7 @@ function useHomeStats(role: Role): { k: string; v: string; u?: string; href: str
     return [
       { k: "รับชำระแล้ว", v: money(paid), u: "฿", href: "/acc/receipts" },
       { k: "ลูกหนี้คงเหลือ", v: money(open.reduce((a, v) => a + v.outstanding, 0)), u: "฿", href: "/acc/billing" },
-      { k: "รอวางบิล", v: String(acc.deals.filter((d) => !d.plan.length).length), u: "ดีล", href: "/acc/billing" },
+      { k: "รอวางบิล", v: String(pendingBillDeals(acc).length), u: "ดีล", href: "/acc/billing" },
       mine,
     ];
   if (role === "hr")
