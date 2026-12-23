@@ -503,6 +503,8 @@ function IssueDialog({
             onChange={(iso) => setDate(iso)}
             label="วันที่รับชำระและออกใบเสร็จ"
             placeholder="เลือกวันที่"
+            /* ออกใบเสร็จล่วงหน้าไม่ได้ — เลขที่ใบเสร็จอิงเดือนของวันที่นี้ (ACC-P07) */
+            max={today}
             className="h-[38px] rounded-[10px] text-[13.5px]"
           />
         </Field>

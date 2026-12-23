@@ -671,7 +671,7 @@ export async function issueReceipt(invoiceNo: string, seq: number, date: string,
     const left = round2(v.outstanding - paid);
     const receipt: Receipt = {
       /* ใบเสร็จ {พ.ศ.}{เดือน}-{NNN} รีเซ็ตทุกเดือน (รอบที่ 117) */
-      no: receiptDocNo(s.receipts.map((r) => r.no)),
+      no: receiptDocNo(s.receipts.map((r) => r.no), date),
       inv: v.no,
       deal: v.deal,
       seq: v.seq,
