@@ -24,6 +24,8 @@ export function ConfirmDialog({
   tone = "default",
   onConfirm,
   onCancel,
+  busy = false,
+  error,
 }: {
   open: boolean;
   title: string;
@@ -34,6 +36,10 @@ export function ConfirmDialog({
   tone?: "default" | "destructive";
   onConfirm: () => void;
   onCancel: () => void;
+  /** กำลังบันทึก — ล็อกปุ่มและกันปิดกล่องระหว่างรอผล (ใช้กับงานที่ต้องรอฐานข้อมูล) */
+  busy?: boolean;
+  /** บันทึกไม่สำเร็จ — ขึ้นข้อความแดง กล่องยังเปิดให้ลองใหม่ */
+  error?: string;
 }) {
   /* เปิดกล่องได้หลัง hydrate เท่านั้น — ถ้าใช้ typeof document เซิร์ฟเวอร์จะวาดว่าง แต่เบราว์เซอร์วาดกล่อง
      ตอนที่กล่องเปิดมาตั้งแต่แรก (เช่นลิงก์ ?new=1) React จะฟ้อง hydration ไม่ตรงกัน */
@@ -47,7 +53,8 @@ export function ConfirmDialog({
       if (e.key === "Escape") {
         /* ปฏิทินเปิดอยู่ → Esc เป็นของปฏิทิน ไม่ใช่ของกล่องนี้ (รอบที่ 164) */
         if (document.querySelector("[data-thai-date-pop]")) return;
-        onCancel();
+        /* กำลังบันทึกอยู่ ยังไม่ให้ปิด */
+        if (!busy) onCancel();
       }
     };
     document.addEventListener("keydown", onKey);
@@ -56,7 +63,7 @@ export function ConfirmDialog({
       document.removeEventListener("keydown", onKey);
       unlock();
     };
-  }, [open, onCancel]);
+  }, [open, onCancel, busy]);
 
   if (!open || !hydrated) return null;
 
@@ -65,7 +72,7 @@ export function ConfirmDialog({
       /* z สูงกว่ากล่องฟอร์ม (z-80) เพราะกล่องยืนยันเปิดจากในกล่องฟอร์มได้
          ถ้าต่ำกว่า มันจะไปโผล่ข้างหลังจนกดไม่ได้ */
       className="fixed inset-0 z-90 flex items-end justify-center bg-black/50 p-4 sm:items-center"
-      onClick={onCancel}
+      onClick={busy ? undefined : onCancel}
     >
       <div
         role="alertdialog"
@@ -86,6 +93,11 @@ export function ConfirmDialog({
               {detail}
             </div>
           )}
+          {error && (
+            <p role="alert" className="mt-3 rounded-lg bg-[var(--destructive-soft)] px-3 py-2.5 text-[13px] font-semibold text-destructive">
+              {error}
+            </p>
+          )}
         </div>
         <div className="flex gap-2 border-t border-border px-5 py-3">
           <Button
@@ -94,6 +106,7 @@ export function ConfirmDialog({
             size="lg"
             className="flex-1"
             onClick={onCancel}
+            disabled={busy}
           >
             {cancelLabel}
           </Button>
@@ -104,8 +117,9 @@ export function ConfirmDialog({
             size="lg"
             className="flex-1"
             onClick={onConfirm}
+            disabled={busy}
           >
-            {confirmLabel}
+            {busy ? "กำลังบันทึก…" : confirmLabel}
           </Button>
         </div>
       </div>

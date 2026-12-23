@@ -31,13 +31,19 @@ export function LeadStatusMenu({
   status: CustomerStatus;
 }) {
   const [pick, setPick] = useState<CustomerStatus | null>(null);
+  /* กันบันทึกเงียบ (SAL-P05) — รอผลก่อนปิดกล่อง ไม่ผ่านบอกเหตุ กล่องยังเปิดให้ลองใหม่ */
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
 
   return (
     <>
       <StatusMenu
         current={status}
         options={ORDER.map((s) => ({ value: s, cls: CUSTOMER_STATUS[s] }))}
-        onPick={setPick}
+        onPick={(s) => {
+          setErr("");
+          setPick(s);
+        }}
       />
 
       {(pick === "ปฏิเสธ" || pick === "ไม่เสนองาน") && (
@@ -63,13 +69,33 @@ export function LeadStatusMenu({
               : "กลับมาอยู่ในรายการที่ต้องติดตาม"
         }
         confirmLabel="เปลี่ยนสถานะ"
-        onConfirm={() => {
-          if (pick === "ปิดงาน") markLeadWon(code, "เปลี่ยนสถานะเป็นปิดงานเอง");
-          if (pick === "ติดราคา") markLeadQuoted(code, "เปลี่ยนสถานะเป็นติดราคาเอง");
-          if (pick === "รอนัดหมาย") reopenLead(code);
+        busy={busy}
+        error={err}
+        onConfirm={async () => {
+          if (busy) return;
+          setBusy(true);
+          setErr("");
+          const why =
+            pick === "ปิดงาน"
+              ? await markLeadWon(code, "เปลี่ยนสถานะเป็นปิดงานเอง")
+              : pick === "ติดราคา"
+                ? await markLeadQuoted(code, "เปลี่ยนสถานะเป็นติดราคาเอง")
+                : pick === "รอนัดหมาย"
+                  ? await reopenLead(code)
+                  : "";
+          setBusy(false);
+          /* บันทึกไม่สำเร็จ — กล่องยังเปิด ขึ้นเหตุผล ไม่เปลี่ยนสถานะเงียบ ๆ */
+          if (why) {
+            setErr(why);
+            return;
+          }
           setPick(null);
         }}
-        onCancel={() => setPick(null)}
+        onCancel={() => {
+          if (busy) return;
+          setErr("");
+          setPick(null);
+        }}
       />
     </>
   );
