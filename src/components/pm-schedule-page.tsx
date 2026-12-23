@@ -114,9 +114,17 @@ export function PmSchedulePage({ sales = false }: { sales?: boolean }) {
   /* ใบที่ยกเลิกแล้วและคนที่แก้ไม่ได้ เปิดได้แค่ดู จึงเก็บคนละตัวกับกล่องแก้ไข */
   const [viewing, setViewing] = useState<PmEvent | null>(null);
 
-  /** กดที่นัดหนึ่งใบ — ใบที่ยังใช้งานอยู่เปิดแก้ไข ใบที่ยกเลิกแล้วเปิดดูประวัติ */
+  /*
+   * แก้/ยกเลิกได้เฉพาะนัดที่ตัวเองตั้ง — นัดที่ GM ตั้งเปิดได้แค่ดู (PRJ-P32)
+   * ฐานข้อมูล (round406) กันไว้อยู่แล้วว่า PM แก้นัดของ GM ไม่ได้ ถ้าหน้าจอยังเปิดกล่องแก้ให้
+   * กดบันทึกแล้วกล่องจะปิดเหมือนสำเร็จทั้งที่ไม่สำเร็จ · ตารางฝ่ายขายแก้เฉพาะนัดของฝ่ายขาย
+   * ใบเก่าที่ไม่มี by ถือว่า PM ตั้ง (ตามนิยามของ PmEvent)
+   */
+  const canEditEvent = (e: PmEvent) => canEdit && (sales ? e.by === "sales" : e.by !== "gm");
+
+  /** กดที่นัดหนึ่งใบ — ใบที่ตัวเองตั้งและยังไม่ยกเลิกเปิดแก้ไข นอกนั้นเปิดดูประวัติ */
   function openEvent(e: PmEvent) {
-    if (canEdit && !e.cancel) setEditing({ date: e.date, event: e });
+    if (canEditEvent(e) && !e.cancel) setEditing({ date: e.date, event: e });
     else setViewing(e);
   }
 
