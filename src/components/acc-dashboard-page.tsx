@@ -64,9 +64,11 @@ export function AccDashboardPage() {
   const billed = acc.invoices
     .filter((v) => inRange(v.issue) && invoiceStatus(acc, v) !== "cancelled")
     .reduce((a, v) => a + v.total, 0);
+  /* ยอดรับชำระต้องคิดฐานเดียวกับยอดวางบิล (ยอดสุทธิหลังหักภาษี ณ ที่จ่าย) ไม่ใช่บวกภาษีหักกลับเข้าไป
+     ไม่งั้นเปอร์เซ็นต์รับชำระทะลุ 100% ได้ (ACC-P19) — เงินที่รับจริงคือ p.received */
   const got = acc.payments
     .filter((p) => inRange(p.date))
-    .reduce((a, p) => a + p.received + p.wht, 0);
+    .reduce((a, p) => a + p.received, 0);
   /* ลูกหนี้อ่านจาก awaitingReceipt ชุดเดียวกับหน้าใบเสร็จ หน้าวางบิล และกระดิ่ง ตัวเลขจะได้ตรงกันทุกที่ */
   const openInv = awaitingReceipt(acc);
   const late = openInv.filter((v) => daysBetween(v.due, today) > 0);
@@ -160,7 +162,8 @@ export function AccDashboardPage() {
             .slice(0, 4)
             .map((r) => ({
               key: r.no,
-              title: `${r.cus} · ${baht(r.base + r.vatAmount)} บาท`,
+              /* เงินที่รับจริงบนใบเสร็จ = r.total ไม่ใช่ยอดก่อนหักภาษี ณ ที่จ่าย (ACC-P19) */
+              title: `${r.cus} · ${baht(r.total)} บาท`,
               meta: `${thaiDate(r.date)} · ${r.no}`,
               metaTint: "grey" as const,
             }))}
@@ -383,7 +386,7 @@ function RecentReceipts({ acc }: { acc: ReturnType<typeof useAcc> }) {
               </span>
               <span className="min-w-0 flex-1">
               <b className="block truncate text-[13px] font-semibold">
-                {r.cus} · <span className="num">{baht(r.base + r.vatAmount)}</span> บาท
+                {r.cus} · <span className="num">{baht(r.total)}</span> บาท
               </b>
               <em className="num block truncate text-[11.5px] text-muted-foreground not-italic">
                 {thaiDate(r.date)} · {r.no}
