@@ -86,8 +86,18 @@ function Body() {
   const me = useProfile();
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState(false);
+  /* งานที่กำหนดส่งก่อนวันเริ่มโปรเจค — ฐานข้อมูลไม่รับ ต้องกันตั้งแต่ฟอร์มและบอกให้ชัดว่าใบไหน (PRJ-P13) */
+  const earlyTask = project.start
+    ? project.phases.flatMap((ph) => ph.tasks).find((t) => t.due && t.due < project.start)
+    : undefined;
   /* ต้องมีชื่อโปรเจคกับงานอย่างน้อยหนึ่งงาน ไม่งั้นเปิดไปก็เป็นโปรเจคเปล่า */
-  const missing = !project.name.trim() ? "ตั้งชื่อโปรเจคก่อน" : count.tasks === 0 ? "เพิ่มงานอย่างน้อยหนึ่งงานก่อน" : "";
+  const missing = !project.name.trim()
+    ? "ตั้งชื่อโปรเจคก่อน"
+    : count.tasks === 0
+      ? "เพิ่มงานอย่างน้อยหนึ่งงานก่อน"
+      : earlyTask
+        ? `งาน “${earlyTask.name.trim() || "งาน"}” กำหนดส่งก่อนวันเริ่มโปรเจค — แก้วันกำหนดเสร็จให้ไม่ก่อน ${thaiDate(project.start)}`
+        : "";
 
   async function openProject() {
     if (missing || opening) return;
@@ -214,7 +224,7 @@ function Body() {
             )}
 
             {project.phases.map((phase, i) => (
-              <PhaseCard key={phase.id} phase={phase} index={i} onChange={touch} />
+              <PhaseCard key={phase.id} phase={phase} index={i} minDue={project.start} onChange={touch} />
             ))}
 
             {project.phases.length === 0 ? (
@@ -330,7 +340,7 @@ function Body() {
 }
 
 /** เฟสหนึ่งเฟสพร้อมงานย่อย — ชื่อเฟสและชื่องานพิมพ์ทับได้เลย */
-function PhaseCard({ phase, index, onChange }: { phase: NewPhase; index: number; onChange: () => void }) {
+function PhaseCard({ phase, index, minDue, onChange }: { phase: NewPhase; index: number; minDue?: string; onChange: () => void }) {
   const [adding, setAdding] = useState("");
   const done = phase.tasks.filter((t) => t.done).length;
 
@@ -406,6 +416,8 @@ function PhaseCard({ phase, index, onChange }: { phase: NewPhase; index: number;
             <input
               type="date"
               value={task.due}
+              /* ห้ามเลือกวันก่อนวันเริ่มโปรเจค — ฐานข้อมูลไม่รับงานที่ส่งก่อนเริ่ม (PRJ-P13) */
+              min={minDue || undefined}
               onChange={(e) => {
                 patchTask(phase.id, task.id, { due: e.target.value });
                 onChange();
