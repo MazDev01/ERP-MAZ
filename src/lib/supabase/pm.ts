@@ -48,6 +48,7 @@ type ProjectRow = {
   id: string;
   pj: string;
   deal_id: string | null;
+  customer_id: string | null;
   service: string;
   name: string;
   cus: string;
@@ -155,7 +156,7 @@ export const EMPTY_PM: PmData = {
 /* ช่อง net อ่านตรง ๆ ไม่ได้แล้ว — ขอยอดผ่าน project_money()/inbox_money() ที่ไม่คืนอะไร
    ให้ผู้จัดการทั่วไป เพราะข้อกำหนดบอกว่าไม่เห็นเงินของบริษัท (รอบที่ 119) */
 const PROJECT_COLS =
-  "id, pj, deal_id, service, name, cus, quo, scope, pm, start_on, due, status," +
+  "id, pj, deal_id, customer_id, service, name, cus, quo, scope, pm, start_on, due, status," +
   " cancel_at, cancel_by, cancel_why, work_cap, cap_at, cap_why, tone, phases, source, updated," +
   " deals(no), invoices(no)";
 
@@ -322,6 +323,8 @@ export async function fetchPm(): Promise<PmData> {
     service: r.service,
     name: r.name || undefined,
     cus: r.cus,
+    /* โปรเจคที่ยังไม่ผูกลูกค้า แจ้งบัญชีไม่ได้ (เซิร์ฟเวอร์เช็ก customer_id) — ซ่อนปุ่มแจ้งบัญชี */
+    hasCustomer: r.customer_id != null,
     quo: r.quo,
     net: projMoney.get(r.id) ?? 0,
     scope: r.scope,

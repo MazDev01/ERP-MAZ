@@ -584,6 +584,8 @@ export type Project = {
   /** ชื่อโปรเจค — PM ตั้งตอนรับงานและแก้เองได้ (PM-BR-03) · ว่างใช้ชื่อลูกค้า (ผู้ใช้สั่ง 5 ต.ค. 2569) */
   name?: string;
   cus: string;
+  /** โปรเจคผูกกับลูกค้าแล้วหรือยัง — ยังไม่ผูกจะแจ้งบัญชีต่อบริการไม่ได้ (undefined = มี เช่นข้อมูลเดโม) */
+  hasCustomer?: boolean;
   quo: string;
   net: number;
   scope: string;

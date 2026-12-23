@@ -333,7 +333,7 @@ function Detail({ project }: { project: Project }) {
         </div>
         <aside className="min-w-0 space-y-5">
           {/* ต่อบริการเดิม — ลูกค้าติดต่อ PM เอง แจ้งบัญชีออกเอกสารได้เลย (รอบที่ 139) */}
-          <PmBillingAsk pj={project.pj} service={project.service} readOnly={ro} />
+          <PmBillingAsk pj={project.pj} service={project.service} hasCustomer={project.hasCustomer !== false} readOnly={ro} />
           <SalesDocs project={project} />
           <RecentFiles project={project} />
           <RecentActs project={project} />
