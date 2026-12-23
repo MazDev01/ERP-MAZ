@@ -37,6 +37,15 @@ function billDate(v: unknown) {
 
 const EMPTY: BillDraft = { vendor: "", taxId: "", date: "", no: "", base: 0, vat: 0, total: 0, got: [] };
 
+/* ลิงก์ไปหน้าออกหนังสือรับรอง 50 ทวิ พร้อมเติมชื่อผู้ขาย เลขผู้เสียภาษี และยอดจากร่างบิล (ACC-P23) */
+function certHref(draft: Partial<BillDraft>) {
+  const q = new URLSearchParams({ type: "juristic" });
+  if (draft.vendor) q.set("name", draft.vendor);
+  if (draft.taxId) q.set("tax", draft.taxId);
+  if (draft.base) q.set("base", String(draft.base));
+  return `/acc/wht/cert?${q.toString()}`;
+}
+
 const SAY: Record<string, string> = {
   no_keys: "ยังไม่ได้ต่อบริการอ่านรูปบิล — วางข้อความจากบิลลงช่องด้านล่างแทนได้",
   ocr_refused: "บริการอ่านบิลไม่ตอบ ลองใหม่หรือวางข้อความเอง",
@@ -183,8 +192,8 @@ function ReviewRow({ scan, onDone }: { scan: BillScan; onDone: (msg: string) => 
   return (
     <>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {/* ออกเอกสารจริงที่หน้าแบบ 50 ทวิ แล้วค่อยกลับมาผูกเลข */}
-        <Link href="/acc/wht/cert?type=juristic" className="btn glass-thin btn-mini">
+        {/* ออกเอกสารจริงที่หน้าแบบ 50 ทวิ แล้วค่อยกลับมาผูกเลข — เติมข้อมูลจากร่างบิลให้บัญชีตรวจแก้ (ACC-P23) */}
+        <Link href={certHref(scan.draft)} className="btn glass-thin btn-mini">
           ออกหนังสือรับรอง
         </Link>
         <button type="button" className="btn glass-thin btn-mini" onClick={() => { setErr(""); setMode("import"); }}>
