@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { branchLabel, HEAD_OFFICE, isJuristicBuyer, type Customer } from "@/lib/crm-data";
+import { branchLabel, BUYER_TYPE, HEAD_OFFICE, isJuristicBuyer, type BuyerType, type Customer } from "@/lib/crm-data";
 import { PencilIcon } from "./icons";
 import { useAddOption } from "./add-option";
 
 type Editable = Pick<
   Customer,
-  "name" | "contact" | "phone" | "email" | "source" | "taxId" | "address"
+  "name" | "contact" | "phone" | "email" | "source" | "taxId" | "address" | "type"
 > & {
   /* สามช่องของใบกำกับภาษี — ของเก่าไม่มี เก็บเป็นค่าว่างไว้ก่อน */
   legalName: string;
@@ -21,12 +21,14 @@ const FIELDS: {
   placeholder: string;
   wide?: boolean;
   num?: boolean;
-  kind?: "select" | "text" | "branch";
+  kind?: "select" | "text" | "branch" | "buyer";
   /** เฉพาะลูกค้านิติบุคคล — บุคคลธรรมดาไม่มีชื่อจดทะเบียนและไม่มีสาขา */
   juristic?: boolean;
 }[] = [
   /* แก้ชื่อผู้สนใจที่กรอกผิดได้ (รายงานปัญหา SAL-P07) */
   { key: "name", label: "ชื่อผู้สนใจ / บริษัท", placeholder: "ยังไม่ได้กรอก", wide: true },
+  /* แก้ประเภทผู้ซื้อที่เลือกผิดได้ ตราบที่ยังไม่มีใบเสนอราคา (รายงานปัญหา SAL-P07) */
+  { key: "type", label: "ประเภทผู้ซื้อ", placeholder: "—", kind: "buyer" },
   { key: "contact", label: "ผู้ติดต่อ", placeholder: "ยังไม่ได้กรอก" },
   { key: "phone", label: "เบอร์โทรศัพท์", placeholder: "ยังไม่ได้กรอก", num: true },
   { key: "email", label: "อีเมล", placeholder: "ยังไม่ได้กรอก" },
@@ -82,17 +84,22 @@ export function ProfileFacts({
   customer,
   sources,
   onSave,
+  /* มีใบเสนอราคา/ดีลแล้ว — ห้ามแก้ประเภทผู้ซื้อ ไม่งั้นเอกสารการเงินที่ออกไปแล้วจะไม่ตรง (SAL-P07) */
+  lockType = false,
 }: {
   customer: Customer;
   sources: string[];
   onSave: (patch: Partial<Editable>) => Promise<string> | string | void;
+  lockType?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   /* ฐานข้อมูลไม่รับการแก้ไข ต้องค้างฟอร์มไว้แล้วบอกเหตุ (รายงานปัญหา SAL-P05) */
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState("");
   const [draft, setDraft] = useState<Editable>(() => pick(customer));
-  const fields = FIELDS.filter((f) => !f.juristic || isJuristicBuyer(customer.type));
+  /* ช่องนิติบุคคลตามประเภทที่กำลังแก้ ไม่ใช่ค่าเดิม — เปลี่ยนเป็นบุคคลธรรมดาแล้วช่องจดทะเบียนต้องหายทันที */
+  const shownType = editing ? draft.type : customer.type;
+  const fields = FIELDS.filter((f) => !f.juristic || isJuristicBuyer(shownType));
   const addSource = useAddOption({ list: "leadSource" }, (v) => setDraft((d) => ({ ...d, source: v })));
   /* รายการที่เพิ่งเพิ่มจากตรงนี้ ยังไม่อยู่ใน props ที่หน้าแม่ส่งมา — ต่อท้ายให้เห็นทันที */
   const sourceList = draft.source && !sources.includes(draft.source) ? [...sources, draft.source] : sources;
@@ -115,7 +122,10 @@ export function ProfileFacts({
     }
     setBusy(true);
     setFailed("");
-    const why = (await onSave({ ...draft, name: draft.name.trim(), phone: formatPhone(draft.phone) })) || "";
+    const patch: Partial<Editable> = { ...draft, name: draft.name.trim(), phone: formatPhone(draft.phone) };
+    /* มีใบเสนอราคาแล้วห้ามแตะประเภทผู้ซื้อ — ช่องเป็นอ่านอย่างเดียวอยู่แล้ว ตัดออกอีกชั้นกันพลาด */
+    if (lockType) delete patch.type;
+    const why = (await onSave(patch)) || "";
     setBusy(false);
     if (why) {
       setFailed(why);
@@ -147,7 +157,29 @@ export function ProfileFacts({
             <dt className="text-[11.5px] text-muted-foreground">{f.label}</dt>
             <dd className="mt-[3px]">
               {editing ? (
-                f.kind === "branch" ? (
+                f.kind === "buyer" ? (
+                  lockType ? (
+                    <span className="block text-sm font-medium break-words">
+                      {BUYER_TYPE[draft.type]}
+                      <span className="mt-0.5 block text-[11.5px] font-normal text-muted-foreground">
+                        มีใบเสนอราคาแล้ว เปลี่ยนประเภทผู้ซื้อไม่ได้
+                      </span>
+                    </span>
+                  ) : (
+                    <select
+                      value={draft.type}
+                      aria-label={f.label}
+                      onChange={(e) => setDraft((d) => ({ ...d, type: e.target.value as BuyerType }))}
+                      className="field-control h-9 cursor-pointer text-[13.5px]"
+                    >
+                      {(Object.keys(BUYER_TYPE) as BuyerType[]).map((t) => (
+                        <option key={t} value={t}>
+                          {BUYER_TYPE[t]}
+                        </option>
+                      ))}
+                    </select>
+                  )
+                ) : f.kind === "branch" ? (
                   <BranchInput
                     value={draft.branch}
                     onChange={(v) => setDraft((d) => ({ ...d, branch: v }))}
@@ -247,12 +279,14 @@ export function ProfileFacts({
 /** ค่าที่โชว์ตอนไม่ได้แก้ไข — สาขาโชว์เป็นคำที่พิมพ์บนเอกสารจริง ไม่ใช่รหัสห้าหลัก */
 function shown(c: Customer, key: keyof Editable) {
   if (key === "branch") return branchLabel(c.branch ?? "");
+  if (key === "type") return BUYER_TYPE[c.type];
   return c[key] ?? "";
 }
 
 function pick(c: Customer): Editable {
   return {
     name: c.name,
+    type: c.type,
     contact: c.contact,
     phone: c.phone,
     email: c.email,

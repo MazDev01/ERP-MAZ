@@ -326,6 +326,8 @@ export function LeadDetailPage({ code }: { code: string }) {
                 customer={customer}
                 sources={optionsOf("leadSource")}
                 onSave={(patch) => updateCustomer(code, patch)}
+                /* มีใบเสนอราคาหรือดีลแล้ว ล็อกประเภทผู้ซื้อ — เอกสารการเงินอ้างค่านี้ไปแล้ว (SAL-P07) */
+                lockType={quotes.length > 0 || deals.length > 0}
               />
             </div>
           </section>
