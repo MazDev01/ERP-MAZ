@@ -359,17 +359,19 @@ export function invoiceOf(s: AccState, deal: string, seq: number) {
   return s.invoices.find((v) => v.deal === deal && v.seq === seq) ?? null;
 }
 
-/** สถานะของงวด — คิดจากใบแจ้งหนี้และใบเสร็จเสมอ ไม่เก็บซ้ำในตัวงวด (มีใบเสร็จ = ชำระแล้ว) */
+/** สถานะของงวด — คิดจากใบแจ้งหนี้ ใบเสร็จ และการรับเงินเสมอ ไม่เก็บซ้ำในตัวงวด */
 export function seqStatus(s: AccState, deal: string, seq: number) {
   const v = invoiceOf(s, deal, seq);
   if (!v) return "pending" as const;
   /*
-   * ปิดงวดได้ต้อง "มีใบเสร็จ" ของใบนั้นจริง ไม่ใช่แค่ยอดค้างเป็นศูนย์ (AC-BR-04)
-   * ชำระบางส่วนหรือใบที่ถูกยกเลิกยังไม่ถือว่าปิดงวด งวดถัดไปจึงยังวางบิลไม่ได้
+   * ปิดงวดเมื่อรับเงินครบ (ยอดค้างเป็นศูนย์) และมีการรับเงินจริง — ไม่ว่าจะออกใบเสร็จ
+   * หรือรับแบบ "รับชำระ (ไม่ออกใบเสร็จ)" สำหรับงานบุคคลกับบุคคล (รอบที่ 123 ฐานข้อมูล
+   * ยอมให้งวดถัดไปอยู่แล้ว · หน้าจอเดิมบังคับต้องมีใบเสร็จ งวดที่รับเงินสดจึงค้างถาวร ACC-P01)
+   * ชำระบางส่วน (ยอดค้าง > 0) หรือใบที่ถูกยกเลิกยังไม่ถือว่าปิดงวด
    */
-  return invoiceStatus(s, v) === "paid" && receiptsOf(s, v.no, v.seq).length > 0
-    ? ("paid" as const)
-    : ("invoiced" as const);
+  const paid = invoiceStatus(s, v) === "paid"
+    && (receiptsOf(s, v.no, v.seq).length > 0 || paymentOf(s, v.no, v.seq) !== null);
+  return paid ? ("paid" as const) : ("invoiced" as const);
 }
 
 /**
