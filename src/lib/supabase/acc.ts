@@ -513,41 +513,21 @@ export async function sbIssueReceipt(input: {
 }): Promise<AccWrite> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
-  const id = await invoiceIdOf(input.invoiceNo, input.seq);
-  if (!id) return { ok: false, reason: "not_found" };
-
-  const pay = await sb
-    .from("payments")
-    .insert({
-      invoice_id: id,
-      on_date: input.date,
-      received: input.received,
-      wht: input.wht,
-      cert_received: input.certReceived,
-      created_by: myId(),
-    })
-    .select("id")
-    .single();
-  if (pay.error) return { ok: false, reason: why(pay.error.message) };
-
-  const rc = await sb
-    .from("receipts")
-    .insert({
-      invoice_id: id,
-      payment_id: (pay.data as { id: string }).id,
-      on_date: input.date,
-      base: input.base,
-      vat_amount: input.vatAmount,
-      wht: input.wht,
-      total: input.received,
-      cert_received: input.certReceived,
-      vat_doc: input.vatDoc,
-      created_by: myId(),
-    })
-    .select("no")
-    .single();
-  if (rc.error) return { ok: false, reason: why(rc.error.message) };
-  return { ok: true, no: (rc.data as { no: string }).no };
+  /* บันทึกรับเงิน + ใบเสร็จในธุรกรรมเดียว — ล้มขั้นใดขั้นหนึ่งถอยทั้งคู่ ไม่เหลือรับเงินกำพร้า (ACC-P26) */
+  const got = await sb.rpc("issue_receipt", {
+    p_invoice_no: input.invoiceNo,
+    p_seq: input.seq,
+    p_date: input.date,
+    p_received: input.received,
+    p_wht: input.wht,
+    p_base: input.base,
+    p_vat_amount: input.vatAmount,
+    p_cert_received: input.certReceived,
+    p_vat_doc: input.vatDoc,
+  });
+  if (got.error) return { ok: false, reason: why(got.error.message) };
+  const out = got.data as { ok?: boolean; reason?: string; no?: string } | null;
+  return out?.ok ? { ok: true, no: out.no } : { ok: false, reason: out?.reason ?? "unknown" };
 }
 
 /**
