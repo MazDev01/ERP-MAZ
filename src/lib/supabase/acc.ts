@@ -22,6 +22,11 @@ type DealRow = {
   no: string;
   scope: string;
   acc_seen: boolean;
+  status: string;
+  cancel_at: string | null;
+  cancel_by: string;
+  cancel_why: string;
+  cancel_note: string;
   customers: { name: string } | null;
   quotations:
     | {
@@ -146,10 +151,13 @@ export async function fetchAccBilling(): Promise<AccBilling> {
   const got = await sb
     .from("deals")
     .select(
-      "id, no, scope, acc_seen, customers(name)," +
+      "id, no, scope, acc_seen, status, cancel_at, cancel_by, cancel_why, cancel_note," +
+        " customers(name)," +
         " quotations(no, issued, issuer, buyer_type, amount, discount, wht, wht_pct)",
     )
-    .eq("status", "ปิดการขาย")
+    /* โหลดดีลที่ยกเลิกด้วย (ACC-P04) — ใบแจ้งหนี้/ใบเสร็จของดีลนั้นจะได้ยังมีชื่อลูกค้า
+       และเลขใบเสนอราคา · รายการ "รอวางบิล" กรองดีลที่ cancelled ออกเองอยู่แล้ว */
+    .in("status", ["ปิดการขาย", "ยกเลิก"])
     .order("no", { ascending: false });
   if (got.error) return EMPTY_BILLING;
   const dealRows = (got.data ?? []) as unknown as DealRow[];
@@ -242,6 +250,9 @@ export async function fetchAccBilling(): Promise<AccBilling> {
       scope: d.scope,
       plan: planByDeal[d.id] ?? [],
       accSeen: d.acc_seen,
+      cancelled: d.cancel_at
+        ? { at: d.cancel_at, by: d.cancel_by, why: d.cancel_why, note: d.cancel_note || undefined }
+        : undefined,
     };
   });
 
