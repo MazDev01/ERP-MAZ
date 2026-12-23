@@ -1036,17 +1036,19 @@ export async function cancelDeal(
   c: DealCancel,
 ): Promise<{ ok: boolean; paid: number; capped: boolean }> {
   if (live) {
-    const res = await sbCancelDeal(no, c.why, c.by);
+    const res = await sbCancelDeal(no, c.why, c.by, c.note ?? "");
     refreshParties();
     return { ok: res.ok, paid: res.ok ? (res.paid ?? 0) : 0, capped: res.ok ? Boolean(res.capped) : false };
   }
+  /* โหมดไม่มีฐานข้อมูล — ลงชื่อคนที่กดจริงเหมือนฝั่ง my_name() ไม่ใช่ชื่อฝ่าย (SAL-P20) */
+  const stamped: DealCancel = { ...c, by: currentProfile().name || c.by };
   store.update((s) => {
     const deal = s.deals.find((d) => d.no === no && d.status === "ปิดการขาย");
     if (!deal) return s;
     const next: CrmState = {
       ...s,
       deals: s.deals.map((d) =>
-        d.no === no ? { ...d, status: "ยกเลิก" as const, lostReason: c.why, cancelled: c } : d,
+        d.no === no ? { ...d, status: "ยกเลิก" as const, lostReason: c.why, cancelled: stamped } : d,
       ),
     };
     /*

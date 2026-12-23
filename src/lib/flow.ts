@@ -113,7 +113,7 @@ export async function cancelDealFlow(
   if (!reason || !deal || deal.status !== "ปิดการขาย") return { ok: false };
   /* กันอีกชั้น — กดจากหน้าของฝ่ายที่ไม่มีสิทธิ์ตามกติกาไม่ได้ */
   if (dealCanceller(accSnapshot(), dealNo) !== by) return { ok: false };
-  const c = { at: bkkStamp(), by, why: reason };
+  const c = { at: bkkStamp(), by, why: reason, note: note.trim() };
   /* ยอดที่จ่ายมาแล้วอ่านก่อน — ฝั่งบัญชียกเลิกใบที่ยังค้างทันทีหลังจากนี้ */
   const localPaid = dealPaidAmount(accSnapshot(), dealNo);
   const res = await cancelDeal(dealNo, c);

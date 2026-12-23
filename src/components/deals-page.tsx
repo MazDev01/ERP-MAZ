@@ -534,6 +534,11 @@ function SubCard({ deal: d }: { deal: Deal }) {
           <div className="col-span-2">
             <Cx k="เหตุผล" v={d.cancelled?.why || d.lostReason || "—"} />
           </div>
+          {d.cancelled?.note ? (
+            <div className="col-span-2">
+              <Cx k="บันทึกเพิ่มเติม" v={d.cancelled.note} />
+            </div>
+          ) : null}
         </dl>
       )}
       {cons.length > 0 && (
@@ -588,6 +593,7 @@ function SubRow({ deal: d }: { deal: Deal }) {
             </>
           )}
           <Cx k="เหตุผล" v={d.cancelled?.why || d.lostReason || "—"} />
+          {d.cancelled?.note ? <Cx k="บันทึกเพิ่มเติม" v={d.cancelled.note} /> : null}
         </dl>
       )}
       {cons.length > 0 && (
