@@ -99,10 +99,10 @@ export function invoiceDocNoOf(quotationNo: string) {
   return `INV${quotationNo.replace(/^[A-Za-z]+/, "")}`;
 }
 
-/** ใบเสร็จ {พ.ศ.}{เดือน}-{NNN} เช่น 256911-001 */
-export function receiptDocNo(existing: string[]) {
-  const now = bkkNow();
-  const head = `${now.getFullYear() + 543}${pad2(now.getMonth() + 1)}-`;
+/** ใบเสร็จ {พ.ศ.}{เดือน}-{NNN} เช่น 256911-001 — เดือนอิงวันที่ออกใบ (on_date) ไม่ใช่วันที่กด (ACC-P07) */
+export function receiptDocNo(existing: string[], onDate?: string) {
+  const d = onDate ? parseIsoDate(onDate) : bkkNow();
+  const head = `${d.getFullYear() + 543}${pad2(d.getMonth() + 1)}-`;
   const max = existing
     .filter((n) => n.startsWith(head))
     .reduce((m, n) => Math.max(m, Number(n.slice(head.length)) || 0), 0);

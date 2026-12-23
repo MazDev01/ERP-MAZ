@@ -167,7 +167,8 @@ try {
     "next_month_no(text,text,integer)",
     "next_sales_no(text,text)",
     "next_quotation_no()",
-    "next_receipt_no()",
+    /* รอบ 470 — ออกเลขใบเสร็จตามเดือนของวันที่ออกใบ (ACC-P07) ยังเป็นฟังก์ชันฝั่งเซิร์ฟเวอร์ */
+    "next_receipt_no(date)",
     "next_lead_code()",
     "leave_balance(uuid,text,integer)",
     "worked_days_of(uuid,date,date)",
