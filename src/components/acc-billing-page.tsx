@@ -29,7 +29,6 @@ import {
   issueInvoice,
   logCollection,
   markDealsSeen,
-  receiptOf,
   receiptsOf,
   savePlan,
   seqLocked,
@@ -121,6 +120,17 @@ export function AccBillingPage() {
   const [collecting, setCollecting] = useState<Invoice | null>(null);
   /* จุดแดงที่แท็บใบแจ้งหนี้หลังออกใบใหม่ — หายเมื่อเปิดแท็บนั้น */
   const [invDot, setInvDot] = useState(false);
+  /* ข้อความสั้นหลังออกใบเสร็จ/รับชำระสำเร็จบนมือถือ — หายเองใน 3 วินาที (ACC-P27) */
+  const [okMsg, setOkMsg] = useState("");
+  const okTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashOk = (m: string) => {
+    setOkMsg(m);
+    if (okTimer.current) clearTimeout(okTimer.current);
+    okTimer.current = setTimeout(() => setOkMsg(""), 3000);
+  };
+  useEffect(() => () => {
+    if (okTimer.current) clearTimeout(okTimer.current);
+  }, []);
   const today = todayIso();
 
   /* หน้าถูกเปิดค้างอยู่แล้ว กดลิงก์ ?find= ใบใหม่มา — Next ใช้คอมโพเนนต์เดิม useState ไม่รันซ้ำ
@@ -236,6 +246,7 @@ export function AccBillingPage() {
     if (!window.confirm(msg)) return;
     void issueReceiptFlow(v.no, v.seq, today, got, wht).then((no) => {
       if (!no) window.alert(RECEIVE_FAILED);
+      else flashOk(`ออกใบเสร็จของ ${v.no} แล้ว`);
     });
   }
 
@@ -262,6 +273,7 @@ export function AccBillingPage() {
     if (!window.confirm(msg)) return;
     void recordPaymentFlow(v.no, v.seq, today, got, wht).then((ok) => {
       if (!ok) window.alert(RECEIVE_FAILED);
+      else flashOk(`บันทึกรับชำระของ ${v.no} แล้ว`);
     });
   }
 
@@ -577,6 +589,12 @@ export function AccBillingPage() {
                 <CloseIcon className="size-3.5" strokeWidth={2.6} />
               </button>
             </span>
+          </div>
+        )}
+
+        {okMsg && (
+          <div className="mt-2.5 rounded-[12px] bg-[var(--success-soft)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--success)]">
+            {okMsg}
           </div>
         )}
 
@@ -1100,7 +1118,8 @@ function PhoneSeq({
   const router = useRouter();
   const pending = seqStatus(acc, deal.no, p.seq) === "pending";
   const inv = pending ? null : invoiceOf(acc, deal.no, p.seq);
-  const rc = inv ? receiptOf(acc, inv.no, inv.seq) : null;
+  /* เปิดใบเสร็จได้ทุกใบของงวด ไม่ใช่แค่ใบแรก — งวดที่ทยอยจ่ายมีหลายใบ (ACC-P27) */
+  const rcs = inv ? receiptsOf(acc, inv.no, inv.seq) : [];
   const owed = inv ? invoiceDue(inv) > 0 && invoiceStatus(acc, inv) !== "cancelled" : false;
   const docBtn =
     "inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] text-[12.5px] font-semibold";
@@ -1169,15 +1188,18 @@ function PhoneSeq({
                     รับชำระ (ไม่ออกใบเสร็จ)
                   </button>
                 </>
-              ) : rc ? (
-                <button
-                  type="button"
-                  className={`${docBtn} border border-[#E6DADD] bg-white text-[#2A1F22]`}
-                  onClick={() => router.push(receiptHref(rc.no))}
-                >
-                  <DownloadIcon className="size-[15px]" strokeWidth={2.2} />
-                  ใบเสร็จ
-                </button>
+              ) : rcs.length > 0 ? (
+                rcs.map((rc) => (
+                  <button
+                    key={rc.no}
+                    type="button"
+                    className={`${docBtn} border border-[#E6DADD] bg-white text-[#2A1F22]`}
+                    onClick={() => router.push(receiptHref(rc.no))}
+                  >
+                    <DownloadIcon className="size-[15px]" strokeWidth={2.2} />
+                    {rcs.length > 1 ? <span className="num">{rc.no}</span> : "ใบเสร็จ"}
+                  </button>
+                ))
               ) : null}
             </div>
           </div>
