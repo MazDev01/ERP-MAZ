@@ -32,10 +32,13 @@ const KINDS: BillKind[] = ["quotation", "invoice"];
 export function PmBillingAsk({
   pj,
   service,
+  hasCustomer = true,
   readOnly,
 }: {
   pj: string;
   service: string;
+  /** โปรเจคผูกกับลูกค้าแล้วหรือยัง — ยังไม่ผูกจะแจ้งบัญชีไม่ได้ จึงไม่แสดงปุ่ม */
+  hasCustomer?: boolean;
   /** GM เปิดหน้าของ PM แบบดูอย่างเดียว */
   readOnly?: boolean;
 }) {
@@ -65,7 +68,7 @@ export function PmBillingAsk({
     <section className="glass rounded-[15px] px-5 py-[18px] max-sm:px-4 max-sm:py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[15px] font-bold">ต่อบริการเดิม</h2>
-        {!readOnly && (
+        {!readOnly && hasCustomer && (
           <button
             type="button"
             className="btn glass-thin btn-mini"
@@ -78,10 +81,17 @@ export function PmBillingAsk({
           </button>
         )}
       </div>
-      <p className="mt-1 text-[12.5px] text-muted-foreground">
-        ลูกค้าติดต่อมาต่อบริการเอง แจ้งบัญชีออกใบเสนอราคาหรือใบแจ้งหนี้ได้เลย ไม่ต้องเปิดผู้สนใจใหม่ ·
-        งานที่ลูกค้าซื้อต่อจะเป็นโปรเจคใหม่
-      </p>
+      {hasCustomer ? (
+        <p className="mt-1 text-[12.5px] text-muted-foreground">
+          ลูกค้าติดต่อมาต่อบริการเอง แจ้งบัญชีออกใบเสนอราคาหรือใบแจ้งหนี้ได้เลย ไม่ต้องเปิดผู้สนใจใหม่ ·
+          งานที่ลูกค้าซื้อต่อจะเป็นโปรเจคใหม่
+        </p>
+      ) : (
+        <p className="mt-1 text-[12.5px] text-muted-foreground">
+          โปรเจคนี้ยังไม่ผูกกับลูกค้า จึงยังแจ้งบัญชีต่อบริการไม่ได้ ·
+          โปรเจคที่มาจากดีลฝ่ายขายหรือใบเสนอราคาของบัญชีจะผูกลูกค้าให้อัตโนมัติ
+        </p>
+      )}
 
       {msg && <p className="mt-2 text-[12.5px] font-semibold text-primary">{msg}</p>}
 
