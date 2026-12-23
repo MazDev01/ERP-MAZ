@@ -99,6 +99,8 @@ export function AccInvoiceView({ no, seq }: { no: string; seq?: number }) {
         note={`ครบกำหนดชำระ ${longDate(v.due)}`}
         info={info}
         buyer={buyer}
+        /* ผู้ออกไม่จด VAT ใบแจ้งหนี้ไม่ใช่เอกสารภาษี ไม่ต้องเตือนข้อมูลผู้ซื้อ (ACC-P02) */
+        vatDoc={deal?.vat ?? true}
         fallbackName={v.cus}
         lines={[
           `ค่าบริการตามใบเสนอราคา ${deal?.quo}`,
@@ -156,6 +158,7 @@ export function AccReceiptView({ no }: { no: string }) {
         note={`อ้างอิงใบแจ้งหนี้ ${r.inv}`}
         info={info}
         buyer={buyer}
+        vatDoc={r.vat}
         fallbackName={r.cus}
         lines={[`รับชำระค่าบริการตามใบเสนอราคา ${deal?.quo}`, seq]}
         amount={money.base}
@@ -321,6 +324,7 @@ function Paper({
   note,
   info,
   buyer,
+  vatDoc = true,
   fallbackName,
   lines,
   amount,
@@ -336,6 +340,8 @@ function Paper({
   note: string;
   info: ReturnType<typeof issuerInfo>;
   buyer: TaxInvoiceBuyer;
+  /** เอกสารนี้เป็นใบกำกับภาษีไหม — ผู้ออกไม่จด VAT ไม่ต้องเตือนเรื่องข้อมูลผู้ซื้อ (ACC-P02) */
+  vatDoc?: boolean;
   /** ชื่อที่บันทึกไว้ในเอกสาร ใช้เมื่อยังไม่มีชื่อตามหนังสือรับรอง */
   fallbackName: string;
   lines: string[];
@@ -390,7 +396,7 @@ function Paper({
           {buyer.taxId && <p className={`num ${SUB}`}>เลขประจำตัวผู้เสียภาษี : {buyer.taxId}</p>}
           {buyer.address && <p className={SUB}>ที่อยู่ : {buyer.address}</p>}
           {buyer.branch && <p className={SUB}>{buyer.branch}</p>}
-          {buyer.missing.length > 0 && (
+          {vatDoc && buyer.missing.length > 0 && (
             <p className="mt-1.5 rounded border border-[#c03] px-2 py-1.5 text-[11px] leading-[1.6] text-[#c03]">
               ข้อมูลผู้ซื้อไม่ครบ ({buyer.missing.join(" · ")}) — ใช้เป็นใบกำกับภาษีไม่ได้จนกว่าจะแก้ไข
             </p>

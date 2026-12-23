@@ -359,6 +359,16 @@ export function invoiceOf(s: AccState, deal: string, seq: number) {
   return s.invoices.find((v) => v.deal === deal && v.seq === seq) ?? null;
 }
 
+/**
+ * ผู้ออกเอกสารของดีลนี้จด VAT ไหม — ตัดสินว่าใบเสร็จเป็น "ใบกำกับภาษี" หรือ "ใบเสร็จรับเงิน" ธรรมดา
+ * ค่ามาจากผู้ออกใบเสนอราคา (AccDeal.vat) ไม่ใช่ค่าคงที่ ISSUER_VAT (รายงานปัญหา ACC-P02)
+ * หาดีลไม่เจอค่อยตกไปใช้ค่าตั้งต้นเดิม
+ */
+export function dealVat(s: AccState, dealNo: string): boolean {
+  const d = s.deals.find((x) => x.no === dealNo);
+  return d ? d.vat : ISSUER_VAT;
+}
+
 /** สถานะของงวด — คิดจากใบแจ้งหนี้ ใบเสร็จ และการรับเงินเสมอ ไม่เก็บซ้ำในตัวงวด */
 export function seqStatus(s: AccState, deal: string, seq: number) {
   const v = invoiceOf(s, deal, seq);
@@ -616,7 +626,8 @@ export async function issueReceipt(invoiceNo: string, seq: number, date: string,
       vatAmount: round2(paid - base),
       /* หักภาษีไว้ = ยังไม่ได้หนังสือรับรอง จนกว่าลูกค้าจะส่งมา */
       certReceived: tax <= 0,
-      vatDoc: ISSUER_VAT,
+      /* ใบกำกับภาษีเฉพาะเมื่อผู้ออกเอกสารของดีลจด VAT ไม่ใช่ทุกใบ (ACC-P02) */
+      vatDoc: dealVat(s, v.deal),
     });
     refreshBilling();
     return res.ok && res.no ? res.no : "";
@@ -649,7 +660,8 @@ export async function issueReceipt(invoiceNo: string, seq: number, date: string,
       total: got,
       /* หักภาษีไว้ = ยังไม่ได้หนังสือรับรอง จนกว่าลูกค้าจะส่งมา */
       certReceived: tax <= 0,
-      vat: ISSUER_VAT,
+      /* ใบกำกับภาษีเฉพาะเมื่อผู้ออกเอกสารของดีลจด VAT ไม่ใช่ทุกใบ (ACC-P02) */
+      vat: dealVat(s, v.deal),
     };
     /* เงินเข้าจริงคือยอดบนใบเสร็จ ภาษีที่ถูกหักเก็บแยกไว้ให้แดชบอร์ดรวมเป็นรายได้ได้ครบ */
     const payment: Payment = {

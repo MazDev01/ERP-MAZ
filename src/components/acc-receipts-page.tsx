@@ -10,7 +10,6 @@
 import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ISSUER_VAT,
   NO_WHT_NOTE,
   receiptKind,
   seqText,
@@ -18,7 +17,7 @@ import {
   type Invoice,
   type Receipt,
 } from "@/lib/acc-data";
-import { awaitingReceipt, invoiceDue, receiptsOf, useAcc, type AccState } from "@/lib/acc-store";
+import { awaitingReceipt, dealVat, invoiceDue, receiptsOf, useAcc, type AccState } from "@/lib/acc-store";
 import { taxInvoiceBuyer, type TaxInvoiceBuyer } from "@/lib/crm-data";
 import { customerOfDeal, useCrm } from "@/lib/crm-store";
 import { issueReceiptFlow } from "@/lib/flow";
@@ -308,6 +307,8 @@ export function AccReceiptsPage() {
       {issuing && (
         <IssueDialog
           invoice={issuing}
+          /* ผู้ออกเอกสารของดีลนี้จด VAT ไหม — ตัดสินว่าใบเสร็จเป็นใบกำกับภาษีหรือไม่ (ACC-P02) */
+          vatIssuer={dealVat(acc, issuing.deal)}
           seqs={seqsOf(acc, issuing.deal)}
           /* ภาษีหัก ณ ที่จ่ายที่รับใบรับรองไปแล้วของงวดนี้ — ใบถัดไปใช้ส่วนที่เหลือเป็นค่าตั้งต้น */
           priorWht={receiptsOf(acc, issuing.no, issuing.seq).reduce((a, r) => a + (r.wht || 0), 0)}
@@ -340,6 +341,7 @@ export function AccReceiptsPage() {
  */
 function IssueDialog({
   invoice,
+  vatIssuer,
   seqs,
   priorWht,
   buyer,
@@ -348,6 +350,7 @@ function IssueDialog({
   onDone,
 }: {
   invoice: Invoice;
+  vatIssuer: boolean;
   seqs: number;
   priorWht: number;
   buyer: TaxInvoiceBuyer;
@@ -370,8 +373,9 @@ function IssueDialog({
   const gotNum = num(got);
   const whtNum = num(wht);
   const left = round2(due - gotNum - whtNum);
-  /* ออกใบกำกับภาษีให้ลูกค้าที่ข้อมูลไม่ครบไม่ได้ — ลูกค้าเอาไปขอคืนภาษีซื้อไม่ได้ */
-  const blocked = ISSUER_VAT && buyer.missing.length > 0;
+  /* ออกใบกำกับภาษีให้ลูกค้าที่ข้อมูลไม่ครบไม่ได้ — ลูกค้าเอาไปขอคืนภาษีซื้อไม่ได้
+     บังคับเฉพาะผู้ออกเอกสารที่จด VAT · ผู้ออกที่ไม่จด VAT ออกใบเสร็จธรรมดาได้แม้ข้อมูลไม่ครบ (ACC-P02) */
+  const blocked = vatIssuer && buyer.missing.length > 0;
   const bad =
     gotNum <= 0
       ? "ยอดเงินที่ได้รับจริงต้องมากกว่า 0"
@@ -436,7 +440,7 @@ function IssueDialog({
       {blocked && (
         <div className="mt-3.5 rounded-[11px] border border-destructive/40 bg-destructive/10 px-3.5 py-3 text-[12.5px] leading-relaxed">
           <b className="block text-[13px] font-bold text-destructive">
-            ออก{receiptKind(ISSUER_VAT)}ไม่ได้ — ข้อมูลผู้ซื้อไม่ครบ
+            ออก{receiptKind(vatIssuer)}ไม่ได้ — ข้อมูลผู้ซื้อไม่ครบ
           </b>
           <span className="mt-1 block">ยังขาด {buyer.missing.join(" · ")}</span>
           <span className="mt-1 block text-muted-foreground">
@@ -543,7 +547,7 @@ function IssueDialog({
       )}
       <p className="mt-3.5">
         <span className="inline-block rounded-[20px] bg-[var(--success-soft)] px-3.5 py-1.5 text-[13px] font-bold text-[var(--success)]">
-          {receiptKind(ISSUER_VAT)}
+          {receiptKind(vatIssuer)}
         </span>
       </p>
     </Sheet>

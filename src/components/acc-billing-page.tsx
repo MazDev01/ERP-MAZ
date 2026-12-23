@@ -15,7 +15,7 @@ import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "rea
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import type { AccDeal, Installment, Invoice } from "@/lib/acc-data";
-import { INVOICE_STATUS, ISSUER_VAT, parseTermsPct, planFromPct } from "@/lib/acc-data";
+import { INVOICE_STATUS, parseTermsPct, planFromPct } from "@/lib/acc-data";
 import { customerOfDeal, useCrm } from "@/lib/crm-store";
 import { taxInvoiceBuyer } from "@/lib/crm-data";
 import {
@@ -223,7 +223,8 @@ export function AccBillingPage() {
    */
   function quickReceipt(v: Invoice, d: AccDeal) {
     const buyer = taxInvoiceBuyer(customerOfDeal(crm, d.no, d.quo, v.cus));
-    if (ISSUER_VAT && buyer.missing.length > 0) {
+    /* บังคับข้อมูลผู้ซื้อครบเฉพาะผู้ออกเอกสารที่จด VAT (ใบกำกับภาษี) · ไม่จด VAT ออกใบเสร็จธรรมดาได้ (ACC-P02) */
+    if (d.vat && buyer.missing.length > 0) {
       window.alert(`ออกใบเสร็จไม่ได้ — ข้อมูลผู้ซื้อไม่ครบ: ${buyer.missing.join(", ")}`);
       return;
     }
