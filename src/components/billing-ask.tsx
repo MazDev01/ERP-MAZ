@@ -177,7 +177,7 @@ export function PmBillingAsk({
               <p className="mt-1 text-[11.5px] text-muted-foreground">
                 {kind === "quotation"
                   ? "ยังไม่ได้ตกลงราคา ให้บัญชีออกใบเสนอราคาให้ลูกค้าก่อน"
-                  : "ตกลงราคากับลูกค้าแล้ว ให้บัญชีออกใบแจ้งหนี้ได้เลย"}
+                  : "ตกลงราคากับลูกค้าแล้ว — งานต่อบริการเป็นงานใหม่ บัญชีจะออกใบเสนอราคาให้ยืนยันแล้ววางบิลตามดีลที่เกิดขึ้น"}
               </p>
             </div>
             <label className="block">
@@ -291,6 +291,14 @@ export function AccBillingAsks({ kind }: { kind: BillKind }) {
             <p className="mt-0.5 text-[11.5px] text-muted-foreground">
               แจ้งโดย {r.by} · {thaiDate(r.at)}
             </p>
+            {/* งานต่อบริการเป็นงานใหม่เสมอ (SRS) ยังไม่มีดีลให้วางบิล — ทั้งคำขอใบเสนอราคา
+                และใบแจ้งหนี้จึงเริ่มที่ออกใบเสนอราคาให้ลูกค้ายืนยันก่อน แล้ววางบิลตามดีลที่เกิดขึ้น (ACC-P30) */}
+            {kind === "invoice" && (
+              <p className="mt-1.5 text-[11.5px] text-muted-foreground">
+                งานต่อบริการเป็นงานใหม่ ออกใบเสนอราคาให้ลูกค้ายืนยันก่อน แล้ววางบิลตามดีล ·
+                เมื่อออกใบแจ้งหนี้จริงแล้วค่อยกด &quot;ผูกเลขเอกสาร&quot; ปิดคำขอ
+              </p>
+            )}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {kind === "quotation" ? (
                 <Link
@@ -300,8 +308,13 @@ export function AccBillingAsks({ kind }: { kind: BillKind }) {
                   ออกใบเสนอราคา
                 </Link>
               ) : (
-                <Link href={`/acc/billing?find=${encodeURIComponent(r.customerName)}`} className="btn glass-thin btn-mini">
-                  ไปหน้าวางบิล
+                /* ไม่ส่ง req= เพราะใบเสนอราคาที่ออกไม่ใช่เอกสารที่ปิดคำขอใบแจ้งหนี้
+                   คำขอปิดเมื่อผูกเลขใบแจ้งหนี้จริง (ACC-P11 ตรวจว่าเป็นเลขใบแจ้งหนี้ของลูกค้านั้น) */
+                <Link
+                  href={`/acc/quotations/new?customer=${encodeURIComponent(r.customerCode)}`}
+                  className="btn glass-thin btn-mini"
+                >
+                  ออกใบเสนอราคา
                 </Link>
               )}
               <DoneButton no={r.no} onDone={setMsg} />
