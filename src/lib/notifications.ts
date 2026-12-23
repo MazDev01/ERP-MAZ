@@ -133,6 +133,8 @@ export function buildNotices(input: {
   approvals?: number;
   /** รหัสพนักงานที่ล็อกอินอยู่ — พนักงานต้องเห็นเฉพาะงานของตัวเอง */
   meId?: string;
+  /** ชื่อผู้ล็อกอิน — ใช้คัดงานฝ่ายขายให้เห็นเฉพาะลูกค้าที่ตัวเองดูแล (SAL-P09b) */
+  meName?: string;
   /** สถานะฝ่ายบุคคล — มีเฉพาะตอนบทบาทเป็นฝ่ายบุคคล ไฟล์นี้ไม่ได้เรียกสโตร์เอง */
   hr?: HrState;
   /** ประวัติการตั้งค่าของผู้ดูแลระบบ — แจ้งบทบาทที่ได้รับผลว่ากติกาเปลี่ยน */
@@ -227,6 +229,11 @@ export function buildNotices(input: {
      ไปแล้ว (รายงานปัญหา SAL-P09) */
   const DONE_STATUS = new Set<string>(["ปิดงาน", "ปฏิเสธ", "ไม่เสนองาน"]);
   const statusByCode = new Map(crm.customers.map((c) => [c.code, c.status]));
+  /* กระดิ่งเป็นของส่วนตัว — ฝ่ายขายเห็นงานได้ทุกราย (RLS can_see_sales) แต่เตือนเฉพาะ
+     ลูกค้าที่ตัวเองเป็นเจ้าของ ไม่งั้นทุกคนเด้งนัดของทั้งทีม (SAL-P09b) · ไม่รู้ชื่อ = ไม่กรอง */
+  const mine = input.meName;
+  const ownerByCode = new Map(crm.customers.map((c) => [c.code, c.owner]));
+  const isMine = (code: string) => !mine || ownerByCode.get(code) === mine;
   const latestAct = new Map<string, (typeof crm.activities)[number]>();
   for (const a of crm.activities) {
     const cur = latestAct.get(a.customerCode);
@@ -234,6 +241,7 @@ export function buildNotices(input: {
   }
   for (const a of latestAct.values()) {
     if (!a.followUp || a.followUp > today) continue;
+    if (!isMine(a.customerCode)) continue;
     if (DONE_STATUS.has(statusByCode.get(a.customerCode) ?? "")) continue;
     const late = daysBetween(a.followUp, today);
     out.push({
@@ -258,6 +266,7 @@ export function buildNotices(input: {
   }
   for (const c of crm.customers) {
     if (c.status !== "รอนัดหมาย") continue;
+    if (mine && c.owner !== mine) continue;
     const last = lastTouch.get(c.code);
     /* นับค้างจากติดต่อล่าสุด ไม่มีก็วันสร้างราย — ไม่มีทั้งสองอย่าง (รายใหม่) ไม่เตือน (SAL-P41) */
     const base = last ?? c.createdAt;
