@@ -127,7 +127,9 @@ export function PmBillingAsk({
                 {r.status === "cancelled" && r.why ? ` · เหตุผล ${r.why}` : ""}
               </p>
               {!readOnly && r.status === "open" && (
-                <CancelButton no={r.no} onDone={(m) => setMsg(m)} />
+                <div className="mt-2">
+                  <CancelButton no={r.no} onDone={(m) => setMsg(m)} />
+                </div>
               )}
             </li>
           ))}
@@ -210,7 +212,7 @@ function CancelButton({ no, onDone }: { no: string; onDone: (msg: string) => voi
   const [err, setErr] = useState("");
   return (
     <>
-      <button type="button" className="btn glass-thin btn-mini mt-2" onClick={() => setOpen(true)}>
+      <button type="button" className="btn glass-thin btn-mini" onClick={() => setOpen(true)}>
         ยกเลิกคำขอ
       </button>
       {open && (
@@ -303,6 +305,8 @@ export function AccBillingAsks({ kind }: { kind: BillKind }) {
                 </Link>
               )}
               <DoneButton no={r.no} onDone={setMsg} />
+              {/* บัญชีปฏิเสธ/ยกเลิกคำขอที่ทำให้ไม่ได้ พร้อมเหตุผล (ACC-P11) — DB ยอมให้ acc ยกเลิก */}
+              <CancelButton no={r.no} onDone={setMsg} />
             </div>
           </li>
         ))}
@@ -365,7 +369,7 @@ function DoneButton({ no, onDone }: { no: string; onDone: (msg: string) => void 
             />
           </label>
           <p className="mt-1.5 text-[11.5px] text-muted-foreground">
-            ปิดแล้วเปิดใหม่ไม่ได้ · ถ้าลูกค้าเปลี่ยนใจภายหลัง ให้ PM แจ้งคำขอใบใหม่
+            ต้องเป็นเลขเอกสารที่ออกให้ลูกค้ารายนี้จริง · ปิดแล้วเปิดใหม่ไม่ได้ · ถ้าลูกค้าเปลี่ยนใจภายหลัง ให้ PM แจ้งคำขอใบใหม่
           </p>
           {err && <p className="mt-2 text-[12.5px] font-semibold text-destructive">{err}</p>}
         </Sheet>
