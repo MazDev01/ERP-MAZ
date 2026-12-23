@@ -369,6 +369,28 @@ export function dealVat(s: AccState, dealNo: string): boolean {
   return d ? d.vat : ISSUER_VAT;
 }
 
+/**
+ * ดีลที่ยัง "รอวางบิล" — ยังไม่ถูกยกเลิก และยังแบ่งงวดไม่ครบ หรือมีงวดที่ยังออกใบแจ้งหนี้ไม่ได้
+ * ชุดเดียวกับแท็บ "รอวางบิล" ของหน้าวางบิล (หน้าหลักมือถือเคยนับแค่ดีลที่ยังไม่แบ่งงวด ACC-P20)
+ */
+export function pendingBillDeals(s: AccState): AccDeal[] {
+  return s.deals.filter(
+    (d) =>
+      !d.cancelled &&
+      (d.plan.length === 0 || d.plan.some((p) => seqStatus(s, d.no, p.seq) === "pending")),
+  );
+}
+
+/**
+ * เงินที่รับชำระมาแล้ว — นับจากการรับเงินทุกแบบ รวม "รับชำระ (ไม่ออกใบเสร็จ)" ที่ไม่มีใบเสร็จ (ACC-P20)
+ * ระบุเดือน (YYYY-MM) เพื่อนับเฉพาะเดือนนั้น ไม่ระบุ = ทั้งหมด
+ */
+export function collected(s: AccState, monthPrefix?: string): number {
+  return s.payments
+    .filter((p) => !monthPrefix || p.date.startsWith(monthPrefix))
+    .reduce((a, p) => a + p.received, 0);
+}
+
 /** สถานะของงวด — คิดจากใบแจ้งหนี้ ใบเสร็จ และการรับเงินเสมอ ไม่เก็บซ้ำในตัวงวด */
 export function seqStatus(s: AccState, deal: string, seq: number) {
   const v = invoiceOf(s, deal, seq);
