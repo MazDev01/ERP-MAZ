@@ -215,7 +215,9 @@ function formOf(r: WhtRow | undefined, preset?: WhtPayee): Form {
     type,
     date: r?.date ?? todayIso(),
     base: money(r?.base),
-    rate: String(r?.rate ?? whtType(type).rate),
+    /* อัตราไม่มีช่องให้แก้เอง มาจากประเภทเงินได้เสมอ · rate 0 ที่เก็บไว้คือยอดเคยต่ำกว่าเกณฑ์
+       แล้ว wht_floor ปัดเป็น 0 — พอยอดถึงเกณฑ์ต้องกลับเป็นอัตราของประเภท ไม่ใช่ค้าง 0 (ACC-P29) */
+    rate: String(r?.rate || whtType(type).rate),
     cond: r?.cond ?? 1,
     condNote: r?.condNote ?? "",
     gpf: money(r?.gpf),
