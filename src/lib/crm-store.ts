@@ -1194,7 +1194,7 @@ export async function updateCustomer(
     Pick<
       Customer,
       | "name" | "contact" | "phone" | "email" | "source" | "taxId" | "address"
-      | "legalName" | "legalAddress" | "branch"
+      | "legalName" | "legalAddress" | "branch" | "type"
     >
   >,
 ) {
