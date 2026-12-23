@@ -2,6 +2,7 @@
 
 import { signedIn, supabase } from "./client";
 import { myId } from "./people";
+import { uploadAttachment } from "./files";
 import { todayIso } from "../format";
 import type {
   Activity,
@@ -623,6 +624,7 @@ type ContractRow = {
   kind: string;
   name: string;
   url: string;
+  path: string | null;
   by_name: string;
   at: string;
 };
@@ -673,7 +675,7 @@ export async function fetchSalesDocs(
   for (const r of dRows) dNoById[r.id] = r.no;
 
   const [ct, jb] = await Promise.all([
-    sb.from("deal_contracts").select("id, deal_id, no, signed, kind, name, url, by_name, at").order("at"),
+    sb.from("deal_contracts").select("id, deal_id, no, signed, kind, name, url, path, by_name, at").order("at"),
     sb.from("job_orders").select("id, no, deal_id, owner, item, due, status").order("no"),
   ]);
 
@@ -685,6 +687,7 @@ export async function fetchSalesDocs(
       kind: r.kind === "link" ? "link" : "pdf",
       name: r.name,
       url: r.url,
+      path: r.path || undefined,
       by: r.by_name,
       at: r.at,
     });
@@ -899,12 +902,21 @@ export async function sbCancelDeal(
 export async function sbAttachContract(
   dealNo: string,
   c: { no: string; signed: string; kind: "pdf" | "link"; name: string; url: string; by: string; at: string },
+  file?: File,
 ): Promise<CrmWrite> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
   const deal = await sb.from("deals").select("id").eq("no", dealNo).maybeSingle();
   const id = (deal.data as { id?: string } | null)?.id;
   if (!id) return { ok: false, reason: "not_found" };
+  /* มีไฟล์จริง — ส่งขึ้นถังก่อน แนบไม่ผ่านต้องบอกเหตุ ไม่บันทึกแถวที่เปิดไฟล์ไม่ได้
+     (ไม่งั้นก็กลับไปเป็นป้าย "ไฟล์ PDF" หลอกเหมือนปัญหาเดิม SAL-P21) */
+  let path = "";
+  if (file) {
+    const up = await uploadAttachment("deal", id, file);
+    if (!up.ok) return { ok: false, reason: up.reason };
+    path = up.attachment.path;
+  }
   const got = await sb.from("deal_contracts").insert({
     deal_id: id,
     no: c.no,
@@ -912,6 +924,7 @@ export async function sbAttachContract(
     kind: c.kind,
     name: c.name,
     url: c.url,
+    path,
     by_name: c.by,
     by_id: myId(),
     at: c.at,

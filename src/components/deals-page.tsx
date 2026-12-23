@@ -14,8 +14,9 @@ import { useProfile } from "@/lib/profile-data";
 import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
 import { useFindParam } from "@/lib/deep-link";
-import { DEAL_STATUS, type Deal, type DealStatus } from "@/lib/crm-data";
+import { DEAL_STATUS, type Deal, type DealContract, type DealStatus } from "@/lib/crm-data";
 import { attachContract, useCrm } from "@/lib/crm-store";
+import { fileReject, openFileInTab } from "@/lib/supabase/files";
 import { dealPaid, useAcc } from "@/lib/acc-store";
 import { billingOf, dealTrack } from "@/lib/flow";
 import { usePm } from "@/lib/pm-store";
@@ -548,20 +549,9 @@ function SubCard({ deal: d }: { deal: Deal }) {
             {cons.map((c, i) => (
               <li key={i} className="py-2 text-[12.5px]">
                 <div className="flex items-start justify-between gap-2">
-                  {c.url ? (
-                    <a
-                      href={c.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="min-w-0 font-semibold break-all text-primary hover:underline"
-                    >
-                      {c.name}
-                    </a>
-                  ) : (
-                    <b className="min-w-0 font-semibold break-all">{c.name}</b>
-                  )}
+                  <ContractName c={c} className="min-w-0 font-semibold break-all" />
                   <span className="inline-flex h-[22px] shrink-0 items-center rounded-full bg-[#f1f2f5] px-[9px] text-[11.5px] font-semibold text-[#6b7280]">
-                    {c.kind === "link" ? "ลิงก์" : "ไฟล์ PDF"}
+                    {contractTag(c)}
                   </span>
                 </div>
                 <p className="mt-0.5 text-muted-foreground">
@@ -604,18 +594,7 @@ function SubRow({ deal: d }: { deal: Deal }) {
               {cons.map((c, i) => (
                 <tr key={i}>
                   <td>
-                    {c.url ? (
-                      <a
-                        href={c.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="block font-semibold text-primary hover:underline"
-                      >
-                        {c.name}
-                      </a>
-                    ) : (
-                      <b className="block font-semibold">{c.name}</b>
-                    )}
+                    <ContractName c={c} className="block font-semibold" />
                     <span className="block text-[11.5px] text-muted-foreground">
                       {c.no || "ไม่ได้ระบุเลขที่"}
                     </span>
@@ -626,7 +605,7 @@ function SubRow({ deal: d }: { deal: Deal }) {
                   </td>
                   <td className="c">
                     <span className="inline-flex h-[22px] items-center rounded-full bg-[#f1f2f5] px-[9px] text-[11.5px] font-semibold text-[#6b7280]">
-                      {c.kind === "link" ? "ลิงก์" : "ไฟล์ PDF"}
+                      {contractTag(c)}
                     </span>
                   </td>
                 </tr>
@@ -648,6 +627,40 @@ function Cx({ k, v }: { k: string; v: string }) {
   );
 }
 
+/** ป้ายของสัญญาที่แนบ — ไฟล์จริง/ลิงก์/แค่ชื่อ ไม่ยัด "ไฟล์ PDF" ให้รายการที่ไม่มีไฟล์ (SAL-P21) */
+function contractTag(c: DealContract) {
+  if (c.path) return "ไฟล์แนบ";
+  if (c.url) return "ลิงก์";
+  return "ชื่อไฟล์";
+}
+
+/**
+ * ชื่อสัญญาที่กดเปิดได้ — มีไฟล์จริงเปิดจากถัง (ลิงก์ชั่วคราว) · มีลิงก์เปิดลิงก์ ·
+ * มีแค่ชื่อแสดงเป็นข้อความเฉย ๆ (ไม่มีอะไรให้เปิด)
+ */
+function ContractName({ c, className }: { c: DealContract; className: string }) {
+  if (c.path) {
+    const p = c.path;
+    return (
+      <button
+        type="button"
+        onClick={() => void openFileInTab(p)}
+        className={`${className} text-left text-primary hover:underline`}
+      >
+        {c.name}
+      </button>
+    );
+  }
+  if (c.url) {
+    return (
+      <a href={c.url} target="_blank" rel="noopener noreferrer" className={`${className} text-primary hover:underline`}>
+        {c.name}
+      </a>
+    );
+  }
+  return <b className={className}>{c.name}</b>;
+}
+
 /** แนบสัญญา — ต้องมีชื่อไฟล์หรือลิงก์อย่างใดอย่างหนึ่ง เลขที่และวันที่เซ็นไม่บังคับ */
 function ContractDialog({
   deal,
@@ -666,24 +679,55 @@ function ContractDialog({
   const [signed, setSigned] = useState("");
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [pick, setPick] = useState(false);
   const [warn, setWarn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState("");
   const today = todayIso();
 
-  function save() {
+  function chooseFile(f: File | null) {
+    setWarn(false);
+    setFailed("");
+    if (!f) return setFile(null);
+    /* เตือนชนิด/ขนาดตั้งแต่ตอนเลือก ไม่ปล่อยให้ไปหายตอนอัปโหลด */
+    const bad = fileReject(f);
+    if (bad) {
+      setFile(null);
+      setFailed(bad);
+      return;
+    }
+    setFile(f);
+  }
+
+  async function save() {
     const n = name.trim();
     const u = url.trim();
-    if (!n && !u) return setWarn(true);
-    attachContract(deal.no, {
-      no: no.trim(),
-      signed,
-      kind: u ? "link" : "pdf",
-      name: u || n,
-      url: u,
-      /* คนที่ล็อกอินอยู่จริง ไม่ใช่ชื่อตายตัวของบทบาท (แก้รอบที่ 163) */
-      by: me.name,
-      at: today,
-    });
+    /* รับไฟล์จริง หรือลิงก์ หรืออย่างน้อยชื่อไฟล์ — อย่างใดอย่างหนึ่ง */
+    if (!file && !n && !u) return setWarn(true);
+    setBusy(true);
+    setFailed("");
+    /* ไฟล์จริงมาก่อน แล้วลิงก์ สุดท้ายชื่อไฟล์เปล่า ๆ (เก็บไว้เป็นบันทึก) */
+    const why =
+      (await attachContract(
+        deal.no,
+        {
+          no: no.trim(),
+          signed,
+          kind: file || !u ? "pdf" : "link",
+          name: file ? file.name : u || n,
+          url: file ? "" : u,
+          /* คนที่ล็อกอินอยู่จริง ไม่ใช่ชื่อตายตัวของบทบาท (แก้รอบที่ 163) */
+          by: me.name,
+          at: today,
+        },
+        file ?? undefined,
+      )) || "";
+    setBusy(false);
+    if (why) {
+      setFailed(why);
+      return;
+    }
     onDone();
   }
 
@@ -699,8 +743,8 @@ function ContractDialog({
           <button type="button" className="btn glass-thin" onClick={onClose}>
             ปิด
           </button>
-          <button type="button" className="btn solid btn-solid" onClick={save}>
-            แนบสัญญา
+          <button type="button" className="btn solid btn-solid disabled:opacity-60" disabled={busy} onClick={save}>
+            {busy ? "กำลังแนบ…" : "แนบสัญญา"}
           </button>
         </>
       }
@@ -734,19 +778,21 @@ function ContractDialog({
           setPick(false);
         }}
       />
-      <label className={lb} htmlFor="con-name">
-        ชื่อไฟล์สัญญา
+      <label className={lb} htmlFor="con-file">
+        ไฟล์สัญญา (อัปโหลด)
       </label>
       <input
-        id="con-name"
-        className={input}
-        value={name}
-        onChange={(e) => {
-          setName(e.target.value);
-          setWarn(false);
-        }}
-        placeholder="เช่น contract-siamplastic.pdf"
+        id="con-file"
+        type="file"
+        accept=".pdf,image/jpeg,image/png,image/webp"
+        className="block w-full text-[13px] file:mr-3 file:rounded-[9px] file:border-0 file:bg-[var(--muted)] file:px-3 file:py-1.5 file:text-[12.5px] file:font-semibold"
+        onChange={(e) => chooseFile(e.target.files?.[0] ?? null)}
       />
+      {file && (
+        <p className="mt-1 text-[12px] text-muted-foreground">
+          เลือกไฟล์ <b className="font-semibold text-foreground">{file.name}</b> แล้ว
+        </p>
+      )}
       <label className={lb} htmlFor="con-url">
         หรือลิงก์สัญญา
       </label>
@@ -758,10 +804,29 @@ function ContractDialog({
         onChange={(e) => {
           setUrl(e.target.value);
           setWarn(false);
+          setFailed("");
         }}
         placeholder="https://"
       />
-      {warn && <p className="mt-1.5 text-[12.5px] text-destructive">ใส่ชื่อไฟล์หรือลิงก์อย่างใดอย่างหนึ่ง</p>}
+      <label className={lb} htmlFor="con-name">
+        หรือระบุแค่ชื่อไฟล์ (ไม่มีไฟล์แนบให้เปิด)
+      </label>
+      <input
+        id="con-name"
+        className={input}
+        value={name}
+        onChange={(e) => {
+          setName(e.target.value);
+          setWarn(false);
+        }}
+        placeholder="เช่น contract-siamplastic.pdf"
+      />
+      {warn && <p className="mt-1.5 text-[12.5px] text-destructive">อัปโหลดไฟล์ ใส่ลิงก์ หรือระบุชื่อไฟล์อย่างใดอย่างหนึ่ง</p>}
+      {failed && (
+        <p role="alert" className="mt-2 rounded-lg bg-[var(--destructive-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-destructive">
+          {failed}
+        </p>
+      )}
     </Sheet>
   );
 }
