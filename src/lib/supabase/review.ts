@@ -349,28 +349,41 @@ export type OpenedRound = {
 /** ลิงก์นี้ตั้งรหัสไว้ — ยังไม่ใส่ หรือใส่ผิด */
 export type NeedPass = { needPass: true; wrong: boolean };
 
-export async function sbOpenRound(token: string): Promise<OpenedRound | NeedPass | null> {
+/** ถูกพักชั่วคราว (ใส่รหัสผิดบ่อย หรือยิงคำขอถี่เกิน) — บอกให้รอกี่วินาที (PRJ-P30) */
+export type Locked = { locked: true; retryAfter: number };
+
+/** ลิงก์ไม่ถูกต้อง (พิมพ์ผิดหรือไม่มีในระบบ) — คนละเรื่องกับลิงก์ที่หมดอายุ (PRJ-P30) */
+export type Invalid = { invalid: true };
+
+export async function sbOpenRound(token: string): Promise<OpenedRound | NeedPass | Locked | Invalid | null> {
   /* ลูกค้าไม่มีบัญชี — ขอผ่านเส้นทางฝั่งเซิร์ฟเวอร์ที่ออกลิงก์ชั่วคราวให้ */
   let data: unknown = null;
+  let status = 0;
   try {
     const q = roundPass ? `?pass=${encodeURIComponent(roundPass)}` : "";
     const res = await fetch(`/api/review/${encodeURIComponent(token)}${q}`, { cache: "no-store" });
-    /* 401 = ต้องใส่รหัส ยังต้องอ่านเหตุผลจาก body */
-    if (!res.ok && res.status !== 401) return null;
-    data = await res.json();
+    status = res.status;
+    /* อ่าน body ทุกสถานะ — 401 ต้องใส่รหัส · 429 ถูกพัก · 404 ลิงก์ไม่ถูกต้อง
+       เดิมคืน null รวมกันหมด หน้าลูกค้าจึงขึ้น "หมดอายุ" ทุกกรณี (PRJ-P30) */
+    data = await res.json().catch(() => null);
   } catch {
     return null;
   }
-  const out = data as {
+  const out = (data ?? {}) as {
     ok?: boolean;
     reason?: string;
     wrong?: boolean;
+    retryAfter?: number;
     round?: Record<string, unknown>;
     files?: Record<string, unknown>[];
     comments?: Record<string, unknown>[];
   };
   if (out.reason === "need_pass") return { needPass: true, wrong: Boolean(out.wrong) };
-  if (!out.ok || !out.round) return null;
+  /* ถูกพักชั่วคราว — บอกเวลาที่ต้องรอ (อย่างน้อย 1 วินาที) */
+  if (status === 429 || out.reason === "too_many")
+    return { locked: true, retryAfter: Math.max(1, Math.ceil(Number(out.retryAfter ?? 60))) };
+  /* รอบที่ยังมีอยู่แต่หมดอายุจริงมาเป็น round.expired (ด้านล่าง) — ที่เหลือคือลิงก์ไม่ถูกต้อง */
+  if (!out.ok || !out.round) return { invalid: true };
   const r = out.round as {
     token: string;
     taskName: string;

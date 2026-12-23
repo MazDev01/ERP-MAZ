@@ -85,6 +85,8 @@ export function ClientReviewPage({ token }: { token: string }) {
   const [reload, setReload] = useState(0);
   /* ลิงก์ที่ตั้งรหัสไว้ (รอบที่ 128) — ยังไม่ใส่รหัสจะไม่ได้ข้อมูลงานเลย */
   const [needPass, setNeedPass] = useState<{ wrong: boolean } | null>(null);
+  /* แยกกรณีของหน้าลูกค้า: ถูกพักชั่วคราว / ลิงก์ไม่ถูกต้อง — คนละเรื่องกับหมดอายุ (PRJ-P30) */
+  const [gate, setGate] = useState<{ locked: number } | { invalid: true } | null>(null);
   useEffect(() => {
     if (!hasBackend) return;
     let live = true;
@@ -92,10 +94,24 @@ export function ClientReviewPage({ token }: { token: string }) {
       if (!live) return;
       if (got && "needPass" in got) {
         setNeedPass({ wrong: got.wrong });
+        setGate(null);
+        setFromDb(null);
+        return;
+      }
+      if (got && "locked" in got) {
+        setNeedPass(null);
+        setGate({ locked: got.retryAfter });
+        setFromDb(null);
+        return;
+      }
+      if (got && "invalid" in got) {
+        setNeedPass(null);
+        setGate({ invalid: true });
         setFromDb(null);
         return;
       }
       setNeedPass(null);
+      setGate(null);
       setFromDb(got?.round ?? null);
     });
     return () => {
@@ -115,6 +131,8 @@ export function ClientReviewPage({ token }: { token: string }) {
     );
   }
   if (needPass) return <AskPass wrong={needPass.wrong} onDone={() => setReload((n) => n + 1)} />;
+  if (gate && "locked" in gate) return <Locked seconds={gate.locked} onRetry={() => setReload((n) => n + 1)} />;
+  if (gate && "invalid" in gate) return <Gone invalid />;
   const r = hasBackend ? fromDb : findRound(s, token);
   const st = r ? roundStatus(r) : "expired";
   if (!r || st === "expired") return <Gone />;
@@ -173,16 +191,52 @@ function AskPass({ wrong, onDone }: { wrong: boolean; onDone: () => void }) {
   );
 }
 
-function Gone() {
+function Gone({ invalid = false }: { invalid?: boolean }) {
   return (
     <div className="rv">
       <div className="grid flex-1 place-items-center px-4">
         <div className="w-full max-w-[420px] rounded-[20px] bg-white px-6 py-10 text-center shadow-[0_1px_2px_rgba(40,20,25,.04)]">
           <Wordmark className="mx-auto h-[30px] w-auto" />
-          <h1 className="mt-6 text-[17px] font-bold">ลิงก์นี้หมดอายุแล้ว</h1>
+          <h1 className="mt-6 text-[17px] font-bold">{invalid ? "ลิงก์นี้ไม่ถูกต้อง" : "ลิงก์นี้หมดอายุแล้ว"}</h1>
           <p className="mt-2 text-[13.5px] leading-relaxed text-muted-foreground">
-            กรุณาติดต่อผู้ดูแลโปรเจค เพื่อขอลิงก์ตรวจงานใหม่
+            {invalid
+              ? "ตรวจสอบว่าคัดลอกลิงก์มาครบถ้วน หรือติดต่อผู้ดูแลโปรเจคเพื่อขอลิงก์ใหม่"
+              : "กรุณาติดต่อผู้ดูแลโปรเจค เพื่อขอลิงก์ตรวจงานใหม่"}
           </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ถูกพักชั่วคราว (PRJ-P30) — นับถอยหลังแล้วให้กดลองใหม่เมื่อครบเวลา ไม่ยิงคำขอซ้ำเอง */
+function Locked({ seconds, onRetry }: { seconds: number; onRetry: () => void }) {
+  const [left, setLeft] = useState(Math.max(1, Math.ceil(seconds)));
+  useEffect(() => {
+    if (left <= 0) return;
+    const id = setTimeout(() => setLeft((n) => n - 1), 1000);
+    return () => clearTimeout(id);
+  }, [left]);
+  const mins = Math.floor(left / 60);
+  const secs = left % 60;
+  const wait = mins > 0 ? `${mins} นาที${secs ? ` ${secs} วินาที` : ""}` : `${secs} วินาที`;
+  return (
+    <div className="rv">
+      <div className="grid flex-1 place-items-center px-4">
+        <div className="w-full max-w-[420px] rounded-[20px] bg-white px-6 py-10 text-center shadow-[0_1px_2px_rgba(40,20,25,.04)]">
+          <Wordmark className="mx-auto h-[30px] w-auto" />
+          <h1 className="mt-6 text-[17px] font-bold">ลิงก์ถูกพักชั่วคราว</h1>
+          <p className="mt-2 text-[13.5px] leading-relaxed text-muted-foreground">
+            {left > 0 ? `มีการเปิดหรือใส่รหัสถี่เกินไป กรุณารออีก ${wait} แล้วลองใหม่` : "รอครบแล้ว กดลองใหม่ได้เลย"}
+          </p>
+          <button
+            type="button"
+            disabled={left > 0}
+            onClick={onRetry}
+            className="btn solid btn-solid mt-5 w-full justify-center disabled:opacity-45"
+          >
+            {left > 0 ? `ลองใหม่ได้ใน ${wait}` : "ลองใหม่"}
+          </button>
         </div>
       </div>
     </div>
