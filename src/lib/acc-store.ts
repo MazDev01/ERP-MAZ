@@ -44,6 +44,7 @@ import {
   sbRecordPayment,
   sbLogCollection,
   sbMarkDealsSeen,
+  sbMarkCert,
   sbRemoveWht,
   sbSavePlan,
   sbIssueWht,
@@ -708,6 +709,32 @@ export async function issueReceipt(invoiceNo: string, seq: number, date: string,
     };
   });
   return issued;
+}
+
+/**
+ * ฝ่ายบัญชีบันทึกว่าได้รับหนังสือรับรองหัก ณ ที่จ่ายของใบเสร็จใบนี้แล้ว (ACC-P08)
+ * หมายเหตุ "รอรับหนังสือรับรอง…" บนใบเสร็จจึงหายไป — ตั้ง certReceived ให้ทั้งใบเสร็จและการรับเงินที่ผูกกัน
+ */
+export async function markCertReceived(no: string): Promise<AccResult> {
+  if (live) {
+    const res = await sbMarkCert(no);
+    refreshBilling();
+    return res.ok ? { ok: true } : { ok: false, message: accWhy(res.reason) };
+  }
+  let done = false;
+  store.update((s) => {
+    const r = s.receipts.find((x) => x.no === no);
+    if (!r || r.wht <= 0 || r.certReceived) return s;
+    done = true;
+    return {
+      ...s,
+      receipts: s.receipts.map((x) => (x.no === no ? { ...x, certReceived: true } : x)),
+      payments: s.payments.map((p) =>
+        p.inv === r.inv && p.seq === r.seq ? { ...p, certReceived: true } : p,
+      ),
+    };
+  });
+  return done ? { ok: true } : { ok: false, message: "ใบเสร็จนี้ไม่มีภาษีหัก ณ ที่จ่าย หรือบันทึกไว้แล้ว" };
 }
 
 /**

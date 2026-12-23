@@ -21,7 +21,7 @@ import {
   WHT_CERT_WAIT,
   type AccDeal,
 } from "@/lib/acc-data";
-import { invoiceStatus, useAcc } from "@/lib/acc-store";
+import { invoiceStatus, markCertReceived, useAcc } from "@/lib/acc-store";
 import { taxInvoiceBuyer, type TaxInvoiceBuyer } from "@/lib/crm-data";
 import { customerOfDeal, useCrm, type CrmState } from "@/lib/crm-store";
 import { baht, bahtText, thaiDateLong, thaiStamp } from "@/lib/format";
@@ -149,6 +149,8 @@ export function AccReceiptView({ no }: { no: string }) {
       cus={r.cus}
       reference={`อ้างอิงใบแจ้งหนี้ ${r.inv} · ${seq}`}
       tag={{ label: "รับชำระแล้ว", cls: "t-ok" }}
+      /* ลูกค้าหักภาษีไว้แต่ยังไม่ได้หนังสือรับรอง — ให้บัญชีติ๊กว่าได้รับแล้ว หมายเหตุบนใบจะหาย (ACC-P08) */
+      actions={r.wht > 0 && !r.certReceived ? <CertButton no={r.no} /> : undefined}
     >
       <Paper
         /* ผู้ออกเอกสารจดทะเบียนภาษีมูลค่าเพิ่ม ใบเสร็จจึงเป็นใบกำกับภาษีด้วย */
@@ -174,6 +176,32 @@ export function AccReceiptView({ no }: { no: string }) {
         signs={["ผู้รับเงิน", "ผู้ชำระเงิน"]}
       />
     </DocShell>
+  );
+}
+
+/** ปุ่ม "ได้รับหนังสือรับรองแล้ว" บนใบเสร็จที่ลูกค้าหักภาษีไว้ (ACC-P08) */
+function CertButton({ no }: { no: string }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  return (
+    <div className="flex flex-col items-stretch gap-1 sm:items-end" data-ceo-hide>
+      <button
+        type="button"
+        className="btn glass-thin"
+        disabled={busy}
+        onClick={() => {
+          setErr("");
+          setBusy(true);
+          void markCertReceived(no).then((res) => {
+            setBusy(false);
+            if (!res.ok) setErr(res.message);
+          });
+        }}
+      >
+        ได้รับหนังสือรับรองแล้ว
+      </button>
+      {err && <span className="text-[11.5px] font-semibold text-destructive">{err}</span>}
+    </div>
   );
 }
 

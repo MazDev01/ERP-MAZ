@@ -347,6 +347,8 @@ const NO_BACKEND: AccWrite = { ok: false, reason: "no_backend" };
 export const ACC_REASON: Record<string, string> = {
   no_backend: "ยังไม่ได้ต่อฐานข้อมูล",
   denied: "ไม่มีสิทธิ์แก้เอกสารการเงิน",
+  not_allowed: "ไม่มีสิทธิ์แก้เอกสารการเงิน",
+  no_wht: "ใบเสร็จนี้ไม่มีภาษีหัก ณ ที่จ่าย จึงไม่มีหนังสือรับรองให้รอ",
   not_found: "ไม่พบรายการนี้แล้ว",
   invoice_locked: "ใบแจ้งหนี้ที่ออกเลขแล้วแก้ยอดไม่ได้",
   receipt_locked: "ใบเสร็จที่ออกแล้วแก้ไม่ได้",
@@ -570,6 +572,19 @@ export async function sbMarkDealsSeen(): Promise<AccWrite> {
   if (!sb || !(await signedIn())) return NO_BACKEND;
   /* บัญชีไม่มีสิทธิ์เขียนดีลตรง อัปเดตจะโดน 0 แถวเงียบ ๆ จึงให้ฐานข้อมูลทำและตอบผล (รอบที่ 303) */
   const got = await sb.rpc("mark_deals_seen");
+  if (got.error) return { ok: false, reason: why(got.error.message) };
+  const out = got.data as { ok?: boolean; reason?: string } | null;
+  return out?.ok ? { ok: true } : { ok: false, reason: out?.reason ?? "unknown" };
+}
+
+/**
+ * ฝ่ายบัญชีบันทึกว่าได้รับหนังสือรับรองหัก ณ ที่จ่ายของใบเสร็จใบนี้แล้ว (ACC-P08)
+ * ฐานข้อมูลแก้ cert_received ให้ทั้งใบเสร็จและการรับเงินที่ผูกกัน หมายเหตุบนใบจึงหายไป
+ */
+export async function sbMarkCert(no: string): Promise<AccWrite> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return NO_BACKEND;
+  const got = await sb.rpc("mark_cert_received", { p_no: no });
   if (got.error) return { ok: false, reason: why(got.error.message) };
   const out = got.data as { ok?: boolean; reason?: string } | null;
   return out?.ok ? { ok: true } : { ok: false, reason: out?.reason ?? "unknown" };
