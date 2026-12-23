@@ -1521,6 +1521,67 @@ function LockLine({ label, value }: { label: string; value: string }) {
  * สิ่งที่ต้องกรอกคือคนทำและวันเริ่ม-ส่ง ท้ายกล่องบอกสถานะพร้อมปุ่มเสร็จสิ้น (ตามต้นแบบ)
  * ตำแหน่งของงานใช้เตือนเวลาเลือกคนข้ามสาย — งานไม่มีตำแหน่งใช้ของเฟส ไม่มีทั้งคู่ก็ไม่เตือน
  */
+/*
+ * ช่องโจทย์ที่พิมพ์ได้ต่อเนื่อง (PRJ-P03)
+ * เดิมผูก value กับร่างจากฐานข้อมูลโดยตรง และบันทึกทุกคีย์ → refreshPm โหลดใหม่
+ * รีเซ็ตค่าในช่องกลางคัน ตัวอักษรหาย กล่องกะพริบ เคอร์เซอร์หลุด
+ * ตอนนี้เก็บค่าที่พิมพ์ไว้ในกล่องเอง แล้วบันทึกแบบหน่วงเวลา (หยุดพิมพ์ 1 วินาที)
+ * หรือเมื่อออกจากช่อง · ระหว่างยังพิมพ์อยู่ (dirty) ไม่รับค่าจากเซิร์ฟเวอร์มาทับ
+ */
+function BriefField({
+  value,
+  onCommit,
+  placeholder,
+  className,
+}: {
+  value: string;
+  onCommit: (v: string) => void;
+  placeholder?: string;
+  className?: string;
+}) {
+  const [text, setText] = useState(value);
+  const dirty = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /* รับค่าจากเซิร์ฟเวอร์เฉพาะตอนไม่ได้กำลังพิมพ์ ไม่งั้นจะทับสิ่งที่พิมพ์ค้างไว้ */
+  useEffect(() => {
+    if (!dirty.current) setText(value);
+  }, [value]);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const commit = (v: string) => {
+    dirty.current = false;
+    onCommit(v);
+  };
+  const change = (v: string) => {
+    dirty.current = true;
+    setText(v);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => commit(v), 1000);
+  };
+  const flush = () => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    if (dirty.current) commit(text);
+  };
+
+  return (
+    <textarea
+      value={text}
+      onChange={(e) => change(e.target.value)}
+      onBlur={flush}
+      placeholder={placeholder}
+      aria-label="รายละเอียดงาน"
+      className={className}
+    />
+  );
+}
+
 function TaskDialog({
   phase,
   color,
@@ -1794,16 +1855,14 @@ function TaskDialog({
           <p className="mt-1.5 mb-2 text-[11.5px] text-muted-foreground">
             ข้อความนี้ขึ้นในหน้างานที่ได้รับของคนทำ · บันทึกเองทุกครั้งที่พิมพ์
           </p>
-          <textarea
+          <BriefField
             value={task.brief ?? ""}
-            onChange={(e) => {
-              const v = e.target.value;
+            onCommit={(v) =>
               onEdit((t) => {
                 t.brief = v;
-              });
-            }}
+              })
+            }
             placeholder="บอกให้ชัดว่าต้องทำอะไร ส่งอะไร และมีอะไรที่ต้องระวัง"
-            aria-label="รายละเอียดงาน"
             className="field-control h-[96px] resize-y py-2.5 leading-relaxed max-sm:h-[120px]"
           />
 
