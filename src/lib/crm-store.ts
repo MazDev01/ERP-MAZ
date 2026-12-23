@@ -851,7 +851,9 @@ export async function addQuotation(input: QuotationInput) {
       sellerId: input.sellerId,
     });
     refreshParties();
-    return made.ok && made.code ? made.code : "";
+    /* คืนทั้งเลขที่และเหตุผลที่ไม่ผ่าน หน้าจอจะได้บอกผู้ใช้แทนที่จะเงียบ (SAL-P15) */
+    if (made.ok && made.code) return { code: made.code, error: "" };
+    return { code: "", error: crmSay(made.ok ? "bad_input" : made.reason) };
   }
   let no = "";
   store.update((s) => {
@@ -894,7 +896,7 @@ export async function addQuotation(input: QuotationInput) {
       ? moveCustomer(next, input.customerCode, "ติดราคา", "ออกใบเสนอราคา " + no)
       : next;
   });
-  return no;
+  return { code: no, error: "" };
 }
 
 /** ผู้สนใจที่ปิดการขายได้กลายเป็นลูกค้า — รหัส LEAD- เปลี่ยนเป็น CUS- ทุกที่ที่อ้างถึงในสายงานขาย */

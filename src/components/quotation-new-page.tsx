@@ -314,6 +314,8 @@ function QuotationForm({
   const [preview, setPreview] = useState(false);
   /* กำลังออกใบ — ล็อกปุ่มจนบันทึกเสร็จ กันกดซ้ำแล้วได้เลขที่ใบซ้อนสองใบ (SAL-P14) */
   const [saving, setSaving] = useState(false);
+  /* ออกใบไม่สำเร็จ (เช่นผู้สนใจถูกลบ ฐานข้อมูลปฏิเสธ) — ขึ้นเหตุผล ไม่เงียบ (SAL-P15) */
+  const [issueErr, setIssueErr] = useState("");
   const summaryRef = useRef<HTMLParagraphElement>(null);
 
   const days = Number(validDays.replace(/\D/g, "")) || 0;
@@ -419,12 +421,14 @@ function QuotationForm({
     const ok = ready();
     if (!ok) return;
     setSaving(true);
+    setIssueErr("");
     try {
       /* เลขที่ใบออกจากฐานข้อมูล ต้องรอคำตอบก่อนจึงบอกผู้ใช้ได้ */
-      const no = await addQuotation(inputOf(ok.customer, ok.issuer, ok.service));
-      /* เลขที่ว่าง = ฐานข้อมูลไม่รับ ปลดล็อกปุ่มให้ลองใหม่ ไม่ขึ้นลิงก์ใบที่ไม่มีจริง */
+      const { code: no, error } = await addQuotation(inputOf(ok.customer, ok.issuer, ok.service));
+      /* เลขที่ว่าง = ฐานข้อมูลไม่รับ ปลดล็อกปุ่มให้ลองใหม่ พร้อมบอกเหตุ ไม่ขึ้นลิงก์ใบที่ไม่มีจริง (SAL-P15) */
       if (!no) {
         setSaving(false);
+        setIssueErr(error || "ออกใบเสนอราคาไม่สำเร็จ ลองใหม่อีกครั้ง");
         return;
       }
       /*
@@ -448,6 +452,7 @@ function QuotationForm({
     } catch {
       /* บันทึกพลาดกลางคัน — ปลดล็อกให้ลองใหม่ ยังไม่ได้ออกเลขที่ */
       setSaving(false);
+      setIssueErr("ออกใบเสนอราคาไม่สำเร็จ ตรวจสัญญาณเน็ตแล้วลองใหม่อีกครั้ง");
     }
   }
 
@@ -898,6 +903,14 @@ function QuotationForm({
                     {m}
                   </span>
                 ))}
+              </p>
+            )}
+            {issueErr && (
+              <p
+                role="alert"
+                className="mt-2.5 rounded-lg bg-[var(--destructive-soft)] px-3 py-2 text-center text-[12.5px] font-semibold text-destructive"
+              >
+                {issueErr}
               </p>
             )}
             <p className="mt-3 text-center text-[11.5px] leading-relaxed text-muted-foreground">
