@@ -26,7 +26,7 @@ import {
 import { addContent, addRun, markRun, saveMetric, useAds } from "@/lib/ads-store";
 import { baht, thaiDate, thaiMonth, thaiStamp, todayIso, commaInput } from "@/lib/format";
 import { currentProfile } from "@/lib/profile-data";
-import { memberOf, usePm } from "@/lib/pm-store";
+import { memberOf, usePm, useTeam } from "@/lib/pm-store";
 import { isRef } from "@/lib/pm-data";
 import { useHr } from "@/lib/hr-store";
 import { EyeIcon, PencilIcon, PlusIcon } from "./icons";
@@ -464,10 +464,20 @@ function NewRunSheet({
   const [pick, setPick] = useState<"s" | "e" | null>(null);
   /* กดบันทึกทั้งที่กรอกไม่ครบ = ขึ้นคำเตือนตามต้นแบบ ไม่ปิดปุ่มไว้เฉย ๆ */
   const [warn, setWarn] = useState(false);
+  /* คนที่สั่ง = ผู้ดูแลงานของใบนี้ (PRJ-P36) · ผู้ดูแลสื่อเลือกจากทีมได้ ตั้งต้นเป็นผู้สั่ง
+     เดิมบันทึก media/ae เป็น E09/E10 ตายตัว ไม่ว่าใครสั่งหรือโปรเจคมีผู้ดูแลคนอื่น */
+  const me = currentProfile();
+  const meRef = me.employeeId || me.name;
+  const team = useTeam().filter((m) => !m.left);
+  const mediaOptions = [
+    { id: meRef, name: `${me.name} (ผู้สั่ง)` },
+    ...team.filter((m) => m.id !== meRef).map((m) => ({ id: m.id, name: m.name })),
+  ];
   const [form, setForm] = useState({
     round: lastRound ?? today.slice(0, 7),
     channel: optionsOf("adPlatform")[0] ?? "",
     tool: "",
+    media: meRef,
     budget: "",
     start: "",
     end: "",
@@ -518,12 +528,11 @@ function NewRunSheet({
               addRun({
                 pj,
                 round: form.round,
-                /* ผู้ดูแลสื่อและผู้ดูแลลูกค้ายังไม่มีให้เลือก ระบบยังไม่รู้ว่าใครล็อกอินอยู่
-                   TODO: ใช้ผู้ใช้ที่ล็อกอินเป็นผู้สั่งเมื่อต่อ auth แล้ว */
-                media: "E09",
-                ae: "E10",
+                /* ผู้ดูแลสื่อเลือกจากทีม (ตั้งต้นผู้สั่ง) · ผู้ดูแลงาน = คนที่สั่งใบนี้ (PRJ-P36) */
+                media: form.media || meRef,
+                ae: meRef,
                 orderedAt: today,
-                orderedBy: currentProfile().name,
+                orderedBy: me.name,
                 channel: form.channel,
                 tool: form.tool.trim(),
                 start: form.start,
@@ -562,6 +571,15 @@ function NewRunSheet({
           </Select>
         </Field>
         {addPlatform.dialog}
+        <Field label="ผู้ดูแลสื่อ" htmlFor="run-media">
+          <Select id="run-media" value={form.media} onChange={(e) => set({ media: e.target.value })}>
+            {mediaOptions.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
         <Field label="เครื่องมือ" htmlFor="run-tool" required>
           <Input
             id="run-tool"
