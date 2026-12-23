@@ -610,6 +610,8 @@ type DealRow = {
   cancel_at: string | null;
   cancel_by: string;
   cancel_why: string;
+  cancel_note: string;
+  cancel_by_name: string;
   seller: string;
 };
 
@@ -642,7 +644,7 @@ const QUOTATION_COLS =
 
 const DEAL_COLS =
   "id, no, customer_id, quotation_id, total, status, po_ref, start_on, delivery, scope," +
-  " closed_at, lost_reason, cancel_at, cancel_by, cancel_why, seller";
+  " closed_at, lost_reason, cancel_at, cancel_by, cancel_why, cancel_note, cancel_by_name, seller";
 
 export type SalesDocs = {
   quotations: Quotation[];
@@ -734,7 +736,9 @@ export async function fetchSalesDocs(
     scope: r.scope,
     closedAt: r.closed_at ?? "",
     lostReason: r.lost_reason,
-    cancelled: r.cancel_at ? { at: r.cancel_at, by: r.cancel_by, why: r.cancel_why } : undefined,
+    cancelled: r.cancel_at
+      ? { at: r.cancel_at, by: r.cancel_by_name || r.cancel_by, why: r.cancel_why, note: r.cancel_note || "" }
+      : undefined,
     seller: r.seller || undefined,
     contracts: byDeal[r.id],
   }));
@@ -880,10 +884,11 @@ export async function sbCancelDeal(
   no: string,
   why: string,
   by: string,
+  note = "",
 ): Promise<CrmWrite & { paid?: number; capped?: boolean }> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
-  const got = await sb.rpc("cancel_deal", { p_no: no, p_why: why, p_by: by });
+  const got = await sb.rpc("cancel_deal", { p_no: no, p_why: why, p_by: by, p_note: note });
   if (got.error) return { ok: false, reason: sayWhy(got.error.message) };
   const r = got.data as { ok: boolean; reason?: string; paid?: number; capped?: boolean };
   return r.ok

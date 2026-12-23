@@ -675,7 +675,7 @@ export const JOB_STATUS: Record<JobStatus, string> = {
 };
 
 /** การยกเลิกดีลหลังปิดการขาย — ใคร เมื่อไร เพราะอะไร (บังคับเหตุผลเสมอ) */
-export type DealCancel = { at: string; by: string; why: string };
+export type DealCancel = { at: string; by: string; why: string; note?: string };
 
 /**
  * สัญญาที่แนบกับดีล (ต้นแบบ ceo-deals.html) — ฝ่ายขายเป็นคนแนบ แนบเพิ่มได้ตลอด ลบไม่ได้
