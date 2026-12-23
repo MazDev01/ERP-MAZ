@@ -593,6 +593,42 @@ function DetailDialog({
       <p className="mt-5 mb-2 text-[11.5px] text-muted-foreground">ไฟล์จาก PM</p>
       <FileList names={t.files.map((f) => ({ n: f.n, sz: f.sz, fileId: f.fileId, path: f.path }))} empty="ไม่มีไฟล์แนบ" />
 
+      {/* เอกสารของทั้งโปรเจค (บรีฟ คู่มือแบรนด์ ไฟล์จากลูกค้า) — ทีมที่ได้รับงานต้องเห็นด้วย (PRJ-P18)
+          RLS my_project() ให้คนที่ถืองานในโปรเจคอ่าน project_docs ได้อยู่แล้ว */}
+      {p.docs && p.docs.length > 0 && (
+        <>
+          <p className="mt-5 mb-2 text-[11.5px] text-muted-foreground">เอกสารโปรเจค</p>
+          <ul className="flex flex-col gap-2">
+            {p.docs.map((d) => (
+              <li key={d.n} className="flex items-center gap-3">
+                <FileIcon className="size-[15px] flex-none text-muted-foreground" strokeWidth={2} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium">{d.n}</span>
+                  <em className="block text-[11.5px] text-muted-foreground not-italic">
+                    {fileKindLabel(d.n)}
+                    {d.sz ? ` · ${d.sz}` : ""}
+                    {d.by ? ` · โดย ${d.by}` : ""}
+                  </em>
+                </span>
+                {d.url ? (
+                  <a
+                    href={d.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="lnk flex flex-none items-center gap-1"
+                  >
+                    <DownloadIcon className="size-[14px]" strokeWidth={2} />
+                    เปิดลิงก์
+                  </a>
+                ) : (
+                  <DownloadLink fileId={d.fileId} path={d.path} />
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       <dl className="mt-5 grid gap-4 sm:grid-cols-2">
         <Kv k="ผู้มอบหมาย" v={t.lastChange?.by || p.pm} />
         <Kv k="กำหนดส่ง" v={thaiDate(t.due)} warn={late} />
