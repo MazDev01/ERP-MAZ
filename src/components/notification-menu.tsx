@@ -106,7 +106,7 @@ export function useNotices(): Notice[] {
     () =>
       buildNotices({
         crm, pm, acc, leaves, ot, punches, claims,
-        now: bkkNow(), role, approvals, meId: me.employeeId, hr, adminLog, myRoles,
+        now: bkkNow(), role, approvals, meId: me.employeeId, meName: me.name, hr, adminLog, myRoles,
         /* ผลการตัดสินของใบที่เรายื่นไว้ในคิวของทีม ต้องถึงเจ้าของใบเหมือนใบที่ยื่นจากหน้าตัวเอง */
         empReqs: extra,
         /* นัดหมายของทั้งระบบ — ในนี้กรองเฉพาะใบที่มีชื่อเราเป็นผู้เข้าร่วม */
@@ -118,7 +118,7 @@ export function useNotices(): Notice[] {
         .filter((n) => !n.event || popupOn(notify, n.event))
         // เมนูที่ผู้ดูแลระบบปิดไว้ ไม่ต้องเตือนเรื่องของหน้านั้น กดไปก็เข้าไม่ได้
         .filter((n) => canVisitAny(n.href.split("?")[0], myRoles, access, route)),
-    [crm, pm, acc, hr, leaves, ot, punches, claims, notify, role, myRoles, approvals, me.employeeId, access, route, adminLog, extra, sched.events, announces],
+    [crm, pm, acc, hr, leaves, ot, punches, claims, notify, role, myRoles, approvals, me.employeeId, me.name, access, route, adminLog, extra, sched.events, announces],
   );
 
   return notices;
