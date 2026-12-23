@@ -1066,7 +1066,21 @@ export function ImageStage({
 
 function PdfStage({ f }: { f: ReviewFile }) {
   const url = liveUrl(f);
-  if (url) return <iframe src={url} title={f.name} className="rvv-pdf" />;
+  if (url)
+    return (
+      <div className="flex w-full flex-col items-center gap-2">
+        <iframe src={url} title={f.name} className="rvv-pdf" />
+        {/* เผื่อเบราว์เซอร์บางตัว (เช่น Safari) ไม่ยอมแสดง PDF ใน iframe — เปิดดูเต็มหน้าได้ */}
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-[13px] font-medium text-primary underline-offset-2 hover:underline"
+        >
+          เปิดเอกสารในแท็บใหม่
+        </a>
+      </div>
+    );
   return (
     <div className="rvv-ph">
       <span className="ico">

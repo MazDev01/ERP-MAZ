@@ -59,31 +59,41 @@ const SB = (() => {
  *                        ต้องแก้ทุกจุดที่ใช้ก่อนจึงจะตัดออกได้ และสไตล์ไม่ใช่
  *                        ทางรันสคริปต์ จุดที่สำคัญกับ XSS คือ script-src
  */
-function cspOf(nonce: string) {
+function cspOf(nonce: string, review = false) {
   const dev = process.env.NODE_ENV === "development";
+  const sbHttp = SB.filter((x) => x.startsWith("http"));
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
     /* แผนที่จุดลงเวลาใช้ภาพ tile ของ OpenStreetMap และรูปงานเสิร์ฟจากที่เก็บไฟล์ของ Supabase */
-    ["img-src 'self' data: blob: https://tile.openstreetmap.org", ...SB.filter((x) => x.startsWith("http"))].join(" "),
+    ["img-src 'self' data: blob: https://tile.openstreetmap.org", ...sbHttp].join(" "),
     "font-src 'self' data:",
     /* อัปไฟล์ผลงานก้อนใหญ่ (ZIP 1–10GB) เบราว์เซอร์ยิงตรงขึ้น Google Drive แบบ resumable
        ปลายทางคือ www.googleapis.com — ต้องอยู่ใน connect-src ไม่งั้น CSP บล็อกการอัปทุกครั้ง (รอบที่ 389) */
     ["connect-src 'self'", ...SB, "https://www.googleapis.com"].join(" "),
+    /* วิดีโอผลงานในหน้าตรวจของลูกค้าเสิร์ฟจากที่เก็บไฟล์ของ Supabase (ลิงก์ลงนามชั่วคราว)
+       ต้องมี media-src เฉพาะหน้า /review ไม่งั้นแท็ก <video> ตกไปใช้ default-src 'self' แล้วถูกบล็อก (PRJ-P07) */
+    review ? ["media-src 'self' blob:", ...sbHttp].join(" ") : null,
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
-    "frame-src 'none'",
-  ].join("; ");
+    /* หน้า /review ฝัง PDF ด้วย <iframe> จากที่เก็บไฟล์ของ Supabase — ต้องยอมเฉพาะหน้านี้
+       หน้าอื่นคงเป็น 'none' ไว้เหมือนเดิม (PRJ-P07) */
+    review ? ["frame-src 'self'", ...sbHttp].join(" ") : "frame-src 'none'",
+  ]
+    .filter(Boolean)
+    .join("; ");
 }
 
 /** ติด CSP กับ nonce ให้คำขอและคำตอบ — Next อ่าน nonce จากส่วนหัวของคำขอ */
 function withCsp(request: NextRequest) {
   const nonce = crypto.randomUUID().replace(/-/g, "");
-  const csp = cspOf(nonce);
+  const path = request.nextUrl.pathname;
+  const review = path === "/review" || path.startsWith("/review/");
+  const csp = cspOf(nonce, review);
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);
   headers.set("Content-Security-Policy", csp);
