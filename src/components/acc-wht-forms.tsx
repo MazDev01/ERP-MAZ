@@ -202,19 +202,24 @@ type Form = {
   issued: string;
 };
 
+/** ค่าตั้งต้นจากบิลที่สแกน — เติมให้ใบใหม่ (ACC-P23) ฝ่ายบัญชีตรวจแก้ได้ */
+export type CertPrefill = { name?: string; tax?: string; base?: number };
+
 /** preset = ประเภทผู้ถูกหักภาษีที่เลือกจากปุ่ม "+ ยื่นภาษี" ใช้กับใบใหม่เท่านั้น (ผู้ใช้สั่ง 16 ต.ค. 2569) */
-function formOf(r: WhtRow | undefined, preset?: WhtPayee): Form {
+function formOf(r: WhtRow | undefined, preset?: WhtPayee, prefill?: CertPrefill): Form {
   const type = r?.type ?? "service";
   const money = (n: number | undefined) => (n ? commaInput(String(n)) : "");
+  /* ใบใหม่ที่เปิดจากบิล (ยังไม่มี r) เติมชื่อผู้ขาย เลขผู้เสียภาษี และยอดจากร่างบิล */
+  const pre = r ? undefined : prefill;
   return {
     id: r?.id ?? "",
-    name: r?.name ?? "",
-    tax: r?.tax ?? "",
+    name: r?.name ?? pre?.name ?? "",
+    tax: r?.tax ?? pre?.tax ?? "",
     addr: r?.addr ?? "",
     kind: r?.kind ?? kindOfPayee(preset ?? "juristic"),
     type,
     date: r?.date ?? todayIso(),
-    base: money(r?.base),
+    base: r?.base ? money(r.base) : money(pre?.base),
     /* อัตราไม่มีช่องให้แก้เอง มาจากประเภทเงินได้เสมอ · rate 0 ที่เก็บไว้คือยอดเคยต่ำกว่าเกณฑ์
        แล้ว wht_floor ปัดเป็น 0 — พอยอดถึงเกณฑ์ต้องกลับเป็นอัตราของประเภท ไม่ใช่ค้าง 0 (ACC-P29) */
     rate: String(r?.rate || whtType(type).rate),
@@ -623,6 +628,15 @@ export function AccWhtCertPage() {
   const row = id ? acc.wht.find((r) => r.id === id) : undefined;
   /* ใบใหม่เปิดจากตัวเลือกประเภทบนหน้ายื่นภาษี ?type=juristic|individual — ไม่ระบุถือเป็นนิติบุคคล (ผู้ใช้สั่ง 16 ต.ค. 2569) */
   const preset: WhtPayee = params.get("type") === "individual" ? "individual" : "juristic";
+  /* เปิดจากบิลที่สแกน — เติมชื่อผู้ขาย เลขผู้เสียภาษี และยอดให้ใบใหม่ (ACC-P23) */
+  const baseParam = Number(params.get("base"));
+  const prefill: CertPrefill | undefined = id
+    ? undefined
+    : {
+        name: params.get("name") ?? undefined,
+        tax: params.get("tax") ?? undefined,
+        base: Number.isFinite(baseParam) && baseParam > 0 ? baseParam : undefined,
+      };
   const editing = !readOnly && (!id || (row ? !row.no || params.get("edit") === "1" : false));
   /* รายการและบทบาทอยู่ใน localStorage — รอเบราว์เซอร์อ่านก่อน ช่องกรอกจะได้ไม่ตั้งต้นจากข้อมูลตั้งต้นของเซิร์ฟเวอร์ */
   const hydrated = useHydrated();
@@ -636,7 +650,7 @@ export function AccWhtCertPage() {
   }
   /* key ตามรายการ — เปิดรายการอื่นแล้วช่องกรอกตั้งต้นใหม่ */
   return editing ? (
-    <CertEditor key={id || `new-${preset}`} row={row} preset={preset} onDone={(rid) => router.replace(`/acc/wht/cert?id=${encodeURIComponent(rid)}`)} />
+    <CertEditor key={id || `new-${preset}`} row={row} preset={preset} prefill={prefill} onDone={(rid) => router.replace(`/acc/wht/cert?id=${encodeURIComponent(rid)}`)} />
   ) : (
     <CertView row={row!} readOnly={readOnly} />
   );
@@ -708,14 +722,16 @@ function CertView({ row, readOnly }: { row: WhtRow; readOnly: boolean }) {
 function CertEditor({
   row,
   preset,
+  prefill,
   onDone,
 }: {
   row: WhtRow | undefined;
   preset: WhtPayee;
+  prefill?: CertPrefill;
   onDone: (id: string) => void;
 }) {
   const acc = useAcc();
-  const [f, setF] = useState<Form>(() => formOf(row, preset));
+  const [f, setF] = useState<Form>(() => formOf(row, preset, prefill));
   const [tried, setTried] = useState(false);
   const set = (patch: Partial<Form>) => setF((x) => ({ ...x, ...patch }));
   const addType = useAddOption({ catalog: "whtTypes" }, (v) => set({ type: v, rate: String(whtType(v).rate) }));
