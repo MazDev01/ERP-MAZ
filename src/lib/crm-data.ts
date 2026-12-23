@@ -691,6 +691,8 @@ export type DealContract = {
   /** ชื่อไฟล์ หรือลิงก์ */
   name: string;
   url: string;
+  /** ที่อยู่ไฟล์จริงในถังเอกสาร — ว่าง = แนบมาเป็นลิงก์หรือชื่ออย่างเดียว (SAL-P21) */
+  path?: string;
   /** ชื่อคนแนบ */
   by: string;
   /** วันที่แนบ yyyy-mm-dd */

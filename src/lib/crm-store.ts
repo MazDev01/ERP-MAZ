@@ -2,7 +2,7 @@
 
 import type { ServiceKey } from "./pm-data";
 import { settings } from "./system-settings";
-import { uploadAttachment } from "./supabase/files";
+import { FILE_REASON, uploadAttachment } from "./supabase/files";
 import { useSyncExternalStore } from "react";
 import {
   ACTIVITIES,
@@ -1018,16 +1018,18 @@ export async function acceptQuotation(id: string): Promise<string | { reason: st
  * ฝ่ายบัญชีกับ PM ต้องหยุดตามไปด้วย ถ้าเรียกตรงจะเหลือใบแจ้งหนี้และโปรเจคค้างอยู่
  */
 /** ฝ่ายขายแนบสัญญาเข้าดีล — แนบเพิ่มได้ตลอด ไม่มีการลบ */
-export async function attachContract(dealNo: string, c: DealContract) {
+/** คืน "" เมื่อสำเร็จ · คืนข้อความบอกเหตุเมื่อแนบไม่สำเร็จ (SAL-P21) */
+export async function attachContract(dealNo: string, c: DealContract, file?: File): Promise<string> {
   if (live) {
-    await sbAttachContract(dealNo, c);
+    const res = await sbAttachContract(dealNo, c, file);
     refreshParties();
-    return;
+    return res.ok ? "" : (FILE_REASON[res.reason] ?? crmSay(res.reason));
   }
   store.update((s) => ({
     ...s,
     deals: s.deals.map((d) => (d.no === dealNo ? { ...d, contracts: [...(d.contracts ?? []), c] } : d)),
   }));
+  return "";
 }
 
 /** คืนยอดที่ลูกค้าจ่ายมาแล้ว — มากกว่า 0 แปลว่างานฝั่ง PM ทำต่อเท่ายอดนั้น (รอบที่ 140) */
