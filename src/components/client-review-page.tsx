@@ -407,8 +407,14 @@ function Review({ r, st }: { r: ReviewRound; st: Exclude<ReviewStatus, "expired"
                 <button
                   type="button"
                   className="btn glass-thin"
-                  disabled={r.comments.length === 0 && approvedN === 0}
-                  title={r.comments.length === 0 && approvedN === 0 ? "ยังไม่มีคอมเมนต์หรือไฟล์ที่อนุมัติ" : undefined}
+                  /* ส่งให้ทีมแก้ต้องมีคอมเมนต์อย่างน้อย 1 จุด อนุมัติไฟล์เฉย ๆ ไม่ใช่สิ่งที่ทีมต้องแก้
+                     เดิมปล่อยให้ส่งได้ทั้งที่ 0 จุด งานเลยเด้งกลับพร้อม "ลูกค้าขอแก้ 0 จุด" (PRJ-P31) */
+                  disabled={r.comments.length === 0}
+                  title={
+                    r.comments.length === 0
+                      ? "ยังไม่มีคอมเมนต์ที่จะส่งให้ทีมแก้ — ถ้างานผ่านทั้งหมดให้กดอนุมัติงานทั้งหมด"
+                      : undefined
+                  }
                   onClick={() => setConfirm("submit")}
                 >
                   ส่งความเห็นให้ทีม
