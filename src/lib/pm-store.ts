@@ -1189,9 +1189,13 @@ export function addProjectDocs(pj: string, docs: ProjectDoc[]) {
     const have = new Set((p0.docs ?? []).map((d) => d.n));
     const add = docs.filter((d) => !have.has(d.n));
     if (!add.length) return;
-    void sbAddDocs(p0.pj, add)
-      .then(() => sbAddAct(p0.pj, { kind: "file", who: "PM", at, tx: `แนบเอกสารโปรเจค ${add.length} ไฟล์` }))
-      .then(() => refreshPm());
+    /* ลงกิจกรรม "แนบเอกสาร" เฉพาะเมื่อแนบจริงสำเร็จ — ถ้าสิทธิ์ไม่ให้ (เช่น SA/BD) จะได้ไม่ขึ้นประวัติทั้งที่ไม่มีไฟล์เพิ่ม (PRJ-P10) */
+    void (async () => {
+      const r = await sbAddDocs(p0.pj, add);
+      if (!r.ok) return;
+      await sbAddAct(p0.pj, { kind: "file", who: "PM", at, tx: `แนบเอกสารโปรเจค ${add.length} ไฟล์` });
+      refreshPm();
+    })();
     return;
   }
   const merge = (cur: ProjectDoc[] | undefined) => {

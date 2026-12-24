@@ -562,8 +562,11 @@ export async function sbTaskReviewById(
 export async function sbPatchProject(pj: string, patch: Record<string, unknown>): Promise<PmWrite> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
-  const got = await sb.from("projects").update(patch).eq("pj", pj);
+  /* ต้องขอแถวที่ถูกแก้กลับมาด้วย — ถ้าสิทธิ์ (RLS) ไม่ให้แก้ จะได้ 0 แถวโดยไม่มี error
+     ถ้าไม่ตรวจตรงนี้ บัญชีที่ไม่มีสิทธิ์ (เช่น SA/BD) จะถือว่าปิดงานสำเร็จแล้วลงกิจกรรมทั้งที่ไม่มีอะไรเปลี่ยน (PRJ-P10) */
+  const got = await sb.from("projects").update(patch).eq("pj", pj).select("id");
   if (got.error) return { ok: false, reason: why(got.error.message) };
+  if (!got.data?.length) return { ok: false, reason: "denied" };
   return { ok: true };
 }
 
