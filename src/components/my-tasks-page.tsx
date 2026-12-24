@@ -1009,7 +1009,9 @@ function BackNote({ back }: { back?: ProjectTask["back"] }) {
   return (
     <div className="rounded-[14px] bg-[var(--destructive-soft)] px-4 py-3.5">
       <h5 className="text-[13px] font-bold text-destructive">สิ่งที่ต้องแก้ตามที่ PM ตีกลับ</h5>
-      <p className="mt-1.5 text-[13px] leading-relaxed text-destructive">{back.why}</p>
+      {/* ความเห็นลูกค้าที่ PM ส่งต่อมาเป็นหลายบรรทัด (composeReason บรรทัดละจุด)
+          ต้องคงบรรทัดไว้ ไม่งั้นยุบรวมเป็นก้อนเดียวจนทีมอ่านไม่รู้ว่ามีกี่จุด (PRJ-P26) */}
+      <p className="mt-1.5 text-[13px] leading-relaxed whitespace-pre-line text-destructive">{back.why}</p>
       <em className="num mt-1.5 block text-[11.5px] text-muted-foreground not-italic">
         {/* บางใบเก็บเป็นรหัสพนักงาน — คนอ่านต้องเห็นชื่อ ไม่ใช่รหัส */}
         {back.by ? memberName(back.by) : "PM"} · {thaiDate(back.at.split(" ")[0])}
