@@ -2,7 +2,7 @@
 
 import { OWN_FILING_REASON } from "./approver";
 import { signedIn, supabase } from "./client";
-import { loadPeople, myId, nameById, roleById } from "./people";
+import { codeById, loadPeople, myId, nameById, roleById } from "./people";
 import { stamp } from "./stamp";
 import type { ClaimStatus, ExpenseClaim, FuelRow, IncomeRow, OtherRow } from "../expense-data";
 import { ROLES, type Role } from "../role";
@@ -140,9 +140,10 @@ const EMPTY_BY_ROLE = Object.fromEntries(
 export async function fetchClaims(): Promise<{
   mine: ExpenseClaim[];
   byRole: Record<Role, ExpenseClaim[]>;
+  byEmp: Record<string, ExpenseClaim[]>;
 }> {
   const sb = supabase();
-  if (!sb || !(await signedIn())) return { mine: [], byRole: EMPTY_BY_ROLE };
+  if (!sb || !(await signedIn())) return { mine: [], byRole: EMPTY_BY_ROLE, byEmp: {} };
   await loadPeople();
 
   /*
@@ -163,14 +164,17 @@ export async function fetchClaims(): Promise<{
   const byRole = Object.fromEntries(
     ROLES.map((r) => [r.key, [] as ExpenseClaim[]]),
   ) as Record<Role, ExpenseClaim[]>;
+  /* แยกตามตัวคนด้วย — ฝ่ายบุคคลต้องตรวจใบเบิกของแต่ละคนจริง ไม่ใช่รวมทั้งบทบาท (HRM-P35) */
+  const byEmp: Record<string, ExpenseClaim[]> = {};
 
   for (const row of rows) {
     const claim = toClaim(row);
     if (row.employee_id === me) mine.push(claim);
     const role = roleById(row.employee_id);
     if (role && byRole[role]) byRole[role].push(claim);
+    (byEmp[codeById(row.employee_id)] ??= []).push(claim);
   }
-  return { mine, byRole };
+  return { mine, byRole, byEmp };
 }
 
 /* ─── เขียน ────────────────────────────────────────────────────────── */

@@ -359,6 +359,11 @@ export function useAllClaims() {
   return store.useAll();
 }
 
+/** แยกตามตัวคน — หน้าตรวจของฝ่ายบุคคลใช้ชุดนี้ ไม่ใช่รวมทั้งบทบาท (HRM-P35) */
+export function useByEmpClaim() {
+  return store.useByEmp();
+}
+
 /**
  * หัวหน้าอนุมัติใบเบิกของเดือนนั้น
  * claimId = รหัสใบจริง หน้าอนุมัติส่งมาด้วยเสมอเมื่อต่อฐานข้อมูล
