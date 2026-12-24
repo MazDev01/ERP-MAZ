@@ -44,6 +44,7 @@ import {
   replanProject,
   savePlanDraft,
   pmNow,
+  refreshPmNow,
   type DraftPhase,
   type DraftTask,
   type PlannedTask,
@@ -206,6 +207,17 @@ export function PmPlanPage() {
   const [saving, setSaving] = useState(false);
   /* บันทึกแผนไม่ผ่าน — ผูกกับเลขโปรเจค สลับไปงานอื่นแล้วข้อความไม่ตามไป */
   const [saveFailed, setSaveFailed] = useState<{ pj: string; message: string } | null>(null);
+  /* เตือนเมื่อร่างถูกแก้จากที่อื่นหลังเปิดหน้า (PRJ-P14) — ackAt = เวลาร่างที่เรารับรู้/ยอมรับแล้ว
+     ร่างปัจจุบันที่คนอื่นแก้แล้วเวลาต่างจากที่รับรู้ = มีคนแก้ชน · ร่างของเราเอง (by === me) ไม่นับ */
+  const [ackAt, setAckAt] = useState<string>(() => (job ? (pm.drafts[job.pj]?.at ?? "") : ""));
+  const [ackPj, setAckPj] = useState(job?.pj);
+  if (job && ackPj !== job.pj) {
+    /* สลับไปงานอื่น = รับรู้ร่างปัจจุบันของงานนั้นเงียบ ๆ (ปรับ state ระหว่างเรนเดอร์ตามแนวทาง React) */
+    setAckPj(job.pj);
+    setAckAt(draft?.at ?? "");
+  }
+  const draftAlert =
+    job && draft && draft.by !== me.name && draft.at !== ackAt ? { by: draft.by, at: draft.at } : null;
   const [open, setOpen] = useState<Spot | null>(null);
   const [doc, setDoc] = useState<"quo" | "prop" | null>(null);
   /* แก้ชื่อโปรเจคและแนบเอกสารเพิ่มได้จากหน้านี้ (ยกมาจากระบบต้นฉบับ) */
@@ -234,6 +246,24 @@ export function PmPlanPage() {
     fn(next);
     savePlanDraft(job.pj, next, me.name);
   }
+
+  /* หน้าที่เปิดค้างต้องเห็นร่างล่าสุดเอง ไม่ต้องกด F5 — ดึงข้อมูลใหม่ตอนกลับมาโฟกัสและทุก 20 วิ
+     การอ่านร่างสดก่อนเซฟแต่ละครั้ง (pmNow ใน edit) กันเขียนทับทั้งชุด ส่วนนี้ทำให้จอเห็นของใหม่ด้วย (PRJ-P14) */
+  useEffect(() => {
+    if (!job) return;
+    const tick = () => {
+      if (document.visibilityState === "visible") refreshPmNow();
+    };
+    const timer = window.setInterval(tick, 20000);
+    window.addEventListener("focus", tick);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", tick);
+      document.removeEventListener("visibilitychange", tick);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job?.pj]);
 
   function dropOn(phase: number, index: number) {
     if (!drag) return;
@@ -434,6 +464,22 @@ export function PmPlanPage() {
               ทิ้งร่างนี้
             </button>
           )}
+        </div>
+      )}
+
+      {/* เตือนร่างถูกแก้จากที่อื่นหลังเปิดหน้า — จอโหลดร่างล่าสุดให้แล้ว กดรับทราบเพื่อแก้ต่อ (PRJ-P14) */}
+      {draftAlert && (
+        <div className="flex flex-wrap items-center gap-2.5 rounded-[10px] bg-[var(--destructive-soft)] px-3.5 py-[9px] text-[12.5px] font-semibold text-destructive">
+          <span className="min-w-0 flex-1">
+            ร่างแผนนี้เพิ่งถูกแก้โดย {draftAlert.by} เมื่อ {thaiStamp(draftAlert.at)} น. · หน้าจอโหลดร่างล่าสุดให้แล้ว ตรวจก่อนแก้ต่อ
+          </span>
+          <button
+            type="button"
+            className="btn glass-thin btn-mini shrink-0"
+            onClick={() => setAckAt(draftAlert.at)}
+          >
+            รับทราบ
+          </button>
         </div>
       )}
 
