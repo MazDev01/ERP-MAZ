@@ -620,11 +620,17 @@ function patchOpen(token: string, fn: (r: ReviewRound) => ReviewRound) {
   patchRound(token, (r) => (roundStatus(r) === "open" ? fn(r) : r));
 }
 
-export function addComment(token: string, c: Omit<ReviewComment, "id" | "at">) {
+/** คืนรหัสคอมเมนต์เมื่อบันทึกสำเร็จ หรือ null เมื่อไม่สำเร็จ
+    เดิมโหมดจริงคืน "" ทันทีแล้วยิงแบบไม่ดูผล คอมเมนต์ที่บันทึกไม่สำเร็จจึงหายเงียบ (PRJ-P49) */
+export async function addComment(
+  token: string,
+  c: Omit<ReviewComment, "id" | "at">,
+): Promise<string | null> {
   if (live) {
+    const id = await sbAddComment(token, c);
     /* หน้าของลูกค้าอ่านรอบใหม่เองหลังเขียน (ดู loadRoundByToken) */
-    void sbAddComment(token, c).then(toldClient, toldClient);
-    return "";
+    toldClient();
+    return id;
   }
   const full: ReviewComment = { ...c, id: newId("c"), at: bkkStamp() };
   patchOpen(token, (r) => ({ ...r, comments: [...r.comments, full] }));
