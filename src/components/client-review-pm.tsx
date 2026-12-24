@@ -698,19 +698,29 @@ function TeamNotes({ round, readOnly }: { round: ReviewRound; readOnly: boolean 
   const [fileId, setFileId] = useState(round.files[0]?.id ?? "");
   const [pending, setPending] = useState<{ x: number; y: number } | null>(null);
   const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
 
   const file = round.files.find((f) => f.id === fileId);
   const mine = notes.filter((c) => c.fileId === fileId);
   const nextPin = Math.max(0, ...round.comments.filter((c) => c.fileId === fileId).map((c) => c.pin?.n ?? 0)) + 1;
 
-  function save() {
-    if (!file || !text.trim()) return;
-    addTeamNote(round.token, {
+  async function save() {
+    if (!file || !text.trim() || busy) return;
+    setBusy(true);
+    setErr("");
+    /* รอผลจริง — ล้างช่องเฉพาะเมื่อบันทึกสำเร็จ ไม่งั้นข้อความที่พิมพ์หายทั้งที่ยังไม่ได้บันทึก (PRJ-P28) */
+    const ok = await addTeamNote(round.token, {
       fileId: file.id,
       author: me.name || "ทีมงาน",
       text,
       pin: pending ? { ...pending, n: nextPin } : undefined,
     });
+    setBusy(false);
+    if (!ok) {
+      setErr("บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง");
+      return;
+    }
     setText("");
     setPending(null);
   }
@@ -769,10 +779,13 @@ function TeamNotes({ round, readOnly }: { round: ReviewRound; readOnly: boolean 
             placeholder={pending ? "บันทึกตรงหมุดนี้ เช่น ขอให้แก้สีปุ่มก่อนส่งลูกค้า" : "บันทึกถึงทีมสำหรับไฟล์นี้"}
             className="field-control flex-1"
           />
-          <button type="button" className="btn solid btn-solid flex-none self-start" disabled={!text.trim()} onClick={save}>
-            บันทึก
+          <button type="button" className="btn solid btn-solid flex-none self-start disabled:opacity-45" disabled={!text.trim() || busy} onClick={() => void save()}>
+            {busy ? "กำลังบันทึก…" : "บันทึก"}
           </button>
         </div>
+      )}
+      {err && (
+        <p role="alert" className="mt-1.5 text-[12px] font-semibold text-destructive">{err}</p>
       )}
 
       {mine.length > 0 && (

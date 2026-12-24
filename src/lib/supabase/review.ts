@@ -293,7 +293,9 @@ export async function sbAddTeamNote(input: {
 }): Promise<boolean> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return false;
-  const uid = myId();
+  /* by_id ต้องเป็นรหัสบัญชี (auth.uid()) ไม่ใช่รหัสพนักงาน — นโยบาย review_comments_team_write
+     และ FK by_id→user_accounts.user_id บังคับไว้ ส่ง my_employee_id() จึงถูกปฏิเสธทุกครั้ง (PRJ-P28) */
+  const uid = (await sb.auth.getUser()).data.user?.id ?? null;
   if (!uid) return false;
   if (!input.roundId) return false;
   const got = await sb.from("review_comments").insert({
