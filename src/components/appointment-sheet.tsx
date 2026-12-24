@@ -14,7 +14,7 @@ import { thaiDate } from "@/lib/format";
 import { useCrm } from "@/lib/crm-store";
 import { useHr } from "@/lib/hr-store";
 import { isRef } from "@/lib/pm-data";
-import { usePm } from "@/lib/pm-store";
+import { memberName, usePm } from "@/lib/pm-store";
 import { endOf, eventKind, lastEdit, type PmEvent } from "@/lib/pm-schedule-data";
 import { downloadIcs, gcalUrl, type CalEvent } from "@/lib/calendar-link";
 import { Sheet } from "./lead-dialogs";
@@ -70,8 +70,14 @@ export function AppointmentSheet({
   const customers = useCrm().customers;
   const project = usePm().projects.find((p) => isRef(p, event.pj));
   const end = endOf(event);
-  const nameOf = (id: string) =>
-    emp.find((e) => e.id === id)?.name ?? customers.find((c) => c.code === id)?.name ?? id;
+  /* บัญชี PM/พนักงานอ่าน hr.emp ได้แค่แถวตัวเอง ชื่อผู้เข้าร่วมคนอื่นจึงเคยตกเป็นรหัส
+     ถอยไปหาทะเบียนจริง (invitable_staff ผ่าน memberName) ก่อนคืนรหัส (PRJ-P02) */
+  const nameOf = (id: string) => {
+    const e = emp.find((x) => x.id === id)?.name ?? customers.find((c) => c.code === id)?.name;
+    if (e) return e;
+    const m = memberName(id);
+    return m && m !== id ? m : id;
+  };
   /* บอกการแก้ครั้งล่าสุดครั้งเดียว — คนอ่านอยากรู้ว่า "ตกลงตอนนี้เป็นยังไง" ไม่ได้อยากอ่านประวัติทั้งเส้น */
   const edit = event.cancel ? undefined : lastEdit(event);
   const cal = calOf(event, event.who.map(nameOf).join(" · "), note);
