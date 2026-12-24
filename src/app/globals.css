@@ -423,6 +423,12 @@ body {
   max-width: 100%;
   overflow-x: auto;
 }
+/* .tabs ตั้ง display ไว้นอก @layer จึงชนะคลาส hidden ของ Tailwind — แถบแท็บที่สั่งซ่อนเลยไม่หาย
+   (เหมือนปัญหาเดิมของ .btn) บนมือถือหน้างานรอตรวจจึงขึ้นแท็บทั้งแบบจอคอมและแบบแคปซูล (PRJ-P56)
+   เปิดทางให้คลาสซ่อนทำงานกับ .tabs ด้วย */
+.tabs.hidden, .tabs[hidden] { display: none; }
+@media (max-width: 767px) { .tabs.max-md\:hidden { display: none; } }
+@media (min-width: 768px) { .tabs.md\:hidden { display: none; } }
 .tabs button {
   background: none; border: none; cursor: pointer; font-family: inherit;
   padding: 14px 13px 12px; font-size: 13.5px; font-weight: 500;
