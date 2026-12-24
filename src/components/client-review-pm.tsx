@@ -39,6 +39,7 @@ import { useProfile } from "@/lib/profile-data";
 import { ImageStage } from "./client-review-page";
 import { Sheet } from "./lead-dialogs";
 import { usePmReadOnly } from "./pm-readonly";
+import { fileUrl } from "@/lib/supabase/files";
 import { CheckIcon, FileIcon, LinkIcon } from "./icons";
 import "@/styles/review.css";
 
@@ -88,24 +89,42 @@ export function ClientRoundChip({ round, onOpen }: { round: ReviewRound; onOpen:
 
 // ─── ส่งให้ลูกค้าตรวจ ─────────────────────────────────────────────
 
-type Pick = { key: string; name: string; kind: ReviewFileKind; size: string; from: string };
+/* path = ที่อยู่ไฟล์ในถัง docs — มีค่า = ดึงตัวไฟล์จริงไปส่งให้ลูกค้าได้ (PRJ-P29) */
+type Pick = { key: string; name: string; kind: ReviewFileKind; size: string; from: string; path?: string };
 
 /** ไฟล์ที่ส่งให้ลูกค้าได้ — ไฟล์ของรอบที่ส่งล่าสุดก่อน แล้วตามด้วยไฟล์ของงาน (ชื่อซ้ำเอาอันแรก) */
 function candidates(t: ProjectTask): Pick[] {
   const out: Pick[] = [];
   const seen = new Set<string>();
-  for (const n of lastSub(t)?.files ?? []) {
+  const sub = lastSub(t);
+  /* ที่อยู่ไฟล์ของรอบที่ส่งมา เก็บใน refs (รอบที่ 154) — ชื่ออยู่ใน files เฉย ๆ */
+  const refPath = new Map((sub?.refs ?? []).map((r) => [r.name, r.path]));
+  for (const n of sub?.files ?? []) {
     if (seen.has(n)) continue;
     seen.add(n);
-    out.push({ key: `s:${n}`, name: n, kind: reviewKindOf(n), size: "—", from: "ส่งตรวจรอบล่าสุด" });
+    out.push({ key: `s:${n}`, name: n, kind: reviewKindOf(n), size: "—", from: "ส่งตรวจรอบล่าสุด", path: refPath.get(n) });
   }
   for (const f of t.files) {
     if (seen.has(f.n)) continue;
     seen.add(f.n);
     const kind: ReviewFileKind = f.k === "link" ? "link" : f.k === "image" ? "image" : reviewKindOf(f.n);
-    out.push({ key: `f:${f.n}`, name: f.n, kind, size: f.sz === "ลิงก์" ? "—" : f.sz, from: "ไฟล์ของงาน" });
+    out.push({ key: `f:${f.n}`, name: f.n, kind, size: f.sz === "ลิงก์" ? "—" : f.sz, from: "ไฟล์ของงาน", path: f.path });
   }
   return out;
+}
+
+/** ดึงตัวไฟล์จริงจากถัง docs มาเป็น File เพื่อส่งขึ้นถังรอบตรวจให้ลูกค้าเปิดได้ (PRJ-P29) */
+async function fetchDocFile(path: string, name: string): Promise<File | null> {
+  try {
+    const url = await fileUrl(path);
+    if (!url) return null;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return new File([blob], name, { type: blob.type || "application/octet-stream" });
+  } catch {
+    return null;
+  }
 }
 
 /* file = ตัวไฟล์จริง เก็บไว้เพื่อส่งขึ้นถังตอนกดสร้างลิงก์ (รอบที่ 116)
@@ -148,12 +167,15 @@ export function ClientSendSheet({
   const [made, setMade] = useState<{ token: string; round: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState("");
+  /* เตือนไฟล์ที่ลูกค้าจะเห็นแค่ชื่อไปแล้วหนึ่งครั้ง — กดส่งซ้ำ = ยืนยันส่งทั้งที่เป็นชื่ออย่างเดียว (PRJ-P29) */
+  const [warned, setWarned] = useState(false);
   const [copied, setCopied] = useState(false);
   const reviews = useClientReviews();
   const nextRound = (latestRound(reviews, project.pj, task.name)?.round ?? 0) + 1;
 
   function toggle(key: string) {
     setErr(false);
+    setWarned(false);
     setPicked((s) => {
       const n = new Set(s);
       if (n.has(key)) n.delete(key);
@@ -177,14 +199,35 @@ export function ClientSendSheet({
       file: f,
     }));
     setErr(false);
+    setWarned(false);
+    setFail("");
     setLocals((l) => [...l, ...add.filter((a) => !l.some((x) => x.id === a.id))]);
   }
 
   async function create() {
+    const chosen = list.filter((x) => picked.has(x.key));
+    if (!chosen.length && !locals.length) return setErr(true);
+    setBusy(true);
+    setFail("");
+    /* ไฟล์ของงาน/รอบที่ส่งมา เก็บแต่ชื่อในรายการ — ต้องดึงตัวไฟล์จริงจากถัง docs มาส่งขึ้นถังรอบตรวจ
+       ไม่งั้นลูกค้าได้แค่ชื่อเปิดไม่ได้ (PRJ-P29) · ลิงก์หรือไฟล์เก่าที่ไม่มีที่อยู่ก็ยังเป็นชื่ออย่างเดียว */
+    const picks: NewReviewFile[] = [];
+    const nameOnly: string[] = [];
+    for (const x of chosen) {
+      if (x.path) {
+        const file = await fetchDocFile(x.path, x.name);
+        if (file) {
+          picks.push({ name: x.name, kind: x.kind, size: x.size === "—" ? sizeText(file.size) : x.size, local: true, file });
+          continue;
+        }
+        nameOnly.push(x.name);
+      } else if (x.kind !== "link") {
+        nameOnly.push(x.name);
+      }
+      picks.push({ name: x.name, kind: x.kind, size: x.size });
+    }
     const files: NewReviewFile[] = [
-      ...list
-        .filter((x) => picked.has(x.key))
-        .map((x) => ({ name: x.name, kind: x.kind, size: x.size })),
+      ...picks,
       ...locals.map((l) => ({
         name: l.name,
         kind: l.kind,
@@ -194,9 +237,18 @@ export function ClientSendSheet({
         file: l.file,
       })),
     ];
-    if (!files.length) return setErr(true);
-    setBusy(true);
-    setFail("");
+    if (!files.length) {
+      setBusy(false);
+      return setErr(true);
+    }
+    /* บอก PM ตรง ๆ ว่าไฟล์ไหนลูกค้าจะเห็นแค่ชื่อ (ดึงไฟล์จริงไม่ได้) จะได้แนบใหม่เองก่อนส่ง (PRJ-P29)
+       เตือนครั้งแรกแล้วหยุด กดส่งอีกครั้ง = ยืนยันส่งทั้งที่เป็นชื่ออย่างเดียว */
+    if (nameOnly.length && !warned) {
+      setFail(`ไฟล์ต่อไปนี้ไม่มีตัวไฟล์จริง ลูกค้าจะเห็นแค่ชื่อ: ${nameOnly.join(", ")} — แนบไฟล์ใหม่จากเครื่อง หรือกดส่งอีกครั้งเพื่อส่งแบบเดิม`);
+      setWarned(true);
+      setBusy(false);
+      return;
+    }
     const res = await createRound({
       pj: project.pj,
       taskName: task.name,
