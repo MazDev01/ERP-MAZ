@@ -565,6 +565,7 @@ export function AdminOptionsPage({ only }: { only?: CatKey } = {}) {
         invalid={OPTION_GROUPS.some((g) => d.draft[g.key].length === 0) ? "ทุกรายการต้องมีอย่างน้อยหนึ่งตัวเลือก" : ""}
         saving={d.saving || cat.saving || wht.saving || d2.saving}
         error={d.error || cat.error || wht.error || d2.error}
+        defaultDetail="คืนทั้งหน้า: แผนก ตำแหน่ง บริการ และหมวดอื่น · บทบาทที่ตั้งให้ตำแหน่ง · ตัวเลือกในดรอปดาวน์ · อัตราหัก ณ ที่จ่ายที่ตั้งวันไว้ · รายการที่ปิดใช้งาน — ทั้งหมดกลับเป็นค่าตั้งต้น"
         onDefault={() => {
           d.toDefault();
           cat.toDefault();

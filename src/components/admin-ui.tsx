@@ -318,6 +318,7 @@ export function SaveBar({
   error = "",
   note = "มีผลกับทุกบทบาททันที",
   scope = "",
+  defaultDetail = "",
 }: {
   dirty: boolean;
   isDefault: boolean;
@@ -335,6 +336,11 @@ export function SaveBar({
    * ไม่งั้นผู้ใช้เข้าใจว่าแถบล่างคุมทั้งหน้า แล้วนึกว่าแก้อะไรก็บันทึกให้เองแล้ว (ผู้ใช้ถาม 1 ธ.ค. 2569)
    */
   scope?: string;
+  /*
+   * รายการที่จะถูกคืนค่า — ใส่เมื่อปุ่มคืนค่าตั้งต้นล้างหลายหมวดพร้อมกัน
+   * ให้ผู้ใช้เห็นก่อนยืนยันว่าจะหายอะไรบ้าง ไม่ใช่กดแล้วเพิ่งรู้ (ADM-P05)
+   */
+  defaultDetail?: string;
 }) {
   const [asking, setAsking] = useState(false);
   return (
@@ -390,6 +396,7 @@ export function SaveBar({
         open={asking}
         title="คืนค่าตั้งต้น"
         description="ค่าในหมวดนี้จะกลับเป็นค่าตั้งต้นของระบบ และมีผลกับทุกบทบาททันที"
+        detail={defaultDetail || undefined}
         confirmLabel="คืนค่าตั้งต้น"
         tone="destructive"
         onCancel={() => setAsking(false)}
