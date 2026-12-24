@@ -34,8 +34,9 @@ export function AdminProposalPage() {
   const list = useProposalTemplates();
   const me = useProfile();
   const role = useRole();
-  /* ผู้บริหารกับฝ่ายบุคคล (ผู้ดูแลระบบ) เท่านั้นที่จัดการได้ — ฐานข้อมูลกันอีกชั้น */
-  const canEdit = role === "ceo" || role === "hr";
+  /* ฝ่ายบุคคล (ผู้ดูแลระบบ) ดูแลแม่แบบคนเดียว — CEO ไม่มีเมนูตั้งค่าให้เข้าหน้านี้
+     เดิมใส่ ceo ไว้ด้วยแต่เข้าไม่ถึง จึงเป็นสิทธิที่กดไม่ได้ (เจ้าของเคาะ 24 ธ.ค. · ADM-P26) */
+  const canEdit = role === "hr";
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const [toast, setToast] = useState("");
