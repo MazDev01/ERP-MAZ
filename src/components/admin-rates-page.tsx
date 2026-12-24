@@ -14,7 +14,6 @@
 
 import { useState } from "react";
 import {
-  DEFAULT_SETTINGS,
   ratesOn,
   saveRatesFrom,
   SS_FLOOR_DEFAULT,
@@ -335,9 +334,10 @@ export function AdminRatesPage() {
         saving={ss.saving}
         error={ss.error}
         onDefault={() => {
-          saveRatesFrom(today, DEFAULT_SETTINGS.rates, "คืนค่าตั้งต้น");
-          logChange("อัตราและภาษี", `คืนค่าตั้งต้น · มีผล ${thaiDate(today)}`);
+          /* แถบนี้ดูแลเฉพาะเพดานประกันสังคม จึงคืนค่าเฉพาะตารางเพดาน ไม่แตะอัตราอื่น (ADM-P06)
+             อัตราแต่ละตัวมีกล่องแก้ของตัวเอง แก้/คืนทีละตัวที่กล่องนั้น */
           ss.toDefault();
+          logChange("อัตราและภาษี", "คืนค่าตั้งต้นเพดานประกันสังคม");
         }}
       />
 
