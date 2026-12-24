@@ -11,7 +11,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { addProjectDocs, createOwnProject } from "@/lib/pm-store";
-import { projectHref, type ProjectDoc } from "@/lib/pm-data";
+import { activeServices, projectHref, type ProjectDoc } from "@/lib/pm-data";
 import { useProfile } from "@/lib/profile-data";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
@@ -108,7 +108,11 @@ function Body() {
     const pj = await createOwnProject({
       name: project.name.trim(),
       cus: project.cus.trim(),
-      scope: project.desc.trim() || project.note.trim(),
+      service: project.service || "website",
+      /* เก็บทั้งขอบเขตงานและบันทึก เดิมใช้ || จึงทิ้งบันทึกเมื่อกรอกขอบเขตงานไว้ (PRJ-P12) */
+      scope: [project.desc.trim(), project.note.trim() && `บันทึก: ${project.note.trim()}`]
+        .filter(Boolean)
+        .join("\n\n"),
       start: project.start,
       due: project.due,
       pm: me.name,
@@ -293,6 +297,24 @@ function Body() {
                     placeholder="ชื่อลูกค้าหรือบริษัท"
                     autoComplete="off"
                   />
+                </Field>
+              </div>
+              <div className="sm:col-span-2">
+                <Field label="ประเภทบริการ">
+                  <select
+                    className="field-control"
+                    value={project.service || "website"}
+                    onChange={(e) => {
+                      setField("service", e.target.value);
+                      touch();
+                    }}
+                  >
+                    {activeServices().map((s) => (
+                      <option key={s.key} value={s.key}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
                 </Field>
               </div>
               <Field label="วันเริ่ม">

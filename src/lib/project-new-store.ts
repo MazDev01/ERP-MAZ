@@ -32,6 +32,8 @@ export type NewProject = {
   name: string;
   /** ชื่อลูกค้าหรือบริษัท — พิมพ์เอง เพราะโปรเจคใหม่ยังไม่ผูกกับดีล */
   cus: string;
+  /** ประเภทบริการที่ผู้ตั้งโปรเจคเลือกเอง (เดิมบังคับเป็น Website · PRJ-P12) */
+  service: string;
   start: string;
   due: string;
   /** ขอบเขตงานที่จะส่งมอบ */
@@ -44,6 +46,7 @@ export type NewProject = {
 export const EMPTY_PROJECT: NewProject = {
   name: "",
   cus: "",
+  service: "website",
   start: "",
   due: "",
   desc: "",
