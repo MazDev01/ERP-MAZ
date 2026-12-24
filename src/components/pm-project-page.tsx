@@ -364,16 +364,18 @@ function TransferDialog({ project, onClose }: { project: Project; onClose: () =>
   /* รายชื่อผู้รับโอนจากทะเบียนจริง (PRJ-P02/P36) — บัญชี PM อ่าน hr.emp ได้แค่แถวตัวเอง รายการจึงว่าง */
   const roster = usePmRoster();
   const people = roster.filter((r) => TRANSFER_POS.includes(r.posKey) && r.name !== project.pm);
-  const [to, setTo] = useState("");
+  /* เลือกด้วยรหัสพนักงาน (empNo) ไม่ใช่ชื่อ — ชื่อซ้ำกันได้ และต้องย้าย pm_id ด้วย (PRJ-P10) */
+  const [toEmp, setToEmp] = useState("");
   const [why, setWhy] = useState("");
   const [touched, setTouched] = useState(false);
-  const missTo = !to;
+  const pick = people.find((r) => r.empNo === toEmp);
+  const missTo = !pick;
   const missWhy = !why.trim();
 
   function save() {
     setTouched(true);
-    if (missTo || missWhy) return;
-    transferProject(project.pj, to, why, project.pm);
+    if (missTo || missWhy || !pick) return;
+    transferProject(project.pj, pick.name, why, project.pm, pick.empNo);
     onClose();
   }
 
@@ -404,14 +406,14 @@ function TransferDialog({ project, onClose }: { project: Project; onClose: () =>
         </p>
       ) : (
         <select
-          value={to}
+          value={toEmp}
           aria-label="โอนให้"
-          onChange={(e) => setTo(e.target.value)}
+          onChange={(e) => setToEmp(e.target.value)}
           className="field-control mt-1.5 cursor-pointer"
         >
           <option value="">— เลือกผู้ดูแลคนใหม่ —</option>
           {people.map((r) => (
-            <option key={r.empNo} value={r.name}>
+            <option key={r.empNo} value={r.empNo}>
               {r.name} · {hrPos(r.posKey).label}
             </option>
           ))}

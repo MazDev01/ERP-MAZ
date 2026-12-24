@@ -623,23 +623,21 @@ export async function sbPostTaskTalk(
 
 export async function sbTransferProject(
   pj: string,
-  t: { from: string; to: string; by: string; why: string },
+  t: { toEmp: string; to: string; why: string },
 ): Promise<PmWrite> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
-  const id = await projIdOf(pj);
-  if (!id) return { ok: false, reason: "not_found" };
-  const add = await sb.from("project_transfers").insert({
-    project_id: id,
-    from_name: t.from,
-    to_name: t.to,
-    by_name: t.by,
-    why: t.why,
+  /* โอนผ่านฟังก์ชันเดียว — ย้าย pm + pm_id (กุญแจเจ้าของ) + ลงประวัติในธุรกรรมเดียว
+     ผู้รับโอนอ้างด้วยรหัสพนักงาน แปลงเป็น uuid ฝั่งเซิร์ฟเวอร์ (PRJ-P10) */
+  const got = await sb.rpc("pm_transfer_project", {
+    p_pj: pj,
+    p_to_emp: t.toEmp,
+    p_to_name: t.to,
+    p_why: t.why,
   });
-  if (add.error) return { ok: false, reason: why(add.error.message) };
-  const up = await sb.from("projects").update({ pm: t.to }).eq("id", id);
-  if (up.error) return { ok: false, reason: why(up.error.message) };
-  return { ok: true };
+  if (got.error) return { ok: false, reason: why(got.error.message) };
+  const out = got.data as { ok?: boolean; reason?: string } | null;
+  return out?.ok ? { ok: true } : { ok: false, reason: out?.reason ?? "unknown" };
 }
 
 export async function sbAddDocs(pj: string, docs: ProjectDoc[]): Promise<PmWrite> {
