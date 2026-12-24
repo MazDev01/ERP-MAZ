@@ -23,6 +23,8 @@ import { memberName, openNudge, postTaskTalk, refreshPmNow, submitWork, taskTalk
 import { useProfile } from "@/lib/profile-data";
 import { markTalkRead, unreadCount, useTalkRead } from "@/lib/talk-read";
 import { useHydrated } from "@/lib/pwa";
+import { latestRound, useClientReviews } from "@/lib/client-review-store";
+import { ClientCommentList } from "./client-review-pm";
 import { MyAskList, ProposeSheet, useTaskAsks } from "./task-ask-ui";
 import { FileDrop, type PickedFile } from "./file-drop";
 import { Field, Sheet } from "./lead-dialogs";
@@ -457,6 +459,8 @@ function TaskCard({
           {/* เหตุผลที่ถูกตีกลับอยู่บนการ์ด ไม่ใช่หลังการกดเปิดดู —
               เดิมต้องกดชื่องานถึงจะเห็น คนจึงกด "ส่งแก้ไข" โดยไม่รู้ว่าต้องแก้อะไร แล้วส่งของเดิมกลับไป */}
           {stage === "revise" && <BackNote back={t.back} />}
+          {/* ความเห็นจริงจากลูกค้า (หมุด/ไฟล์แนบ) ให้ผู้รับงานเห็นตรง ไม่ใช่แค่สรุปของ PM (PRJ-P26) */}
+          {stage === "revise" && <ClientComments pj={p.pj} taskName={t.name} />}
 
           {/* PM ทวงงานใบนี้ — ต้องเห็นบนการ์ด ไม่ใช่รอให้ไปตามกันในไลน์ */}
           {nudge && (
@@ -1009,6 +1013,23 @@ function TalkDialog({
  * สิ่งที่ PM สั่งให้แก้ — ขึ้นทุกที่ที่คนทำงานกำลังจะกดส่งใหม่ (การ์ดงาน กล่องส่งงาน กล่องรายละเอียด)
  * ตีกลับแล้วไม่บอกเหตุผลถือเป็นข้อมูลหาย ต้องบอกตรง ๆ ว่า PM ยังไม่ได้เขียน
  */
+/*
+ * ความเห็นจากลูกค้าแบบเต็ม (หมุดบนรูป + ไฟล์แนบ) สำหรับผู้รับงาน (PRJ-P26)
+ * BackNote สรุปเป็นข้อความอย่างเดียว · ตรงนี้ให้ทีมเห็นคอมเมนต์จริงทีละไฟล์ อ่านอย่างเดียว
+ * ทีมอ่าน review_rounds/comments/files ได้อยู่แล้ว (can_see_pm) ไม่ต้องเปิดสิทธิ์ใหม่
+ */
+function ClientComments({ pj, taskName }: { pj: string; taskName: string }) {
+  const reviews = useClientReviews();
+  const round = latestRound(reviews, pj, taskName);
+  if (!round || round.comments.length === 0) return null;
+  return (
+    <div className="mt-2 rounded-[14px] border border-border bg-card px-4 py-3.5">
+      <h5 className="mb-2 text-[13px] font-bold">ความเห็นจากลูกค้า</h5>
+      <ClientCommentList round={round} />
+    </div>
+  );
+}
+
 function BackNote({ back }: { back?: ProjectTask["back"] }) {
   if (!back) {
     return (
