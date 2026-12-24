@@ -50,7 +50,7 @@ import {
 import { myEmpNo, useStaffEmployeeId } from "./staff-identity";
 import { useCrm } from "./crm-store";
 import { claimTotal, fuelTotal } from "./expense-data";
-import { useAllClaims } from "./expense-store";
+import { useAllClaims, useByEmpClaim } from "./expense-store";
 import { useAcc } from "./acc-store";
 import { useHr, useReviews, useTimeEdits, voidPayApproval } from "./hr-store";
 import { usePm } from "./pm-store";
@@ -478,20 +478,44 @@ export function useMissingApproved(c: Cycle): MissingReq[] {
   const leave = useAllLeave();
   const claims = useAllClaims();
   const src = useComSource();
+  /* ชุดที่แยกตามตัวคนจริง — ใช้เป็นหลักเมื่อต่อฐานข้อมูลแล้ว (HRM-P35) */
+  const otByEmp = useByEmpOt();
+  const leaveByEmp = useByEmpLeave();
+  const claimByEmp = useByEmpClaim();
 
   return useMemo(() => {
     const inCycle = (d: string) => d >= c.from && d <= c.to;
     const out: MissingReq[] = [];
+
+    /*
+     * เดิมจัดใบตามบทบาท แล้วยกทั้งก้อนไปเป็นของคนเดียวที่ผูกไว้กับบทบาทนั้น (ROLE_EMPLOYEE)
+     * พนักงานหลายคนในบทบาทเดียวกันจึงถูกตรวจเป็นคนเดียว ใบของคนอื่นหายไปจากรายการที่ต้องตรวจ
+     * (รายงานปัญหา HRM-P35) · ต่อฐานข้อมูลแล้วจึงไล่ตามรายชื่อพนักงานจริงทีละคน
+     * โหมดไม่มีฐานข้อมูลยังใช้ ROLE_EMPLOYEE เหมือนเดิม เพราะข้อมูลตั้งต้นผูกกับบทบาท
+     */
+    const liveByEmp =
+      Object.keys(otByEmp).length > 0 ||
+      Object.keys(leaveByEmp).length > 0 ||
+      Object.keys(claimByEmp).length > 0;
+    const otPairs = liveByEmp
+      ? Object.entries(otByEmp)
+      : Object.entries(ROLE_EMPLOYEE).map(([role, id]) => [id, ot[role as Role] ?? []] as const);
+    const leavePairs = liveByEmp
+      ? Object.entries(leaveByEmp)
+      : Object.entries(ROLE_EMPLOYEE).map(([role, id]) => [id, leave[role as Role] ?? []] as const);
+    const claimPairs = liveByEmp
+      ? Object.entries(claimByEmp)
+      : Object.entries(ROLE_EMPLOYEE).map(([role, id]) => [id, claims[role as Role] ?? []] as const);
 
     /* ── โอที: ชั่วโมงที่อนุมัติต้องอยู่ในเวลาทำงานของวันนั้นครบ ── */
     const wantOt: { emp: string; date: string; hours: number; no: string }[] = [];
     for (const r of reqs)
       if (r.kind === "ot" && r.status === "approved" && r.date && inCycle(r.date) && reqHours(r) > 0)
         wantOt.push({ emp: r.emp, date: r.date, hours: reqHours(r), no: r.id });
-    for (const [role, id] of Object.entries(ROLE_EMPLOYEE))
-      for (const r of ot[role as Role] ?? [])
+    for (const [emp, recs] of otPairs)
+      for (const r of recs)
         if (inCycle(r.date) && paidHours(r) > 0)
-          wantOt.push({ emp: id, date: r.date, hours: paidHours(r), no: r.id });
+          wantOt.push({ emp, date: r.date, hours: paidHours(r), no: r.id });
     for (const x of wantOt) {
       const got = (time[x.emp]?.ot ?? [])
         .filter((o) => o.d === x.date && inCycle(o.d))
@@ -512,11 +536,11 @@ export function useMissingApproved(c: Cycle): MissingReq[] {
         }
         if (days.length) wantLv.push({ emp: r.emp, days, no: r.id });
       }
-    for (const [role, id] of Object.entries(ROLE_EMPLOYEE))
-      for (const r of leave[role as Role] ?? [])
+    for (const [emp, recs] of leavePairs)
+      for (const r of recs)
         if (counted(r)) {
           const days = spread(r).map((x) => x.d).filter(inCycle);
-          if (days.length) wantLv.push({ emp: id, days, no: r.id });
+          if (days.length) wantLv.push({ emp, days, no: r.id });
         }
     for (const x of wantLv) {
       const got = new Set((time[x.emp]?.leave ?? []).map((l) => l.d));
@@ -545,21 +569,21 @@ export function useMissingApproved(c: Cycle): MissingReq[] {
         if (total > 0 && inCycle(date))
           wantEx.push({ emp: r.emp, date, total, no: r.id, month: r.month ?? date.slice(0, 7) });
       }
-    for (const [role, id] of Object.entries(ROLE_EMPLOYEE))
-      for (const cl of claims[role as Role] ?? []) {
+    for (const [emp, recs] of claimPairs)
+      for (const cl of recs) {
         if (cl.status !== "อนุมัติแล้ว" || !cl.no) continue;
         const date = (cl.decidedAt || cl.submittedAt || `${cl.month}-01`).slice(0, 10);
         /* ยอดที่จ่ายคืนคือทั้งใบ — ค่าน้ำมัน + ค่าใช้จ่ายอื่น (claimTotal ที่เดียว) */
         const total = claimTotal(cl);
         if (total > 0 && inCycle(date))
-          wantEx.push({ emp: id, date, total, no: cl.no, month: cl.month });
+          wantEx.push({ emp, date, total, no: cl.no, month: cl.month });
       }
     for (const x of wantEx)
       if (!paid.has(x.no) && !paid.has(`${x.emp}|${x.month}|${x.total.toFixed(2)}`))
         out.push({ kind: "expense", emp: x.emp, no: x.no, date: x.date, amount: x.total, unit: "บาท" });
 
     return out;
-  }, [time, reqs, ot, leave, claims, src, c.from, c.to]);
+  }, [time, reqs, ot, leave, claims, src, otByEmp, leaveByEmp, claimByEmp, c.from, c.to]);
 }
 
 /*
