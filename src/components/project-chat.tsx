@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { bkkNow, daysBetween, initials, pad2, thaiDate, toIsoDate, todayIso } from "@/lib/format";
 import { projectMembers, type ChatMessage, type Project } from "@/lib/pm-data";
 import { memberOf, postChat } from "@/lib/pm-store";
+import { useProfile } from "@/lib/profile-data";
 import { uploadProjectFileBlob } from "@/lib/project-docs";
 import { fileReject, openFileInTab } from "@/lib/supabase/files";
 import { lockScroll } from "@/lib/scroll-lock";
@@ -85,6 +86,11 @@ function Chat({
   /** ผู้ส่ง — "PM" (หน้าโปรเจค) หรือรหัสพนักงานของทีมงาน (หน้างานที่ได้รับ) */
   me?: string;
 }) {
+  /* ฐานข้อมูลประทับผู้ส่งด้วยชื่อจริงของคนที่ล็อกอิน (stamp_author รอบ 177) ข้อความจึงเก็บ who
+     เป็นชื่อจริง ไม่ใช่ "PM" หรือรหัสพนักงานที่หน้าจอส่งไป เทียบกับชื่อจริงด้วยข้อความของตัวเอง
+     จึงไม่ไปอยู่ฝั่งซ้ายเหมือนของคนอื่น (PRJ-P20) */
+  const myName = useProfile().name;
+  const isMine = (who: string) => who === me || (!!myName && who === myName);
   const [draft, setDraft] = useState("");
   /* ไฟล์ที่เลือกไว้แต่ยังไม่ได้ส่ง เอาออกได้ก่อนกดส่ง */
   /* ไฟล์ที่เลือกไว้รอส่ง — เก็บตัวไฟล์จริงด้วย เพื่อส่งขึ้นถังตอนกดส่ง (รอบที่ 232) */
@@ -149,7 +155,7 @@ function Chat({
       lastDay = day;
       lastWho = "";
     }
-    rows.push({ m, sep, head: m.who !== me && m.who !== lastWho });
+    rows.push({ m, sep, head: !isMine(m.who) && m.who !== lastWho });
     lastWho = m.who;
   }
 
@@ -180,7 +186,7 @@ function Chat({
             </p>
           )}
           {rows.map(({ m, sep, head }, i) => {
-            const mine = m.who === me;
+            const mine = isMine(m.who);
             const name = m.who === "PM" ? project.pm : (memberOf(m.who)?.name ?? m.who);
             return (
               <div key={`${m.at}-${i}`} className="flex flex-col">
@@ -363,8 +369,10 @@ export function ProjectChat({
     if (openProp === undefined) setOpenSelf(next);
     onOpenChange?.(next);
   };
-  /* ตัวเลขบนปุ่ม = ข้อความของคนอื่นทั้งหมด (ตัวอย่างตามต้นแบบ) — ยังไม่มีสถานะอ่านแล้ว จึงไม่ใช่จำนวนที่ยังไม่อ่าน */
-  const others = project.chat.filter((m) => m.who !== me).length;
+  /* ตัวเลขบนปุ่ม = ข้อความของคนอื่นทั้งหมด (ตัวอย่างตามต้นแบบ) — ยังไม่มีสถานะอ่านแล้ว จึงไม่ใช่จำนวนที่ยังไม่อ่าน
+     ฐานข้อมูลประทับผู้ส่งด้วยชื่อจริง (รอบ 177) จึงต้องเทียบชื่อจริงด้วย ไม่งั้นข้อความของตัวเองถูกนับเป็นของคนอื่น (PRJ-P20) */
+  const myName = useProfile().name;
+  const others = project.chat.filter((m) => m.who !== me && m.who !== myName).length;
   const members = projectMembers(project).length;
 
   /* ตัวปิดล่าสุดเก็บใน ref — เขียนใน effect ไม่ใช่ตอนวาดจอ (ตัวตรวจของระบบนี้เข้มกว่าต้นฉบับ) */
