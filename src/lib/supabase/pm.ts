@@ -2,7 +2,7 @@
 
 import { signedIn, supabase } from "./client";
 import { myId } from "./people";
-import { uploadAttachment } from "./files";
+import { removeAttachment, uploadAttachment } from "./files";
 import { withAuto } from "../task-deps";
 import type {
   Activity,
@@ -813,9 +813,17 @@ export async function sbRemoveDoc(pj: string, name: string): Promise<PmWrite> {
   if (!sb || !(await signedIn())) return NO_BACKEND;
   const id = await projIdOf(pj);
   if (!id) return { ok: false, reason: "not_found" };
-  const got = await sb.from("project_docs").delete().eq("project_id", id).eq("name", name).select("id");
+  const got = await sb.from("project_docs").delete().eq("project_id", id).eq("name", name).select("id, path");
   if (got.error) return { ok: false, reason: why(got.error.message) };
   if (!got.data?.length) return { ok: false, reason: "denied" };
+  /* ลบตัวไฟล์ในถังและแถว attachments ด้วย ไม่งั้นไบต์ค้างในถังตลอดไป (PRJ-P57)
+     ทำหลังลบแถว project_docs แบบ best-effort — ลบไฟล์ไม่ได้ (ไม่ใช่ผู้แนบ/ลิงก์/ไฟล์เก่าไม่มีที่อยู่)
+     ก็ยังถือว่าเอาเอกสารออกสำเร็จ หน้าจอไม่เห็นเอกสารนั้นแล้ว */
+  const path = (got.data[0] as { path?: string | null }).path ?? null;
+  if (path) {
+    const att = await sb.from("attachments").select("id").eq("path", path).maybeSingle();
+    if (att.data?.id) await removeAttachment(att.data.id as string, path);
+  }
   return { ok: true };
 }
 
