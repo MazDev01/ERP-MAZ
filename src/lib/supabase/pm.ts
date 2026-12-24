@@ -627,8 +627,8 @@ export async function sbTransferProject(
 ): Promise<PmWrite> {
   const sb = supabase();
   if (!sb || !(await signedIn())) return NO_BACKEND;
-  /* โอนผ่านฟังก์ชันเดียว — ย้าย pm + pm_id (กุญแจเจ้าของ) + ลงประวัติในธุรกรรมเดียว
-     ผู้รับโอนอ้างด้วยรหัสพนักงาน แปลงเป็น uuid ฝั่งเซิร์ฟเวอร์ (PRJ-P10) */
+  /* โอนผ่านฟังก์ชันเดียว — ย้าย pm (ชื่อ) + handler_id (ผู้ดูแลที่ให้สิทธิ์แก้) + ลงประวัติในธุรกรรมเดียว
+     ไม่แตะ pm_id เจ้าของค่าคอม (ถูกล็อก) · ผู้รับโอนอ้างด้วยรหัสพนักงาน แปลงเป็น uuid ฝั่งเซิร์ฟเวอร์ (PRJ-P10 · รอบ 510) */
   const got = await sb.rpc("pm_transfer_project", {
     p_pj: pj,
     p_to_emp: t.toEmp,
