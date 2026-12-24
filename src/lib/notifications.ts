@@ -147,6 +147,17 @@ export function buildNotices(input: {
   events?: PmEvent[];
   /** ประกาศจากฝ่ายบุคคล — เรื่องที่ระบบคิดเองไม่ได้ ต้องมีคนบอก (ฐานข้อมูลคัดผู้รับให้แล้ว) */
   announces?: Announce[];
+  /** รอบตรวจงานที่ลูกค้าตอบกลับแล้ว (ส่งความเห็นหรืออนุมัติ) ยังไม่ส่งต่อ/ปิด
+      คัดมาจากหน้าเรียก ไฟล์นี้ไม่รู้จักสโตร์ตรวจงานเอง (PRJ-P27) */
+  reviewReplies?: {
+    token: string;
+    pj: string;
+    taskName: string;
+    round: number;
+    approved: boolean;
+    points: number;
+    at: string;
+  }[];
 }): Notice[] {
   const { crm, pm, acc, leaves, ot, punches, claims, now, role } = input;
   const today = toIsoDate(now);
@@ -479,6 +490,29 @@ export function buildNotices(input: {
         date: j.sentAt,
       });
     }
+    /*
+     * ลูกค้าตอบกลับผ่านลิงก์ตรวจงานแล้ว (ส่งความเห็นหรืออนุมัติ) แต่ PM ยังไม่ได้ส่งต่อให้ทีมหรือปิดงาน
+     * เดิมกระดิ่งไม่มีเรื่องนี้ PM จึงไม่รู้ว่าลูกค้าตอบกลับ ต้องเข้าไปเปิดหน้างานรอตรวจเอง (PRJ-P27)
+     * ลูกบอลอยู่ที่ PM จึงขึ้นเหมือนงานรอตรวจ
+     */
+    for (const rp of input.reviewReplies ?? []) {
+      const proj = pm.projects.find((p) => isRef(p, rp.pj));
+      if (!proj || proj.status === "cancelled") continue;
+      const day = rp.at ? rp.at.slice(0, 10) : today;
+      if (daysBetween(day, today) > RECENT_DAYS) continue;
+      out.push({
+        id: `pmreply-${rp.token}`,
+        level: rp.approved ? "soon" : "late",
+        group: "ลูกค้าตอบกลับจากลิงก์ตรวจงาน",
+        title: `${proj.cus} · ${rp.taskName} · รอบที่ ${rp.round}`,
+        detail: rp.approved
+          ? "ลูกค้าอนุมัติงานแล้ว รอปิดงาน"
+          : `ลูกค้าส่งความเห็น ${rp.points} จุด รอส่งให้ทีมแก้`,
+        href: `${projectHref(proj.pj)}&review=${rp.token}`,
+        date: day,
+      });
+    }
+
     /*
      * ดีลที่ถูกยกเลิก — งานที่ PM วางไว้ต้องหยุด และ PM ต้องรู้ทันทีว่าทำไม
      * (เจ้าของสั่ง 24 ก.ย. 2569 — เดิมโปรเจคหายจากหน้าไปเงียบ ๆ ไม่มีใครบอกอะไร
