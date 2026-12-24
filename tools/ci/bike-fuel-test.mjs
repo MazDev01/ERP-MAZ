@@ -64,8 +64,8 @@ try {
     check("ประเภทรถนอกสองค่าเข้าไม่ได้", bad, "23514");
 
     /* ── สูตรเงินเดือนคิดตามประเภทรถของใบ ── */
-    check("สูตรเงินเดือนเรียก fuel_rate_of ไม่ได้ฝังเลข",
-      (await one(`select (pg_get_functiondef(p.oid) like '%fuel_rate_of(c.vehicle)%'
+    check("สูตรเงินเดือนเรียก fuel_rate_on (คิดตามวันเดินทาง) ไม่ได้ฝังเลข",
+      (await one(`select (pg_get_functiondef(p.oid) like '%fuel_rate_on(c.vehicle%'
                       and pg_get_functiondef(p.oid) not like '%fuelPerKm''], 5)%') r
                    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                   where n.nspname = 'public' and p.proname = 'payroll_lines'`)).r, true);
@@ -79,7 +79,7 @@ try {
         values ('${E}', '2026-12', 'draft', 'ทดสอบ', '${veh}', 'hr') returning id`);
       await tx.unsafe(`insert into public.expense_fuel_rows (claim_id, on_date, place, work, km, note, sort)
         values ('${c.id}', date '2026-12-02', 'ออฟฟิศ–ลูกค้า', 'ทดสอบ', 40, '', 1)`);
-      const r = await one(`select sum(f.km * public.fuel_rate_of(c.vehicle)) r
+      const r = await one(`select sum(f.km * public.fuel_rate_on(c.vehicle, f.on_date)) r
          from public.expense_claims c join public.expense_fuel_rows f on f.claim_id = c.id
         where c.id = '${c.id}'`);
       await tx.unsafe(`delete from public.expense_claims where id = '${c.id}'`);
