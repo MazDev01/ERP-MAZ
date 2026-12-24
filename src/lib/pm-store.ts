@@ -957,6 +957,7 @@ export async function confirmPlan(
 export async function createOwnProject(input: {
   name: string;
   cus: string;
+  service: string;
   scope: string;
   start: string;
   due: string;
@@ -986,8 +987,8 @@ export async function createOwnProject(input: {
         pj: "",
         /* โปรเจคที่ตั้งเองไม่ได้มาจากวางบิลและไม่มีดีล */
         bill: "",
-        /* งานที่ตั้งเองยังไม่รู้ประเภทบริการ ใช้ค่าตั้งต้นให้การ์ดมีไอคอน แล้ว PM แก้ทีหลังได้ */
-        service: "website",
+        /* ประเภทบริการที่ผู้ตั้งโปรเจคเลือกเอง เดิมบังคับเป็น website ทุกครั้ง (PRJ-P12) */
+        service: input.service || "website",
         name: input.name,
         cus: input.cus,
         quo: "",
@@ -999,7 +1000,8 @@ export async function createOwnProject(input: {
         status: "running",
         updated: day,
         tone: tones[cur.projects.length % tones.length],
-        phases: input.phases.map((ph) => ({ name: ph.name, role: "ba", start: ph.start, end: ph.end })),
+        /* เฟสของโปรเจคที่ตั้งเองไม่ผูกบทบาท ผู้ตั้งกำหนดทีมเองในหน้าวางแผน เดิมล็อกเป็นวิเคราะห์ระบบ (PRJ-P12) */
+        phases: input.phases.map((ph) => ({ name: ph.name, role: "", start: ph.start, end: ph.end })),
         tasks,
         chat: [],
         acts: [],
@@ -1020,8 +1022,8 @@ export async function createOwnProject(input: {
       pj,
       /* โปรเจคที่ตั้งเองไม่ได้มาจากวางบิลและไม่มีดีล */
       bill: "",
-      /* งานที่ตั้งเองยังไม่รู้ประเภทบริการ ใช้ค่าตั้งต้นให้การ์ดมีไอคอน แล้ว PM แก้ทีหลังได้ */
-      service: "website",
+      /* ประเภทบริการที่ผู้ตั้งโปรเจคเลือกเอง เดิมบังคับเป็น website ทุกครั้ง (PRJ-P12) */
+      service: input.service || "website",
       name: input.name,
       cus: input.cus,
       quo: "",
@@ -1033,7 +1035,8 @@ export async function createOwnProject(input: {
       status: "running",
       updated: day,
       tone: tones[s.projects.length % tones.length],
-      phases: input.phases.map((ph) => ({ name: ph.name, role: "ba" as const, start: ph.start, end: ph.end })),
+      /* เฟสของโปรเจคที่ตั้งเองไม่ผูกบทบาท ผู้ตั้งกำหนดทีมเองในหน้าวางแผน เดิมล็อกเป็นวิเคราะห์ระบบ (PRJ-P12) */
+      phases: input.phases.map((ph) => ({ name: ph.name, role: "", start: ph.start, end: ph.end })),
       tasks: input.tasks.map<ProjectTask>((t) => ({
         name: t.name,
         phase: t.phase,
