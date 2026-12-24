@@ -31,7 +31,7 @@ import { useProfile } from "@/lib/profile-data";
 import { useProfilePhoto } from "@/lib/profile-store";
 import { roleLabel, useRole, type Role } from "@/lib/role";
 import { useCrm } from "@/lib/crm-store";
-import { collected, pendingBillDeals, useAcc } from "@/lib/acc-store";
+import { collected, collectedGross, pendingBillDeals, useAcc } from "@/lib/acc-store";
 import { usePm } from "@/lib/pm-store";
 import { psBucket, psMine } from "@/lib/presales-work";
 import { useHr } from "@/lib/hr-store";
@@ -161,8 +161,8 @@ function useHomeStats(role: Role): { k: string; v: string; u?: string; href: str
       .reduce((a, d) => a + d.total, 0);
     return [
       { k: "ปิดการขาย", v: money(won), u: "฿", href: "/ceo/sales" },
-      /* ภาพรวมเดือนนี้ — รับชำระต้องนับเฉพาะเดือนนี้ให้ตรงกับยอดปิดการขาย (ACC-P20) */
-      { k: "รับชำระแล้ว", v: money(collected(acc, month)), u: "฿", href: "/ceo/acc" },
+      /* ภาพรวมเดือนนี้ — รับชำระนับเฉพาะเดือนนี้ (ACC-P20) + รวมภาษีหัก ณ ที่จ่าย ให้ตรงกับการ์ดแดชบอร์ด (EXE-P09) */
+      { k: "รับชำระแล้ว", v: money(collectedGross(acc, month)), u: "฿", href: "/ceo/acc" },
       { k: "กำลังทำ", v: String(running.length), u: "โปรเจค", href: "/ceo/pm" },
       { k: "พนักงาน", v: String(active.length), u: "คน", href: "/ceo/hr" },
     ];

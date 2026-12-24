@@ -195,6 +195,11 @@ export function GmCommissionPage() {
         <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
           คิดจากเงินที่ลูกค้าชำระจริงในเดือนนั้น แยกตามโปรเจค · รายการที่อนุมัติแล้วจะไม่ถูกคิดใหม่ทับ
         </p>
+        {/* กติกาค่าคอมดีลที่ยกเลิกภายหลัง — เจ้าของเคาะ 24 ธ.ค. 2569: จ่ายต่อตามเดิม (รายงานปัญหา EXE-P01) */}
+        <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
+          ค่าคอมคิดจากเงินที่บริษัทเก็บได้จริง — ถ้าดีลถูกยกเลิกภายหลังแต่เงินที่รับมาแล้วไม่ได้คืนลูกค้า
+          ค่าคอมที่ “อนุมัติแล้ว” ยังจ่ายตามเดิม ระบบจะไม่ดึงคืนให้เอง
+        </p>
       </section>
 
       <div className="grid gap-3 sm:grid-cols-3">

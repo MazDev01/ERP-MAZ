@@ -13,6 +13,7 @@ import { useHydrated } from "@/lib/pwa";
 import { lockScroll } from "@/lib/scroll-lock";
 import { clearStorageTrouble, troubleText, useStorageTrouble } from "@/lib/storage-health";
 import { runMobileBack } from "@/lib/mobile-back";
+import { usePageCrumbs } from "@/lib/crumb";
 import { clearSession, isSignedIn, sessionExpired, touchSession } from "@/lib/local-data";
 import { signOut } from "@/lib/supabase/client";
 
@@ -125,9 +126,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const current = findItem(pathname, role);
   /* หน้านี้มีเมนูของตัวเองในแถบข้างไหม — ใช้ตัดสินว่าจะไฮไลต์เมนูไหน */
   const ownMenu = items.some((i) => i.href === pathname);
-  const title = pageTitle(pathname, role);
   /* เส้นทางของหน้าบนจอคอม — ชั้นสุดท้ายคือหน้าปัจจุบัน ไม่ต้องกด */
-  const crumbs = breadcrumb(pathname, role);
+  /* เมนูให้ช่วงต้น · หน้าที่ลึกกว่าเมนู (ดีล/ใบสัญญา) เติมช่วงท้าย+ชื่อหน้าเองด้วย useCrumb
+     แถบบนต้องต่อให้ ไม่งั้นชื่อลูกค้า/"ใบสัญญา" ไม่เคยขึ้น (รายงานปัญหา EXE-P08) */
+  const pageCrumbs = usePageCrumbs();
+  const crumbs = pageCrumbs.length
+    ? [...(pageCrumbs.some((c) => c.root) ? [] : breadcrumb(pathname, role)), ...pageCrumbs]
+    : breadcrumb(pathname, role);
+  const title = pageCrumbs.length ? pageCrumbs[pageCrumbs.length - 1].label : pageTitle(pathname, role);
   /* บทบาทอ่านจาก localStorage ฝั่งเซิร์ฟเวอร์ยังไม่รู้ จึงเช็คสิทธิ์หลัง hydrate เท่านั้น
      ไม่งั้น PM จะเห็นหน้ากันแวบหนึ่งทุกครั้งที่รีเฟรช เพราะค่าเริ่มต้นฝั่งเซิร์ฟเวอร์เป็นฝ่ายขาย */
   const hydrated = useHydrated();

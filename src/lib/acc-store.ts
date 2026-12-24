@@ -392,6 +392,14 @@ export function collected(s: AccState, monthPrefix?: string): number {
     .reduce((a, p) => a + p.received, 0);
 }
 
+/* "รับชำระแล้ว" แบบรวมภาษีหัก ณ ที่จ่าย (received + wht) — ให้ตรงกับการ์ดแดชบอร์ดผู้บริหาร
+   ที่ใช้ received + wht ไม่งั้นหน้าหลักมือถือกับแดชบอร์ดโชว์ยอดชื่อเดียวกันไม่เท่ากัน (รายงานปัญหา EXE-P09) */
+export function collectedGross(s: AccState, monthPrefix?: string): number {
+  return s.payments
+    .filter((p) => !monthPrefix || p.date.startsWith(monthPrefix))
+    .reduce((a, p) => a + p.received + p.wht, 0);
+}
+
 /** สถานะของงวด — คิดจากใบแจ้งหนี้ ใบเสร็จ และการรับเงินเสมอ ไม่เก็บซ้ำในตัวงวด */
 export function seqStatus(s: AccState, deal: string, seq: number) {
   const v = invoiceOf(s, deal, seq);
