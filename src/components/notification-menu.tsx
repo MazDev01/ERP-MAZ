@@ -26,6 +26,7 @@ import { approvesFor, useApprovalRoute, useRole, type Role } from "@/lib/role";
 import { useMyRoles } from "@/lib/hr-link";
 import { useEmpRequests } from "@/lib/emp-requests";
 import { useAnnounces } from "@/lib/announce-store";
+import { roundStatus, useClientReviews } from "@/lib/client-review-store";
 import { useAllLeave } from "@/lib/leave-store";
 import { useAllOt } from "@/lib/ot-store";
 import { useAllClaims } from "@/lib/expense-store";
@@ -62,6 +63,27 @@ export function useNotices(): Notice[] {
   const allClaims = useAllClaims();
   const extra = useEmpRequests();
   const announces = useAnnounces();
+  const clientReviews = useClientReviews();
+  /* รอบตรวจงานที่ลูกค้าตอบกลับแล้วและ PM ยังไม่จัดการ — คัดที่นี่แล้วส่งเข้า buildNotices
+     เหมือนแท็บ "ลูกค้าตอบกลับ" ในหน้างานรอตรวจ (PRJ-P27) */
+  const reviewReplies = useMemo(
+    () =>
+      clientReviews.rounds
+        .filter((r) => {
+          const st = roundStatus(r);
+          return (st === "submitted" || st === "approved") && !r.forwardedAt && !r.closedAt;
+        })
+        .map((r) => ({
+          token: r.token,
+          pj: r.pj,
+          taskName: r.taskName,
+          round: r.round,
+          approved: roundStatus(r) === "approved",
+          points: r.comments.filter((c) => !c.team).length,
+          at: r.submittedAt ?? "",
+        })),
+    [clientReviews.rounds],
+  );
 
   /* คำขอที่ยังไม่ได้ตัดสิน — นับเฉพาะประเภทและบทบาทที่เราเป็นผู้อนุมัติ
      รวมคำขอของพนักงานที่ยังไม่มีบัญชีเข้าระบบ (emp-requests) ที่ส่งถึง PM / GM ด้วย
@@ -113,12 +135,14 @@ export function useNotices(): Notice[] {
         events: sched.events,
         /* ประกาศจากฝ่ายบุคคล — ฐานข้อมูลคัดแล้วว่าใบไหนถึงบทบาทของเรา */
         announces,
+        /* รอบตรวจที่ลูกค้าตอบกลับแล้ว รอ PM ส่งต่อให้ทีมหรือปิดงาน */
+        reviewReplies,
       })
         // เรื่องที่ปิดไว้ในหน้าตั้งค่าแจ้งเตือน ไม่ต้องขึ้นกระดิ่ง
         .filter((n) => !n.event || popupOn(notify, n.event))
         // เมนูที่ผู้ดูแลระบบปิดไว้ ไม่ต้องเตือนเรื่องของหน้านั้น กดไปก็เข้าไม่ได้
         .filter((n) => canVisitAny(n.href.split("?")[0], myRoles, access, route)),
-    [crm, pm, acc, hr, leaves, ot, punches, claims, notify, role, myRoles, approvals, me.employeeId, me.name, access, route, adminLog, extra, sched.events, announces],
+    [crm, pm, acc, hr, leaves, ot, punches, claims, notify, role, myRoles, approvals, me.employeeId, me.name, access, route, adminLog, extra, sched.events, announces, reviewReplies],
   );
 
   return notices;
