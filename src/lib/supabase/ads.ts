@@ -2,7 +2,7 @@
 
 import { signedIn, supabase } from "./client";
 import { myId } from "./people";
-import type { AdContent, AdMetric, AdRun } from "../ads-data";
+import type { AdContent, AdMetric, AdPlan, AdPlanRow, AdRun, AdTarget } from "../ads-data";
 import type { AdsState } from "../ads-store";
 
 /*
@@ -77,12 +77,14 @@ async function projectIdOf(pj: string): Promise<string | null> {
 
 const KINDS: AdContent["type"][] = ["Single", "Album", "VDO"];
 
+type PlanRow = { pj: string; target: AdTarget | null; rows: AdPlanRow[] | null };
+
 export async function fetchAds(): Promise<AdsState> {
-  const empty: AdsState = { runs: [], contents: [] };
+  const empty: AdsState = { runs: [], contents: [], plans: {} };
   const sb = supabase();
   if (!sb || !(await signedIn())) return empty;
 
-  const [rn, ct] = await Promise.all([
+  const [rn, ct, pl] = await Promise.all([
     sb
       .from("ad_runs")
       .select(
@@ -94,8 +96,15 @@ export async function fetchAds(): Promise<AdsState> {
       .from("ad_contents")
       .select("id, project_id, round, name, kind, m, by_name, at, projects(pj)")
       .order("round"),
+    sb.from("ad_plans").select("pj, target, rows"),
   ]);
-  if (rn.error || ct.error) return empty;
+  if (rn.error || ct.error || pl.error) return empty;
+
+  const plans: Record<string, AdPlan> = {};
+  for (const p of (pl.data ?? []) as unknown as PlanRow[]) {
+    if (!p.pj) continue;
+    plans[p.pj] = { target: (p.target ?? {}) as AdTarget, rows: p.rows ?? [] };
+  }
 
   const runs: AdRun[] = [];
   for (const r of (rn.data ?? []) as unknown as RunRow[]) {
@@ -137,7 +146,27 @@ export async function fetchAds(): Promise<AdsState> {
       at: c.at ? stampOf(c.at) : undefined,
     });
   }
-  return { runs, contents };
+  return { runs, contents, plans };
+}
+
+/** บันทึกแผนสื่อ (upsert ตามเลขที่โปรเจค) — คืน true เมื่อมีแถวถูกเขียนจริง (สิทธิ์ผ่าน) */
+export async function sbSavePlan(pj: string, plan: AdPlan): Promise<boolean> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return false;
+  const got = await sb
+    .from("ad_plans")
+    .upsert(
+      {
+        pj,
+        target: plan.target,
+        rows: plan.rows,
+        updated: new Date(Date.now() + 420 * 60_000).toISOString().slice(0, 10),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "pj" },
+    )
+    .select("pj");
+  return !got.error && !!got.data?.length;
 }
 
 export async function sbAddRun(run: Omit<AdRun, "ran">) {
