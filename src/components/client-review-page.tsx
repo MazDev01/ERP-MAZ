@@ -17,6 +17,7 @@ import { thaiDate, thaiStamp } from "@/lib/format";
 import { useHydrated } from "@/lib/pwa";
 import { lockScroll } from "@/lib/scroll-lock";
 import { hasBackend } from "@/lib/supabase/env";
+import { signedIn } from "@/lib/supabase/client";
 import {
   addComment,
   clock,
@@ -275,7 +276,19 @@ function fileChip(f: ReviewFile, n: number) {
 }
 
 function Review({ r, st }: { r: ReviewRound; st: Exclude<ReviewStatus, "expired"> }) {
-  const readOnly = st !== "open";
+  /* ลูกค้าจริงไม่ได้ล็อกอิน — ถ้ามี session อยู่แสดงว่าเป็นทีมงานเปิดดูอย่างลูกค้า (เช่น PM กด "ดูอย่างลูกค้า")
+     ต้องเป็นพรีวิวอ่านอย่างเดียว ไม่งั้นคอมเมนต์/อนุมัติของทีมจะถูกบันทึกปนเป็นของลูกค้า (PRJ-P49) */
+  const [preview, setPreview] = useState(false);
+  useEffect(() => {
+    let on = true;
+    void signedIn().then((yes) => {
+      if (on) setPreview(yes);
+    });
+    return () => {
+      on = false;
+    };
+  }, []);
+  const readOnly = st !== "open" || preview;
   const [view, setView] = useState<"grid" | "list">("grid");
   const [open, setOpen] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<null | "submit" | "approve">(null);
@@ -319,6 +332,12 @@ function Review({ r, st }: { r: ReviewRound; st: Exclude<ReviewStatus, "expired"
           <p className="rv-banner sent">
             <b className="block text-[15px]">ขอบคุณค่ะ — ส่งความเห็นให้ทีมแล้ว</b>
             คอมเมนต์ {r.comments.length} จุด ส่งเมื่อ {thaiStamp(r.submittedAt ?? "")} น. · ทีมจะแก้แล้วส่งรอบถัดไปให้ตรวจอีกครั้ง
+          </p>
+        )}
+        {preview && st === "open" && (
+          <p className="rv-banner sent">
+            <b className="block text-[15px]">กำลังดูอย่างลูกค้า (พรีวิว)</b>
+            หน้านี้ดูได้อย่างเดียว คอมเมนต์หรือการอนุมัติของคุณจะไม่ถูกบันทึก — ส่งลิงก์ให้ลูกค้าเปิดเองเพื่อตรวจจริง
           </p>
         )}
 
@@ -481,6 +500,7 @@ function Viewer({
   const [text, setText] = useState("");
   const [attach, setAttach] = useState<{ name: string; data?: string } | null>(null);
   const [err, setErr] = useState("");
+  const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
 
   const comments = r.comments
@@ -531,7 +551,8 @@ function Viewer({
     }
   }
 
-  function send() {
+  async function send() {
+    if (saving) return;
     const v = text.trim();
     const who = name.trim();
     if (!who) return setErr("ใส่ชื่อของคุณก่อน");
@@ -541,21 +562,29 @@ function Viewer({
     let c: Omit<ReviewComment, "id" | "at"> = base;
     if (f.kind === "video" && scope === "here") {
       apiRef.current?.pause();
-      const t = Math.round((apiRef.current?.now() ?? time) * 10) / 10;
+      /* เก็บเวลาเป็นทศนิยม 2 ตำแหน่ง (เดิมปัดเป็น 0.1 วิ) เฟรมที่จับกับจุดที่กดกลับไปดูจะได้ตรงกัน (PRJ-P49) */
+      const t = Math.round((apiRef.current?.now() ?? time) * 100) / 100;
       const frame = apiRef.current?.frame();
       c = { ...base, t, ...(frame ? { frame } : {}) };
     } else if (f.kind === "image" && scope === "here") {
       if (!pending) return setErr("คลิกบนรูปเพื่อปักหมุดก่อน หรือเลือก “ทั้งไฟล์”");
       c = { ...base, pin: { ...pending, n: nextPin } };
-      setPending(null);
     } else if (f.kind === "pdf" && Number(page) > 0) {
       c = { ...base, page: Math.floor(Number(page)) };
     }
-    const id = addComment(r.token, c);
+    setErr("");
+    setSaving(true);
+    /* ดูผลการบันทึก — ไม่สำเร็จให้คงข้อความไว้และบอกเหตุ ไม่หายเงียบ (PRJ-P49) */
+    const id = await addComment(r.token, c);
+    setSaving(false);
+    if (id === null) {
+      setErr("บันทึกคอมเมนต์ไม่สำเร็จ ลองใหม่อีกครั้ง");
+      return;
+    }
     setActive(id);
     setText("");
     setAttach(null);
-    setErr("");
+    setPending(null);
   }
 
   function pickComment(c: ReviewComment) {
@@ -826,8 +855,8 @@ function Viewer({
                     }}
                   />
                 </label>
-                <button type="button" className="btn solid btn-solid ml-auto" onClick={send}>
-                  คอมเมนต์
+                <button type="button" className="btn solid btn-solid ml-auto" onClick={send} disabled={saving}>
+                  {saving ? "กำลังบันทึก…" : "คอมเมนต์"}
                 </button>
               </div>
             </div>
