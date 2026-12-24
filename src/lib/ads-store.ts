@@ -15,23 +15,27 @@
 import { useSyncExternalStore } from "react";
 import {
   AD_CONTENTS,
+  AD_PLANS,
   AD_RUNS,
   type AdContent,
   type AdMetric,
+  type AdPlan,
   type AdRun,
 } from "./ads-data";
 import { bkkStamp } from "./format";
 import { createPersistedStore } from "./persisted-store";
 import { legacyPj } from "./pm-data";
 import { hasBackend } from "./supabase/env";
-import { fetchAds, sbAddContent, sbAddRun, sbMarkRun, sbSaveMetric } from "./supabase/ads";
+import { fetchAds, sbAddContent, sbAddRun, sbMarkRun, sbSaveMetric, sbSavePlan } from "./supabase/ads";
 
 export type AdsState = {
   runs: AdRun[];
   contents: AdContent[];
+  /** แผนสื่อของแต่ละโปรเจค อ้างด้วยเลขที่โปรเจค (PRJ-P35) */
+  plans: Record<string, AdPlan>;
 };
 
-const INITIAL: AdsState = { runs: AD_RUNS, contents: AD_CONTENTS };
+const INITIAL: AdsState = { runs: AD_RUNS, contents: AD_CONTENTS, plans: AD_PLANS };
 
 function isAdsState(value: unknown): value is AdsState {
   if (typeof value !== "object" || value === null) return false;
@@ -41,20 +45,22 @@ function isAdsState(value: unknown): value is AdsState {
 
 /* ข้อมูลรุ่นก่อน 5 ต.ค. 2569 เก็บเลขที่ดีลในช่อง deal — ย้ายไปช่อง pj (เลขดีลของชุดตั้งต้นแปลงเป็นเลข PJ) */
 function migrateAds(v: AdsState): AdsState {
+  /* ของเก่าในเบราว์เซอร์อาจยังไม่มีช่อง plans — เติมค่าตั้งต้นให้ (PRJ-P35) */
+  const plans = v.plans ?? AD_PLANS;
   const fix = <T extends { pj: string }>(x: T): T => {
     if (x.pj) return x;
     const { deal, ...rest } = x as T & { deal?: string };
     return { ...(rest as T), pj: legacyPj(deal) };
   };
-  if (![...v.runs, ...v.contents].some((x) => !x.pj)) return v;
-  return { runs: v.runs.map(fix), contents: v.contents.map(fix) };
+  if (![...v.runs, ...v.contents].some((x) => !x.pj)) return { ...v, plans };
+  return { runs: v.runs.map(fix), contents: v.contents.map(fix), plans };
 }
 
 const store = createPersistedStore<AdsState>("maz-erp.ads.v2", INITIAL, isAdsState, migrateAds);
 
 /* ─── ชั้นต่อฐานข้อมูล ───────────────────────────────────────────── */
 const live = hasBackend;
-const EMPTY: AdsState = { runs: [], contents: [] };
+const EMPTY: AdsState = { runs: [], contents: [], plans: {} };
 let fromDb: AdsState | null = null;
 let loading = false;
 const watchers = new Set<() => void>();
@@ -139,6 +145,20 @@ export function saveMetric(pj: string, round: string, name: string, m: AdMetric,
       c.pj === pj && c.round === round && c.name === name ? { ...c, m, by, at } : c,
     ),
   }));
+}
+
+/**
+ * บันทึกแผนสื่อของโปรเจค (สร้างใหม่หรือแก้ของเดิม) — เก็บทั้งก้อน target+rows (PRJ-P35)
+ * คืน true เมื่อสำเร็จจริง · โหมดจริงถ้าสิทธิ์ไม่ให้/ล้มจะได้ false ให้หน้าจอแจ้งได้
+ */
+export async function savePlan(pj: string, plan: AdPlan): Promise<boolean> {
+  if (live) {
+    const ok = await sbSavePlan(pj, plan);
+    refresh();
+    return ok;
+  }
+  store.update((s) => ({ ...s, plans: { ...s.plans, [pj]: plan } }));
+  return true;
 }
 
 /**

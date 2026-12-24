@@ -16,14 +16,16 @@ import { optionsOf } from "@/lib/options";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
-  AD_PLANS,
   costPerEngage,
   engageRate,
   type AdContent,
   type AdMetric,
+  type AdPlan,
+  type AdPlanRow,
   type AdRun,
+  type AdTarget,
 } from "@/lib/ads-data";
-import { addContent, addRun, markRun, saveMetric, useAds } from "@/lib/ads-store";
+import { addContent, addRun, markRun, savePlan, saveMetric, useAds } from "@/lib/ads-store";
 import { baht, thaiDate, thaiMonth, thaiStamp, todayIso, commaInput } from "@/lib/format";
 import { currentProfile } from "@/lib/profile-data";
 import { memberOf, usePm, useTeam } from "@/lib/pm-store";
@@ -87,7 +89,7 @@ export function PmAdsPage() {
     );
   }
 
-  const plan = AD_PLANS[current.pj];
+  const plan = ads.plans[current.pj];
   const runs = ads.runs.filter((r) => r.pj === current.pj);
   const contents = ads.contents.filter((c) => c.pj === current.pj);
 
@@ -143,7 +145,7 @@ export function PmAdsPage() {
           </div>
         </div>
 
-        {tab === "plan" && <PlanTab plan={plan} />}
+        {tab === "plan" && <PlanTab pj={current.pj} plan={plan} />}
         {tab === "run" && (
           <RunTab
             pj={current.pj}
@@ -174,17 +176,39 @@ function Head({ children }: { children?: React.ReactNode }) {
 
 // ═══ แท็บที่ 1 · แผนสื่อ ═══════════════════════════════════════
 
-function PlanTab({ plan }: { plan: (typeof AD_PLANS)[string] | undefined }) {
+const EMPTY_PLAN: AdPlan = {
+  target: { who: "", area: "", age: "", interest: "", size: "" },
+  rows: [],
+};
+
+function PlanTab({ pj, plan }: { pj: string; plan: AdPlan | undefined }) {
+  const [editing, setEditing] = useState(false);
   if (!plan) {
     return (
-      <p className="px-5 py-12 text-center text-[13.5px] text-muted-foreground">
-        ยังไม่มีแผนสื่อของโปรเจคนี้
-      </p>
+      <>
+        <div className="flex flex-col items-center gap-3 px-5 py-12 text-center">
+          <p className="text-[13.5px] text-muted-foreground">ยังไม่มีแผนสื่อของโปรเจคนี้</p>
+          <button type="button" className="btn solid btn-solid" onClick={() => setEditing(true)}>
+            <PlusIcon className="size-3.5" strokeWidth={2.4} />
+            สร้างแผนสื่อ
+          </button>
+        </div>
+        {editing && (
+          <PlanEditor pj={pj} plan={EMPTY_PLAN} onClose={() => setEditing(false)} />
+        )}
+      </>
     );
   }
   const total = plan.rows.reduce((sum, r) => sum + r.budget, 0);
   return (
     <>
+      <div className="flex justify-end px-5 pt-4 max-sm:px-3.5">
+        <button type="button" className="btn glass-thin btn-mini" onClick={() => setEditing(true)}>
+          <PencilIcon className="size-3.5" strokeWidth={2.2} />
+          แก้แผนสื่อ
+        </button>
+      </div>
+      {editing && <PlanEditor pj={pj} plan={plan} onClose={() => setEditing(false)} />}
       <dl className="mx-5 mt-4 grid gap-x-4 gap-y-2 rounded-[13px] border border-border bg-card px-4 py-3.5 text-[13.5px] max-sm:mx-3.5 max-sm:grid-cols-[92px_minmax(0,1fr)] max-sm:gap-x-3 sm:grid-cols-[150px_minmax(0,1fr)]">
         <Kv label="กลุ่มเป้าหมาย" value={plan.target.who} />
         <Kv label="พื้นที่" value={plan.target.area} />
@@ -277,6 +301,138 @@ function PlanTab({ plan }: { plan: (typeof AD_PLANS)[string] | undefined }) {
         <span>ช่องทางในแผน {plan.rows.length} รายการ</span>
       </div>
     </>
+  );
+}
+
+// ─── สร้าง/แก้แผนสื่อ ────────────────────────────────────────────
+function PlanEditor({ pj, plan, onClose }: { pj: string; plan: AdPlan; onClose: () => void }) {
+  const [who, setWho] = useState(plan.target.who ?? "");
+  const [area, setArea] = useState(plan.target.area ?? "");
+  const [age, setAge] = useState(plan.target.age ?? "");
+  /* ความสนใจเก็บเป็นสตริงคั่นด้วย | แต่แก้ทีละบรรทัดอ่านง่ายกว่า */
+  const [interest, setInterest] = useState((plan.target.interest ?? "").split("|").join("\n"));
+  const [size, setSize] = useState(plan.target.size ?? "");
+  const [rows, setRows] = useState<AdPlanRow[]>(plan.rows.map((r) => ({ ...r })));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  const setRow = (i: number, patch: Partial<AdPlanRow>) =>
+    setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const addRow = () =>
+    setRows((rs) => [...rs, { channel: "", objective: "", tool: "", budget: 0, est: "", remark: "" }]);
+  const delRow = (i: number) => setRows((rs) => rs.filter((_, j) => j !== i));
+
+  async function save() {
+    setBusy(true);
+    setErr("");
+    /* เอาเฉพาะช่องทางที่กรอกอะไรบ้างแล้ว แถวว่างทิ้งไป */
+    const clean = rows
+      .filter((r) => r.channel.trim() || r.objective.trim() || r.tool.trim())
+      .map((r) => ({ ...r, budget: Number(r.budget) || 0 }));
+    const target: AdTarget = {
+      who: who.trim(),
+      area: area.trim(),
+      age: age.trim(),
+      interest: interest
+        .split("\n")
+        .map((x) => x.trim())
+        .filter(Boolean)
+        .join("|"),
+      size: size.trim(),
+    };
+    const ok = await savePlan(pj, { target, rows: clean });
+    setBusy(false);
+    if (!ok) {
+      setErr("บันทึกไม่สำเร็จ — อาจไม่มีสิทธิ์แก้แผนสื่อของโปรเจคนี้");
+      return;
+    }
+    onClose();
+  }
+
+  const total = rows.reduce((s, r) => s + (Number(r.budget) || 0), 0);
+
+  return (
+    <Sheet
+      title="แผนสื่อ"
+      wide
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn glass-thin" onClick={onClose}>
+            ยกเลิก
+          </button>
+          <button type="button" className="btn solid btn-solid" onClick={save} disabled={busy}>
+            {busy ? "กำลังบันทึก…" : "บันทึกแผนสื่อ"}
+          </button>
+        </>
+      }
+    >
+      <Field label="กลุ่มเป้าหมาย" htmlFor="pl-who">
+        <Input id="pl-who" value={who} onChange={(e) => setWho(e.target.value)} placeholder="เช่น เจ้าของบ้าน" />
+      </Field>
+      <Field label="พื้นที่" htmlFor="pl-area">
+        <Input id="pl-area" value={area} onChange={(e) => setArea(e.target.value)} placeholder="เช่น กรุงเทพมหานคร" />
+      </Field>
+      <Field label="อายุ" htmlFor="pl-age">
+        <Input id="pl-age" value={age} onChange={(e) => setAge(e.target.value)} placeholder="เช่น 30 – 60 ปี" />
+      </Field>
+      <Field label="ความสนใจ (บรรทัดละข้อ)" htmlFor="pl-interest">
+        <textarea
+          id="pl-interest"
+          value={interest}
+          onChange={(e) => setInterest(e.target.value)}
+          placeholder={"ต่อเติมบ้าน\nออกแบบภายใน"}
+          className="field-control h-[88px] resize-y py-2.5 leading-relaxed"
+        />
+      </Field>
+      <Field label="ขนาดกลุ่ม" htmlFor="pl-size">
+        <Input id="pl-size" value={size} onChange={(e) => setSize(e.target.value)} placeholder="เช่น 7,500,000 – 8,900,000 คน" />
+      </Field>
+
+      <div className="mt-4 flex items-center justify-between">
+        <span className="text-[12.5px] font-semibold text-muted-foreground">ช่องทางในแผน</span>
+        <button type="button" className="btn glass-thin btn-mini" onClick={addRow}>
+          <PlusIcon className="size-3.5" strokeWidth={2.4} />
+          เพิ่มช่องทาง
+        </button>
+      </div>
+
+      {rows.length === 0 && (
+        <p className="mt-2 text-[12.5px] text-muted-foreground">ยังไม่มีช่องทาง กด “เพิ่มช่องทาง” เพื่อเริ่ม</p>
+      )}
+
+      <div className="mt-2 space-y-2.5">
+        {rows.map((r, i) => (
+          <div key={i} className="rounded-[13px] border border-border bg-card px-3.5 py-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Input value={r.channel} onChange={(e) => setRow(i, { channel: e.target.value })} placeholder="ช่องทาง เช่น Facebook" />
+              <Input value={r.objective} onChange={(e) => setRow(i, { objective: e.target.value })} placeholder="วัตถุประสงค์ เช่น Reach" />
+              <Input value={r.tool} onChange={(e) => setRow(i, { tool: e.target.value })} placeholder="เครื่องมือ เช่น Single 1-3" />
+              <Input
+                inputMode="decimal"
+                value={r.budget ? String(r.budget) : ""}
+                onChange={(e) => setRow(i, { budget: Number(e.target.value.replace(/,/g, "")) || 0 })}
+                placeholder="งบลูกค้า (บาท)"
+              />
+              <Input value={r.est} onChange={(e) => setRow(i, { est: e.target.value })} placeholder="ผลที่คาดไว้ เช่น คลิก 400" />
+              <Input value={r.remark} onChange={(e) => setRow(i, { remark: e.target.value })} placeholder="หมายเหตุ" />
+            </div>
+            <div className="mt-2 flex justify-end">
+              <button type="button" className="btn glass-thin btn-mini text-destructive" onClick={() => delRow(i)}>
+                ลบช่องทางนี้
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {rows.length > 0 && (
+        <p className="mt-3 text-right text-[13px] font-semibold">
+          รวมงบตามแผน <b className="num">{baht(total)}</b> บาท
+        </p>
+      )}
+      {err && <p className="mt-3 text-[12.5px] font-semibold text-destructive">{err}</p>}
+    </Sheet>
   );
 }
 
