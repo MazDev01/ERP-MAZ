@@ -115,7 +115,9 @@ export async function saveMyProfile(input: MyProfileInput): Promise<MyProfileRes
       last_name: last,
       phone: input.phone,
       nick: input.nick ?? "",
-      email: input.email ?? "",
+      /* หน้าโปรไฟล์ไม่ได้ให้แก้อีเมล (แสดงอย่างเดียว) — ส่ง key email เฉพาะเมื่อมีค่ามาจริง
+         เดิมส่ง "" เสมอ ทำให้ RPC (case when p ? 'email') เซ็ตอีเมลในทะเบียนเป็น NULL ทุกครั้งที่บันทึก (ACT-P19) */
+      ...(input.email !== undefined ? { email: input.email } : {}),
       birth: input.birth ?? "",
       address: input.address ?? "",
       first_en: input.firstEn ?? "",
