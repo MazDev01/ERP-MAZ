@@ -48,4 +48,11 @@ drop policy if exists ad_plans_delete on public.ad_plans;
 create policy ad_plans_delete on public.ad_plans
   for delete to authenticated using (public.can_edit_project_pj(pj));
 
+/* อยู่ในชุดสำรอง (backup-tables.json) → บัญชีอ่านอย่างเดียวของงานสำรองต้องอ่านได้ */
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'backup_reader') then
+    grant select on public.ad_plans to backup_reader;
+  end if;
+end $$;
+
 commit;

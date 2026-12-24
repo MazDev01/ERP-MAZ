@@ -75,6 +75,7 @@
     "job_orders",
     "ad_contents",
     "ad_runs",
+    "ad_plans",
     "system_settings",
     "ss_wage_bands",
     "approval_routes",
