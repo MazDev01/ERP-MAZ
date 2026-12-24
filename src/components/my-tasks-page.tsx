@@ -16,6 +16,7 @@ import { openTaskFile, uploadProjectFile } from "@/lib/project-docs";
 import { blockers, manualWaitDays, waitText } from "@/lib/task-deps";
 import { sbTaskWaitClear, sbTaskWaitSet } from "@/lib/supabase/pm";
 import { fileReject } from "@/lib/supabase/files";
+import { hasBackend } from "@/lib/supabase/env";
 import { bkkStamp, daysBetween, thaiDate, thaiStamp, todayIso } from "@/lib/format";
 import { fileKindLabel, lastSub, projName, WAIT_KIND_LABEL, type Project, type ProjectTask, type WaitKind } from "@/lib/pm-data";
 import { memberName, openNudge, postTaskTalk, refreshPmNow, submitWork, taskTalks, usePm, type TaskTalk } from "@/lib/pm-store";
@@ -777,10 +778,20 @@ function SubmitDialog({
               setSendBusy(true);
               void (async () => {
                 const refs: { name: string; path: string }[] = [];
+                /* ไฟล์ที่อัปโหลดขึ้นถังไม่สำเร็จในโหมดจริง — เดิมส่งงานต่อโดยเก็บแค่ชื่อเงียบ ๆ
+                   คนตรวจเปิดไม่ได้และได้เหตุผลผิด ต้องบอกผู้ส่งให้ลองใหม่ (PRJ-P22)
+                   ชนิด/ขนาดถูกกันตั้งแต่ตอนเลือกด้วย fileReject แล้ว ที่เหลือคืออัปโหลดล้มชั่วคราว */
+                const failed: string[] = [];
                 for (const f of files) {
                   if (!f.fileId) continue;
                   const path = await uploadProjectFile(p.pj, f.fileId);
                   if (path) refs.push({ name: f.name, path });
+                  else if (hasBackend) failed.push(f.name);
+                }
+                if (failed.length) {
+                  setSendBusy(false);
+                  setSendErr(`อัปโหลดไฟล์ไม่สำเร็จ: ${failed.join(", ")} — ลองใหม่อีกครั้ง`);
+                  return;
                 }
                 const res = await submitWork(p.pj, t.name, {
                   by: me,
