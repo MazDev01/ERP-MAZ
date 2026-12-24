@@ -1246,7 +1246,7 @@ export function removeProjectDoc(pj: string, name: string) {
  * โอนหลังตกลงกันแล้วเท่านั้น จึงบังคับให้ใส่เหตุผล และเก็บไว้เป็นประวัติทุกครั้ง
  * งานย่อยกับคนที่ถูกมอบหมายไม่เปลี่ยน — เปลี่ยนแค่คนที่ดูแลโปรเจค
  */
-export function transferProject(pj: string, to: string, why: string, by: string) {
+export function transferProject(pj: string, to: string, why: string, by: string, toEmp = "") {
   const name = to.trim();
   const reason = why.trim();
   if (!name || !reason) return false;
@@ -1255,10 +1255,17 @@ export function transferProject(pj: string, to: string, why: string, by: string)
     /* โอนให้คนเดิมไม่ใช่การโอน อย่าลงประวัติหลอก ๆ ไว้ */
     if (!p0 || p0.pm === name) return false;
     const at = bkkStamp();
-    void sbTransferProject(p0.pj, { from: p0.pm, to: name, by, why: reason })
-      .then(() => sbAddAct(p0.pj, { kind: "status", who: by, at, tx: `โอนโปรเจคให้ ${name}` }))
-      .then(() => sbPatchProject(p0.pj, { updated: today() }))
-      .then(() => refreshPm());
+    /* ลงกิจกรรมเฉพาะเมื่อโอนสำเร็จจริง — ถ้าสิทธิ์ไม่ให้จะได้ไม่ขึ้นประวัติลวง (PRJ-P10)
+       ฟังก์ชันโอนตั้ง updated ให้แล้ว ไม่ต้อง patch ซ้ำ */
+    void (async () => {
+      const r = await sbTransferProject(p0.pj, { toEmp, to: name, why: reason });
+      if (!r.ok) {
+        refreshPm();
+        return;
+      }
+      await sbAddAct(p0.pj, { kind: "status", who: by, at, tx: `โอนโปรเจคให้ ${name}` });
+      refreshPm();
+    })();
     return true;
   }
   let done = false;
