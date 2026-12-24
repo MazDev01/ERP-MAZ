@@ -362,8 +362,12 @@ export async function sbOpenRound(token: string): Promise<OpenedRound | NeedPass
   let data: unknown = null;
   let status = 0;
   try {
-    const q = roundPass ? `?pass=${encodeURIComponent(roundPass)}` : "";
-    const res = await fetch(`/api/review/${encodeURIComponent(token)}${q}`, { cache: "no-store" });
+    /* ส่งรหัสลิงก์ทางหัวข้อคำขอ ไม่ใช่ที่อยู่ (query) — ที่อยู่ติดใน log เซิร์ฟเวอร์/พร็อกซี
+       และประวัติเบราว์เซอร์ รหัสจึงรั่วได้ (PRJ-P49) · encode กัน header ไม่รับอักขระนอก ASCII */
+    const res = await fetch(`/api/review/${encodeURIComponent(token)}`, {
+      cache: "no-store",
+      headers: roundPass ? { "x-review-pass": encodeURIComponent(roundPass) } : undefined,
+    });
     status = res.status;
     /* อ่าน body ทุกสถานะ — 401 ต้องใส่รหัส · 429 ถูกพัก · 404 ลิงก์ไม่ถูกต้อง
        เดิมคืน null รวมกันหมด หน้าลูกค้าจึงขึ้น "หมดอายุ" ทุกกรณี (PRJ-P30) */

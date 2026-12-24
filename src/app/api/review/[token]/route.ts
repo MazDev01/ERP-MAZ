@@ -35,8 +35,13 @@ function ttlOf(expiresAt: string): number {
 
 export async function GET(request: Request, ctx: { params: Promise<{ token: string }> }) {
   const { token } = await ctx.params;
-  /* ลิงก์ที่ตั้งรหัสไว้ (รอบที่ 128) — ลูกค้าส่งรหัสมากับคำขอ ไม่เก็บไว้ที่ไหน */
-  const pass = new URL(request.url).searchParams.get("pass") ?? "";
+  /* ลิงก์ที่ตั้งรหัสไว้ (รอบที่ 128) — ลูกค้าส่งรหัสมากับคำขอ ไม่เก็บไว้ที่ไหน
+     อ่านจากหัวข้อคำขอก่อน (x-review-pass) เพื่อไม่ให้รหัสติดใน log ของที่อยู่ (PRJ-P49)
+     query ?pass= ยังอ่านไว้เผื่อคำขอเก่าที่ค้างอยู่ — ไคลเอนต์ใหม่ไม่ส่งทางนั้นแล้ว */
+  const headerPass = request.headers.get("x-review-pass");
+  const pass = headerPass
+    ? decodeURIComponent(headerPass)
+    : (new URL(request.url).searchParams.get("pass") ?? "");
   const sb = admin();
   if (!sb) return Response.json({ ok: false, reason: "no_backend" }, { status: 503 });
 
