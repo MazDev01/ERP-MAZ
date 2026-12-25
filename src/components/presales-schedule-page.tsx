@@ -167,7 +167,7 @@ export function PresalesSchedulePage() {
         nav={nav}
         events={events}
         kinds={KINDS}
-        hint="กำหนดส่ง ใบงาน และใบลา มาจากที่อื่น · เพิ่มได้เฉพาะนัดของคำขอก่อนการขายที่คุณรับผิดชอบ — นัดของโปรเจคยังเป็นของ PM"
+        hint="กำหนดส่ง ใบงาน และใบลา มาจากที่อื่น · เพิ่มได้เฉพาะนัดของคำขอก่อนการขายที่ยังเปิดอยู่ — นัดของโปรเจคยังเป็นของ PM"
         onAdd={(day) => setForm({ day })}
         onOpen={(e) => {
           if (!e.data) return;
@@ -339,7 +339,7 @@ function PsEventForm({
       <div className="space-y-3.5" onClick={() => setPick(false)}>
         {requests.length === 0 ? (
           <p className="rounded-[11px] bg-[var(--warning-soft)] px-3.5 py-3 text-[12.5px] leading-relaxed font-semibold text-[var(--warning)]">
-            ยังไม่มีคำขอก่อนการขายที่คุณรับผิดชอบอยู่ · นัดของทีมก่อนการขายต้องผูกกับคำขอเสมอ
+            ยังไม่มีคำขอก่อนการขายที่เปิดอยู่ · นัดของทีมก่อนการขายต้องผูกกับคำขอเสมอ
           </p>
         ) : event ? (
           /* แก้นัดที่มีอยู่: ใบคำขอที่ผูกเปลี่ยนไม่ได้ (sbEditEvent ไม่บันทึก ps_no) จึงโชว์เป็นข้อความ
