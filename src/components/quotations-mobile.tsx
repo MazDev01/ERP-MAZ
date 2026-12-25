@@ -81,7 +81,9 @@ export function QuotationsMobile() {
         /* ใบที่ถูกออกใบใหม่แทนแล้วไม่นับ — ดูเฉพาะใบที่ยังมีผลอยู่ ใบล่าสุดขึ้นก่อน */
         const qs = crm.quotations
           .filter((q) => q.customerCode === c.code && !q.replacedBy)
-          .sort((a, b) => (a.issued < b.issued ? 1 : -1));
+          /* วันออกเท่ากันได้หลายใบ ต้องมีลำดับรองด้วยเวลาสร้าง ไม่งั้นใบล่าสุดสลับกันเอง
+             เรียงแบบเดียวกับการ์ด Pipeline บนคอม (รายงานปัญหา SAL-P43) */
+          .sort((a, b) => (a.issued + a.createdAt < b.issued + b.createdAt ? 1 : -1));
         const t: Tab = isClosedLead(c.status) ? "no" : qs.length ? "has" : "todo";
         const last = crm.activities
           .filter((a) => a.customerCode === c.code)
