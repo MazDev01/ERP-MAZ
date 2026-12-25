@@ -28,11 +28,22 @@ import {
 import { ConfirmDialog } from "./confirm-dialog";
 import { FileDrop, type PickedFile } from "./file-drop";
 import { getFile, openStoredFile } from "@/lib/file-store";
-import { openFileInTab } from "@/lib/supabase/files";
+import { openFileInTab, FILE_REASON, MAX_FILE_BYTES, PPT_MIME } from "@/lib/supabase/files";
 import { PlusIcon } from "./icons";
 import { Sheet } from "./lead-dialogs";
 import { useAddOption } from "./add-option";
 import { SearchBox } from "./sales-ui";
+
+/*
+ * เทมเพลตรับเฉพาะ PDF และ PowerPoint — กันไฟล์ชนิดอื่น (เช่น .docx .xlsx) ตั้งแต่ตอนแนบ
+ * ไม่ให้เกิดแถวที่บันทึกชื่อไว้แล้วแต่ส่งไฟล์ไม่ผ่าน จนเปิดไม่ได้ (รายงานปัญหา PRS-P17)
+ */
+const TEMPLATE_MIME = ["application/pdf", ...PPT_MIME];
+function templateReject(file: File): string | null {
+  if (file.size > MAX_FILE_BYTES) return FILE_REASON.too_big;
+  if (file.type && !TEMPLATE_MIME.includes(file.type)) return "รับเฉพาะ PDF และ PowerPoint (PPT · PPTX)";
+  return null;
+}
 
 type Tab = "all" | TemplateKind;
 
@@ -466,6 +477,8 @@ function TemplateDialog({ template: t, onClose }: { template?: PresalesTemplate;
             hint="ไฟล์ PDF หรือ PowerPoint หนึ่งไฟล์ หรือวางลิงก์ Canva แทนก็ได้"
             label="เลือกไฟล์เทมเพลต"
             accept=".pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            /* ลากวางไฟล์ชนิดอื่นถูกปฏิเสธตั้งแต่ตอนแนบ ไม่หายเงียบตอนอัปโหลด (PRS-P17) */
+            reject={templateReject}
             links
             linkPlaceholder="หรือวางลิงก์ เช่น Canva, Google Slides"
           />
