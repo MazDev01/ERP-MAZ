@@ -424,8 +424,6 @@ function WorkDialog({
     }
     if (!files.length) return setSendErr(true);
     if (uploading) return;
-    /* รายการที่มาจากคลังเทมเพลตมี id ขึ้นต้น tpl: — นับการใช้ให้เทมเพลตนั้น */
-    countTemplateUse(files.filter((f) => f.id.startsWith("tpl:")).map((f) => f.id.split(":")[1]));
     /* รอคำตอบก่อน — เขียนไม่ผ่านแล้วปิดแผ่นบอกว่าส่งแล้ว คือทีมคิดว่าส่งไปทั้งที่ไม่มีอะไรถึงฝ่ายขาย
        (เจอจริง 30 พ.ย. 2569 ตอนทดลองสายก่อนการขาย) */
     setSending(true);
@@ -478,6 +476,9 @@ function WorkDialog({
       setSending(false);
       if (!res.ok) return setSendFail(res.message ?? "ส่งงานไม่สำเร็จ ลองใหม่อีกครั้ง");
       setSendFail("");
+      /* นับการใช้เทมเพลตเฉพาะเมื่อส่งรอบสำเร็จ — ไม่งั้นส่งไม่ผ่านหรือกดซ้ำก็เพิ่มตัวนับ (รายงานปัญหา PRS-P13)
+         รายการที่มาจากคลังเทมเพลตมี id ขึ้นต้น tpl: */
+      countTemplateUse(files.filter((f) => f.id.startsWith("tpl:")).map((f) => f.id.split(":")[1]));
       onMoved("done");
     });
   }
