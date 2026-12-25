@@ -400,7 +400,10 @@ body {
   cursor: default; background: var(--muted); color: var(--muted-foreground);
   box-shadow: none;
 }
-.btn:disabled { cursor: default; }
+/* ปุ่มที่กดไม่ได้ต้องจางลงชัด ไม่ใช่แค่เปลี่ยนรูปเมาส์ (รายงานปัญหา HRM-P36)
+   ยกเว้นปุ่ม solid ที่มีพื้นเทาของตัวเองอยู่แล้ว */
+.btn:disabled { cursor: not-allowed; }
+.btn:disabled:not(.solid) { opacity: .5; }
 /* ปุ่มนำทางขนาดย่อ — ใช้แทนลิงก์ข้อความเหนือหัวข้อและในหัวการ์ด */
 .btn.btn-mini { height: 30px; padding: 0 11px; gap: 5px; font-size: 12px; border-radius: 8px; }
 
