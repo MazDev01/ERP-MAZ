@@ -18,7 +18,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { recordsOfDay, toSessions, workDayOf, type PunchRecord } from "./attendance";
-import { useAllPunches, useAllPunchesReady, usePunchesByEmp } from "./attendance-store";
+import { useAllPunches, usePunchesByEmp } from "./attendance-store";
 import { hasBackend } from "./supabase/env";
 import { fetchCommissions } from "./supabase/commission";
 import { fetchPayrollLines, type DbPayLine } from "./supabase/payroll";
@@ -35,7 +35,6 @@ import {
   hrCycle,
   linesOfGroup,
   payLines,
-  recInRange,
   rolesOfEmployee,
   sumOfGroup,
   type ComSource,
@@ -52,7 +51,7 @@ import { useCrm } from "./crm-store";
 import { claimTotal, fuelTotal } from "./expense-data";
 import { useAllClaims, useByEmpClaim } from "./expense-store";
 import { useAcc } from "./acc-store";
-import { useHr, useReviews, useTimeEdits, voidPayApproval } from "./hr-store";
+import { useHr, useReviews, useReviewsReady, useTimeEdits, voidPayApproval } from "./hr-store";
 import { usePm } from "./pm-store";
 import { entitlementDays, useAllLeave, useByEmpLeave } from "./leave-store";
 import { useEmpRequests, type EmpRequest } from "./emp-requests";
@@ -599,12 +598,26 @@ export function useMissingApproved(c: Cycle): MissingReq[] {
 type PayLineInput = { month: string; commission: Record<string, number>; absent: Record<string, number> };
 
 /**
+ * วันขาดงานของคนนี้ในรอบนั้น — อ่านจากผลตรวจที่ฝ่ายบุคคลตัดสินแล้ว (time_reviews) ตรง ๆ
+ * ของเดิมนับจาก issues ที่ issuesFromPunches สร้างย้อนหลังแค่ 70 วันจากวันนี้ รอบที่ปิดช้า
+ * หรือเปิดกลับมาปิดใหม่ วันขาดงานเก่าจึงหลุดการหักเงินเดือน (รายงานปัญหา HRM-P03)
+ * ผลตรวจไม่มีกรอบ 70 วัน จึงหักครบทุกครั้งไม่ว่าคิดเมื่อไรหรือจากเครื่องไหน
+ */
+function absentInCycle(
+  reviews: { emp: string; day: string; absent: boolean }[],
+  empId: string,
+  c: Cycle,
+): number {
+  return reviews.filter((r) => r.emp === empId && r.absent && r.day >= c.from && r.day <= c.to).length;
+}
+
+/**
  * ฐานที่ใช้คิดเงินเดือนของรอบนั้น (ค่าคอม · วันขาดงาน)
  * ส่งขึ้นไปพร้อมตอนส่งยอดให้ CEO และตอนปิดรอบ เพื่อให้ฐานข้อมูลคิดซ้ำด้วยชุดเดียวกันแล้วเทียบ
  */
 export function usePayBasis(month: string | null | undefined) {
   const hr = useHr();
-  const time = useHrTime();
+  const reviews = useReviews();
   const src = useComSource();
 
   return useMemo(() => {
@@ -617,11 +630,11 @@ export function usePayBasis(month: string | null | undefined) {
       if (!uuid) continue;
       const base = commissionBase(e, range, src);
       if (base > 0) commission[uuid] = base;
-      const n = recInRange(time, e.id, range).issues.filter((x: { absent?: boolean }) => x.absent).length;
+      const n = absentInCycle(reviews, e.id, range);
       if (n > 0) absent[uuid] = n;
     }
     return { commission, absent };
-  }, [month, hr.emp, time, src]);
+  }, [month, hr.emp, reviews, src]);
 }
 
 /** หน่วงก่อนยิง payroll_lines ให้ข้อมูลตั้งต้นมาถึงครบก่อน (QA Round 5) */
@@ -629,18 +642,18 @@ const PAY_LINES_WAIT_MS = 700;
 
 export function useDbPayLines(month: string | null | undefined, closed: boolean) {
   const hr = useHr();
-  const time = useHrTime();
+  const reviews = useReviews();
   const src = useComSource();
   /* เก็บคู่กับคีย์ของคำขอ — คำตอบที่มาช้ากว่าการเปลี่ยนรอบจะได้ไม่ถูกเอามาใช้ผิดรอบ */
   const [got, setGot] = useState<{ key: string; rows: DbPayLine[] } | null>(null);
 
   /* คีย์ของสิ่งที่ส่งขึ้นไป — เปลี่ยนเมื่อไรค่อยถามฐานข้อมูลใหม่ ไม่ใช่ทุกครั้งที่วาด */
-  /* วันขาดงานมาจากการตอกบัตร — ยังมาไม่ถึงก็อย่าเพิ่งให้ฐานข้อมูลคิด ไม่งั้นยอดจะไม่หักขาดงาน
-     (รายงานปัญหา HRM-P03) */
-  const punchReady = useAllPunchesReady();
+  /* วันขาดงานมาจากผลตรวจของฝ่ายบุคคล — ยังโหลดไม่ครบก็อย่าเพิ่งให้ฐานข้อมูลคิด
+     ไม่งั้นยอดจะไม่หักขาดงาน (รายงานปัญหา HRM-P03) */
+  const reviewsReady = useReviewsReady();
 
   const input = useMemo(() => {
-    if (!month || closed || !hasBackend || !punchReady) return null;
+    if (!month || closed || !hasBackend || !reviewsReady) return null;
     const range = hrCycle(month);
     const commission: Record<string, number> = {};
     const absent: Record<string, number> = {};
@@ -649,11 +662,11 @@ export function useDbPayLines(month: string | null | undefined, closed: boolean)
       if (!uuid) continue;
       const base = commissionBase(e, range, src);
       if (base > 0) commission[uuid] = base;
-      const n = recInRange(time, e.id, range).issues.filter((x: { absent?: boolean }) => x.absent).length;
+      const n = absentInCycle(reviews, e.id, range);
       if (n > 0) absent[uuid] = n;
     }
     return { month, commission, absent };
-  }, [month, closed, punchReady, hr.emp, time, src]);
+  }, [month, closed, reviewsReady, hr.emp, reviews, src]);
 
   /*
    * ค่าตอบแทนที่ฝ่ายบุคคลแก้เอง (incentive · ค่าตำแหน่ง · รายการปรับปรุง)
@@ -746,16 +759,16 @@ export function useDbPayLines(month: string | null | undefined, closed: boolean)
  */
 export function useDbPayLinesMap(months: string[]) {
   const hr = useHr();
-  const time = useHrTime();
+  const reviews = useReviews();
   const src = useComSource();
-  /* เหมือน useDbPayLines — รอการตอกบัตรให้มาถึงก่อน (HRM-P03) */
-  const punchReady = useAllPunchesReady();
+  /* เหมือน useDbPayLines — รอผลตรวจของฝ่ายบุคคลให้มาถึงก่อน (HRM-P03) */
+  const reviewsReady = useReviewsReady();
   const [got, setGot] = useState<Record<string, { key: string; rows: DbPayLine[] }>>({});
 
   const wanted = useMemo(() => [...new Set(months.filter(Boolean))].sort(), [months]);
 
   const inputs = useMemo(() => {
-    if (!hasBackend || !punchReady) return [] as PayLineInput[];
+    if (!hasBackend || !reviewsReady) return [] as PayLineInput[];
     return wanted.map((month) => {
       const range = hrCycle(month);
       const commission: Record<string, number> = {};
@@ -765,12 +778,12 @@ export function useDbPayLinesMap(months: string[]) {
         if (!uuid) continue;
         const base = commissionBase(e, range, src);
         if (base > 0) commission[uuid] = base;
-        const n = recInRange(time, e.id, range).issues.filter((x: { absent?: boolean }) => x.absent).length;
+        const n = absentInCycle(reviews, e.id, range);
         if (n > 0) absent[uuid] = n;
       }
       return { month, commission, absent };
     });
-  }, [wanted, punchReady, hr.emp, time, src]);
+  }, [wanted, reviewsReady, hr.emp, reviews, src]);
 
   /* เหตุผลเดียวกับ useDbPayLines — ผูกกับคีย์ข้อความ ไม่งั้นยิงวนไม่จบ */
   const keys = useMemo(() => inputs.map((i) => JSON.stringify(i)).join(" "), [inputs]);
