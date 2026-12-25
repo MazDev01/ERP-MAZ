@@ -19,13 +19,14 @@
  */
 
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { claimParts, claimTotal, otherDetailLines } from "@/lib/expense-data";
 import { useAllClaims } from "@/lib/expense-store";
 import { baht, bkkStamp, thaiDate, thaiMonth, thaiStamp } from "@/lib/format";
 import { GROUP_LABEL, ROLE_EMPLOYEE, empOf, hrPos, type PayGroup } from "@/lib/hr-data";
 import { useEmpRequests } from "@/lib/emp-requests";
 import { decidePayroll, useHr } from "@/lib/hr-store";
+import { fetchSelfPaid } from "@/lib/supabase/hr-review";
 import { usePayrollSumFn, usePayrollVoidWatch } from "@/lib/hr-link";
 import { awaySpans, quotaAfterLeave, quotaAfterUsed, useAllLeave } from "@/lib/leave-store";
 import { useAllOt } from "@/lib/ot-store";
@@ -415,6 +416,20 @@ function PayrollStrip() {
   const [warn, setWarn] = useState(false);
   /* แถวที่กางรายชื่อไว้ — เซ็นยอดก้อนใหญ่ที่สุดของเดือนต้องเห็นก่อนว่าใครได้เท่าไร */
   const [listing, setListing] = useState<string | null>(null);
+  /* uuid ของคนที่ฝ่ายบุคคลทำค่าตอบแทน/ปรับเงินให้ตัวเองในรอบที่กางอยู่ — ติดเครื่องหมายให้ CEO เห็น (HRM-P04) */
+  const [selfPaid, setSelfPaid] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    /* กางแถวไหนค่อยโหลดของเดือนนั้น — ย่อแล้วไม่ต้องล้าง เพราะรายชื่อไม่ถูกแสดง */
+    const month = listing?.split("|")[0];
+    if (!month) return;
+    let live = true;
+    void fetchSelfPaid(month).then((ids) => {
+      if (live) setSelfPaid(new Set(ids));
+    });
+    return () => {
+      live = false;
+    };
+  }, [listing]);
   /* แถวที่กำลังยืนยันก่อนอนุมัติ — กดปุ่มเดียวแล้วเซ็นเลยไม่ได้ */
   const [confirming, setConfirming] = useState<string | null>(null);
   /* เหตุที่ฐานข้อมูลไม่รับ — ไม่ปิดกล่องทิ้งให้เข้าใจผิดว่าอนุมัติไปแล้ว */
@@ -509,6 +524,12 @@ function PayrollStrip() {
                     <span className="min-w-0 flex-1">
                       <b className="block truncate font-semibold">{l.name}</b>
                       <em className="text-[11.5px] text-muted-foreground not-italic">{hrPos(l.pos).label}</em>
+                      {/* ฝ่ายบุคคลทำค่าตอบแทน/ปรับเงินให้ตัวเอง — เจ้าของเลือกให้ทำได้แต่ต้องเห็นชัด (HRM-P04) */}
+                      {selfPaid.has(l.id) && (
+                        <em className="mt-0.5 block text-[11px] font-semibold text-destructive not-italic">
+                          ⚠ ฝ่ายบุคคลทำค่าตอบแทน/ปรับเงินให้ตัวเอง
+                        </em>
+                      )}
                     </span>
                     <span className="num flex-none font-semibold">{baht(l.net)}</span>
                   </li>
