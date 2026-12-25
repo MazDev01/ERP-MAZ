@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { canBillQuotation, quotationTotals, type Quotation } from "@/lib/crm-data";
 import { CRM_REASON } from "@/lib/supabase/crm";
 import { rejectQuotation, useCrm } from "@/lib/crm-store";
@@ -22,6 +22,7 @@ function KvSheet({
   onClose,
   children,
   failed = "",
+  ready = true,
 }: {
   title: string;
   rows: [string, React.ReactNode][];
@@ -31,6 +32,11 @@ function KvSheet({
   children?: React.ReactNode;
   /** ข้อความที่ฐานข้อมูลไม่รับ — มีค่าแล้วปุ่มยืนยันกลับมากดได้ เพราะยังไม่มีอะไรเกิดขึ้น */
   failed?: string;
+  /**
+   * พร้อมกดจริงหรือยัง (ค่าเริ่มต้นคือพร้อม) — ยังไม่พร้อม (เช่นยังไม่เลือกเหตุผล) จะยังเรียก onGo
+   * เพื่อแสดงคำเตือน แต่จะไม่ล็อกปุ่ม ผู้ใช้จึงกดใหม่ได้หลังแก้ข้อมูลโดยไม่ต้องปิดกล่อง (รายงานปัญหา SAL-P16)
+   */
+  ready?: boolean;
 }) {
   /*
    * ปุ่มยืนยันกดได้ครั้งเดียว (เจ้าของแจ้ง 25 ก.ย. 2569)
@@ -38,12 +44,10 @@ function KvSheet({
    */
   const [went, setWent] = useState(false);
   /*
-   * ปุ่มกดได้ครั้งเดียวเพื่อกันกดซ้ำตอนกำลังทำ แต่ถ้าฐานข้อมูลไม่รับก็ยังไม่มีอะไรเกิดขึ้น
-   * จึงต้องกดใหม่ได้ ไม่งั้นผู้ใช้เห็นเหตุผลแล้วก็ยังทำอะไรต่อไม่ได้อยู่ดี (รอบที่ 326)
+   * ล็อกจริงเฉพาะตอนกำลังทำและยังไม่มีข้อผิดพลาด — ถ้าฐานข้อมูลไม่รับ (failed มีค่า) ยังไม่มีอะไรเกิดขึ้น
+   * จึงปลดล็อกให้กดใหม่ได้ ไม่งั้นผู้ใช้เห็นเหตุผลแล้วก็ยังทำอะไรต่อไม่ได้อยู่ดี (รอบที่ 326 · SAL-P16)
    */
-  useEffect(() => {
-    if (failed) setWent(false);
-  }, [failed]);
+  const locked = went && !failed;
   return (
     <Sheet
       title={title}
@@ -56,10 +60,11 @@ function KvSheet({
           <button
             type="button"
             className="btn solid btn-solid flex-1 justify-center sm:flex-none"
-            disabled={went}
+            disabled={locked}
             onClick={() => {
-              if (went) return;
-              setWent(true);
+              if (locked) return;
+              /* ล็อกปุ่มเฉพาะตอนพร้อมกดจริง — ยังไม่พร้อมก็ให้ onGo แสดงคำเตือนแล้วปล่อยให้กดใหม่ได้ */
+              if (ready) setWent(true);
               onGo();
             }}
           >
@@ -151,6 +156,7 @@ export function RejectQuotationDialog({
       ]}
       go="บันทึก"
       failed={failed}
+      ready={!!reason}
       onGo={async () => {
         if (!reason) return setFailed("ใส่เหตุผลก่อนบันทึก");
         setFailed("");
