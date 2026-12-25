@@ -217,11 +217,28 @@ export function ApprovalsPage() {
           pending: r.status === "pending",
         })),
     ];
+    /*
+     * ใบลาจัดคิวตาม approver_role ที่ใบประทับไว้ ไม่ใช่ตำแหน่งในทะเบียน (รายงานปัญหา APV-P24)
+     * นักศึกษาฝึกงานมีตำแหน่งเป็นทีมงาน (staff) แต่ใบลาประทับถึงฝ่ายบุคคล ถ้าจัดตามตำแหน่ง
+     * ใบจะตกไปอยู่กลุ่ม staff ซึ่ง GM ก็มองไม่เห็น (กติกาอ่านเฉพาะใบที่ประทับถึงบทบาทตัวเอง)
+     * และฝ่ายบุคคลก็ไม่เห็นเพราะกลุ่ม intern ว่าง ใบจึงค้างโดยไม่มีใครตัดสินได้
+     * ยึด approverRole เป็นหลักแบบเดียวกับใบเบิก · ใบเก่าที่ไม่มีค่านี้ถอยไปใช้ตารางสายอนุมัติ
+     */
+    const byRouteLeave = new Map(
+      duties.filter((d) => d.kind === "leave").map((d) => [d.from, d.as] as const),
+    );
+    for (const r of ROLES) {
+      for (const v of leaves[r.key]) {
+        /* ใบลาที่ยกเลิกแล้วไม่เข้าคิวอนุมัติ แต่ยังอยู่ในระบบเป็นประวัติ */
+        if (v.status === "ยกเลิก") continue;
+        const to = v.approverRole ?? byRouteLeave.get(r.key) ?? null;
+        if (!to) continue;
+        const as = myRoles.find((m) => m === to);
+        if (!as) continue;
+        out.push(fromLeave(r.key, v, as, leaves[r.key], spans));
+      }
+    }
     for (const { kind, from, as } of duties) {
-      /* ใบลาที่ยกเลิกแล้วไม่เข้าคิวอนุมัติ แต่ยังอยู่ในระบบเป็นประวัติ */
-      if (kind === "leave")
-        for (const v of leaves[from])
-          if (v.status !== "ยกเลิก") out.push(fromLeave(from, v, as, leaves[from], spans));
       if (kind === "ot")
         for (const v of ots[from]) if (v.status !== "ยกเลิก") out.push(fromOt(from, v, as));
     }
