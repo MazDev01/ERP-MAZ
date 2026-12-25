@@ -9,7 +9,7 @@
 import { settings } from "./system-settings";
 import type { Role } from "./role";
 
-import { round2 } from "./format";
+import { baht, round2 } from "./format";
 
 /** ประเภทรถของใบเบิก — คนละอัตรากัน (เจ้าของกำหนด 11 ธ.ค. 2569: รถยนต์ 5 · มอเตอร์ไซค์ 2.5 บาท/กม.) */
 export type Vehicle = "car" | "bike";
@@ -168,6 +168,20 @@ export function travelTotal(rows: OtherRow[] = []) {
 /** ค่าใช้จ่ายอื่นที่ไม่ใช่ทั้งค่าน้ำมันและค่าเดินทาง */
 export function otherOnlyTotal(rows: OtherRow[] = []) {
   return round2(rows.filter((r) => r.kind !== TRAVEL_KIND).reduce((sum, r) => sum + num(r.amount), 0));
+}
+
+/**
+ * บรรทัดรายละเอียดค่าใช้จ่ายอื่น (ไม่รวมค่าน้ำมัน/ค่าเดินทาง) สำหรับกล่องของผู้อนุมัติ
+ * บอกประเภทที่ผู้ยื่นเลือก รายละเอียดที่เขียน และยอดทีละแถว — ใบที่มีค่าใช้จ่ายอื่นมาถึงผู้บริหารเสมอ
+ * คนตัดสินต้องเห็นว่าเบิกค่าอะไร ไม่ใช่แค่ยอดรวม (รายงานปัญหา APV-P07)
+ */
+export function otherDetailLines(rows: OtherRow[] = []) {
+  return rows
+    .filter((r) => r.kind && r.kind !== TRAVEL_KIND)
+    .map((r) => {
+      const detail = r.note.trim() ? ` — ${r.note.trim()}` : "";
+      return `${r.kind}${detail} · ${baht(num(r.amount))} บาท`;
+    });
 }
 
 /** สรุปยอดแยกก้อนของใบเบิกหนึ่งใบ — ที่เดียวที่แยกค่าน้ำมัน / ค่าเดินทาง / อื่น ๆ */
