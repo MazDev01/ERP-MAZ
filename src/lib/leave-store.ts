@@ -530,11 +530,21 @@ export function quotaAfterLeave(records: LeaveRecord[], v: LeaveRecord) {
    * ปีสิทธิ์ใช้ปีของวันเริ่มลา ไม่ใช่ปีปัจจุบัน — ใบของปีหน้าตัดสินล่วงหน้าได้
    */
   const mine = records.filter((r) => sameFiler(r.employee, v.employee));
-  /* ติดลบเท่ากับ excessDays() ของใบเดียวกันเสมอ — สองจอจึงพูดเลขเดียวกัน */
-  return (
-    leaveUsage(mine, v.type, leavePeriodOf(leaveYearOf(v.date)), empIdOfName(v.employee)).remaining -
-    v.days
-  );
+  const remaining = leaveUsage(
+    mine,
+    v.type,
+    leavePeriodOf(leaveYearOf(v.date)),
+    empIdOfName(v.employee),
+  ).remaining;
+  /*
+   * ใบที่อนุมัติแล้วถูกนับรวมใน remaining (สิทธิ์ − วันที่อนุมัติแล้ว) ไปแล้วหนึ่งครั้ง
+   * ถ้าลบ v.days ซ้ำ ตัวเลขจะน้อยกว่าจริงเท่ากับจำนวนวันของใบ (รายงานปัญหา APV-P25)
+   * จึงคืน remaining ตรง ๆ ให้เท่ากับการ์ดบนหน้าการลาของผู้ยื่น
+   *
+   * ใบที่ยังรออนุมัติ/ไม่อนุมัติ/ยกเลิก ไม่อยู่ในยอดที่อนุมัติแล้ว จึงลบ v.days เพื่อพรีวิว
+   * (ติดลบเท่ากับ excessDays() ของใบเดียวกัน — สองจอจึงพูดเลขเดียวกัน)
+   */
+  return v.status === "อนุมัติแล้ว" ? remaining : remaining - v.days;
 }
 
 /** ใบใบนี้เป็นของคนเดียวกับใบที่กำลังตัดสินไหม — ไม่รู้ชื่อเจ้าของใบก็นับว่าใช่ (ของเดิม) */
