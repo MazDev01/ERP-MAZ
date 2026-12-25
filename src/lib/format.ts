@@ -57,10 +57,15 @@ export function todayIso() {
   return toIsoDate(bkkNow());
 }
 
+/** ชั่วขณะที่กำหนดเป็นเวลาไทยแบบ "yyyy-mm-dd HH:mm" — แปลงค่า timestamptz จากฐานข้อมูลให้เป็นเวลาไทย */
+export function bkkStampOf(instant: Date) {
+  const d = bkkOf(instant);
+  return `${toIsoDate(d)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
 /** เวลาไทยตอนนี้แบบ "yyyy-mm-dd HH:mm" — ใช้ประทับเวลาในเอกสารและประวัติ */
 export function bkkStamp() {
-  const d = bkkNow();
-  return `${toIsoDate(d)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  return bkkStampOf(new Date());
 }
 
 /**
