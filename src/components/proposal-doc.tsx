@@ -118,7 +118,8 @@ export function ProposalDialog({
             ).map((f, i) => (
               <p key={i} className="mt-1 text-[13px] font-semibold break-all">
                 {f.name}
-                <KindTag kind={f.url ? "canva" : "pdf"} className="ml-1.5" />
+                {/* ลิงก์ที่ไม่ใช่ Canva จริงขึ้นป้าย "ลิงก์" ไม่ใช่ "ลิงก์ Canva" (รายงานปัญหา SAL-P37) */}
+                <KindTag kind={f.url ? (isCanvaUrl(f.url) ? "canva" : "link") : "pdf"} className="ml-1.5" />
               </p>
             ))}
           </div>
@@ -140,7 +141,8 @@ export function ProposalDialog({
               ).map((f) => ({
                 name: f.name,
                 from: `ข้อเสนอรอบที่ ${round.round}`,
-                kind: (f.url ? "canva" : "pdf") as DocKind,
+                /* ลิงก์ที่ไม่ใช่ Canva จริงขึ้นป้าย "ลิงก์" ไม่ใช่ "ลิงก์ Canva" (รายงานปัญหา SAL-P37) */
+                kind: (f.url ? (isCanvaUrl(f.url) ? "canva" : "link") : "pdf") as DocKind,
               })),
               /* ลิงก์จากลูกค้าขึ้นเป็นชื่อ "เว็บไซต์เดิมของลูกค้า" ตาม mockup (เหมือนหน้าโครงการของ PM) */
               ...request.attachments.map((a) => ({
