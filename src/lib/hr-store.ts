@@ -427,6 +427,21 @@ export function useReviews(): Review[] {
   );
 }
 
+/**
+ * ผลการตรวจโหลดครบหรือยัง — คิดวันขาดงานของเงินเดือนต้องรอชุดนี้ก่อน (รายงานปัญหา HRM-P03)
+ * ยังไม่ครบแล้วรีบคิด จะได้ขาดงาน 0 วัน ทั้งที่ฝ่ายบุคคลตัดสินว่าขาดไว้แล้ว
+ */
+export function useReviewsReady(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => {
+      loadReviews();
+      return reviews !== null;
+    },
+    () => false,
+  );
+}
+
 /** สั่งอ่านใหม่หลังฝ่ายบุคคลบันทึก */
 function refreshReviews() {
   reviews = null;
