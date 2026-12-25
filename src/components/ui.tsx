@@ -200,6 +200,8 @@ export function Input({
         "transition",
         "hover:border-[#d4d4d4] focus:border-ring focus:ring-3 focus:ring-primary/15",
         "placeholder:text-muted-foreground",
+        /* ช่องที่ล็อกต้องจางลงชัด ไม่งั้นดูเหมือนกรอกได้แต่กดไม่ได้ (รายงานปัญหา HRM-P36) */
+        "disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:opacity-70",
         className,
       )}
       {...props}
@@ -234,6 +236,8 @@ export function Select({
         "h-9 w-full appearance-none rounded-[10px] border border-border bg-white py-0 pr-9 pl-3 text-sm outline-none",
         "transition",
         "hover:border-[#d4d4d4] focus:border-ring focus:ring-3 focus:ring-primary/15",
+        /* ดรอปดาวน์ที่ล็อกต้องจางลงชัด เช่นเดียวกับช่องกรอก (รายงานปัญหา HRM-P36) */
+        "disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:opacity-70",
         className,
       )}
       style={{ ...selectArrowStyle, ...style }}
