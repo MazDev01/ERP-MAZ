@@ -324,7 +324,8 @@ export function buildNotices(input: {
       group: "คำขอก่อนการขาย",
       event: "presales",
       title: `${p.no} · ${nameOf.get(p.customerCode) ?? p.customerCode}`,
-      detail: `${p.assignee} · ${late > 0 ? `เลยกำหนดส่ง ${late} วัน` : "ครบกำหนดส่งวันนี้"}`,
+      /* ยังไม่มีคนรับก็ต้องบอกว่า "ยังไม่มีผู้รับผิดชอบ" ไม่ใช่ขึ้นต้นด้วยจุดคั่น (รายงานปัญหา SAL-P12) */
+      detail: `${psOwner(p)} · ${late > 0 ? `เลยกำหนดส่ง ${late} วัน` : "ครบกำหนดส่งวันนี้"}`,
       href: findLink("/presales", p.no),
       date: p.due,
       due: p.due,
