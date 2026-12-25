@@ -17,7 +17,7 @@ import { useProfile } from "@/lib/profile-data";
 import { daysBetween, thaiDate, thaiStamp, todayIso } from "@/lib/format";
 import { psEventsOf, type PmEvent } from "@/lib/pm-schedule-data";
 import { useSchedule } from "@/lib/pm-schedule-store";
-import { psFromOthers, psKindText, psLastAsk, psThreadKey, psThreadOf, usePsThreads, addPsReply } from "@/lib/presales-work";
+import { psFromOthers, psKindText, psLastAsk, psOwner, psThreadKey, psThreadOf, usePsThreads, addPsReply } from "@/lib/presales-work";
 import { markReadKey, unreadByKey, useTalkRead } from "@/lib/talk-read";
 import { useHydrated } from "@/lib/pwa";
 import { ChevronDownIcon, ClockIcon, DownloadIcon, FileIcon, LinkIcon, PlusIcon, QuotationIcon } from "./icons";
@@ -301,7 +301,8 @@ export function PresalesPage() {
                           {/* ระดับความเร่งด่วนเป็นข้อมูลของฝั่ง SA/BD ฝั่งขายไม่ต้องเห็น (ต้นแบบ presales.html) */}
                         </td>
                         <td className="muted">
-                          <span className="clip">{r.assignee}</span>
+                          {/* ยังไม่มีคนรับงานก็ต้องบอก ไม่ใช่ช่องว่าง (รายงานปัญหา SAL-P12) */}
+                          <span className="clip">{psOwner(r)}</span>
                         </td>
                         <td className="num muted">
                           <span className="whitespace-nowrap">{thaiDate(r.due)}</span>
@@ -418,7 +419,7 @@ export function PresalesPage() {
                     <p className="mt-1 text-xs text-[var(--warning)]">ทีมขอข้อมูล: {askOf(r)?.tx}</p>
                   )}
                   <p className="mt-1.5 text-xs text-muted-foreground">
-                    {psKindText(r.kind)} · ผู้รับผิดชอบ {r.assignee} · กำหนดส่ง {thaiDate(r.due)}
+                    {psKindText(r.kind)} · ผู้รับผิดชอบ {psOwner(r)} · กำหนดส่ง {thaiDate(r.due)}
                     {isLate(r) && (
                       <span className="font-semibold text-destructive">
                         {" "}· เลย {Math.abs(daysBetween(today, r.due))} วัน
