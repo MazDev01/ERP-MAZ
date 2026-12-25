@@ -95,6 +95,41 @@ export async function fetchExtras(month: string): Promise<ExtraRow[]> {
     .filter((r) => r.emp);
 }
 
+/**
+ * รหัสพนักงาน (uuid) ที่ "ทำค่าตอบแทนพิเศษ/รายการปรับปรุงให้ตัวเอง" ในรอบนั้น (HRM-P04)
+ * ใช้ค่า updated_by/created_by ที่เซิร์ฟเวอร์ประทับไว้ — เทียบกับ employee_id ของแถว
+ * ให้ CEO เห็นชัดตอนอนุมัติยอดเงินเดือนว่าเป็นรายการที่ฝ่ายบุคคลทำให้ตัวเอง
+ * คืนเป็น uuid เพราะบรรทัดในหน้าอนุมัติใช้ e.id (ไม่ใช่รหัสพนักงาน)
+ */
+export async function fetchSelfPaid(month: string): Promise<string[]> {
+  const sb = await db();
+  if (!sb || !month) return [];
+  const ids = new Set<string>();
+  const ex = await sb
+    .from("pay_extras")
+    .select("employee_id, incentive, allowance, updated_by")
+    .eq("month", month);
+  for (const r of (ex.data ?? []) as {
+    employee_id: string;
+    incentive: number;
+    allowance: number;
+    updated_by: string | null;
+  }[]) {
+    /* เฉพาะที่มีผลต่อยอดจริง — แถวศูนย์ไม่ใช่การให้เงินตัวเอง */
+    if (r.updated_by === r.employee_id && (Number(r.incentive) > 0 || Number(r.allowance) > 0)) {
+      ids.add(r.employee_id);
+    }
+  }
+  const ad = await sb
+    .from("pay_adjusts")
+    .select("employee_id, created_by")
+    .eq("month", month);
+  for (const r of (ad.data ?? []) as { employee_id: string; created_by: string | null }[]) {
+    if (r.created_by === r.employee_id) ids.add(r.employee_id);
+  }
+  return [...ids];
+}
+
 /** รายการปรับปรุงด้วยมือของรอบนั้น — บวกหรือลบก็ได้ แต่ต้องมีเหตุผล */
 export async function fetchAdjusts(month: string): Promise<AdjustRow[]> {
   const sb = await db();
