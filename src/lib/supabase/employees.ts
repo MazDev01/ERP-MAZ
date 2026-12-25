@@ -1,6 +1,7 @@
 "use client";
 
 import { signedIn, supabase } from "./client";
+import { bkkStampOf } from "../format";
 import { rolesOfPosition } from "../hr-data";
 import type { DocKey, EmpAccount, Employee, EmpStatus, EmpType, SalaryStep } from "../hr-data";
 import type { Role } from "../role";
@@ -148,8 +149,10 @@ function toEmployee(row: Row, codeOf: Map<string, string>, nameOf: Map<string, s
       : {}),
     /* ใครแก้ล่าสุด — ฐานข้อมูลเก็บไว้ที่ edited_by อยู่แล้ว ของเดิมไม่เคยอ่านมาใช้
        บรรทัด "แก้ไขข้อมูลล่าสุดโดย …" ในแท็บภาพรวมจึงไม่เคยขึ้น (รายงานปัญหา HRM-P28) */
+    /* updated_at เป็น timestamptz เวลาสากล แปลงเป็นเวลาไทย "yyyy-mm-dd HH:mm" ให้ตรงรูปแบบที่หน้าจอตัดใช้
+       (เท่ากับที่โหมดไม่มีหลังบ้านประทับด้วย bkkStamp) — เดิมส่งค่าดิบ ขึ้นเวลาสากลพร้อมวินาที (รายงานปัญหา HRM-P33) */
     ...(row.edited_by && row.updated_at
-      ? { edited: { by: nameOf.get(row.edited_by) ?? codeOf.get(row.edited_by) ?? "", at: row.updated_at } }
+      ? { edited: { by: nameOf.get(row.edited_by) ?? codeOf.get(row.edited_by) ?? "", at: bkkStampOf(new Date(row.updated_at)) } }
       : {}),
   };
 }
