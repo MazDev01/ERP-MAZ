@@ -44,14 +44,14 @@ language plpgsql
 security definer
 set search_path to ''
 as $$
+declare
+  v_writer uuid;
 begin
-  /* ผู้เขียน = เจ้าของแถว (ประทับไว้ใน BEFORE แล้ว) จึงเป็นการทำให้ตัวเอง */
-  if new.employee_id is distinct from
-       (case when tg_table_name = 'pay_extras' then new.updated_by else new.created_by end) then
-    return null;
-  end if;
-  /* เฉพาะรายการที่มีผลต่อยอดจริง — กันการกดบันทึกค่าเดิมหรือสร้างแถวศูนย์ */
+  /* แยกตามตาราง — pay_extras มีคอลัมน์ updated_by, pay_adjusts มี created_by
+     ต้องอ้างเฉพาะคอลัมน์ของตารางตัวเอง ไม่งั้นอีกตารางจะ error ว่าไม่มีคอลัมน์นั้น */
   if tg_table_name = 'pay_extras' then
+    v_writer := new.updated_by;
+    /* เฉพาะรายการที่มีผลต่อยอดจริง — กันการกดบันทึกค่าเดิมหรือสร้างแถวศูนย์ */
     if tg_op = 'UPDATE'
        and new.incentive = old.incentive and new.allowance = old.allowance then
       return null;
@@ -59,6 +59,12 @@ begin
     if tg_op = 'INSERT' and new.incentive = 0 and new.allowance = 0 then
       return null;
     end if;
+  else
+    v_writer := new.created_by;
+  end if;
+  /* ผู้เขียน = เจ้าของแถว (ประทับไว้ใน BEFORE แล้ว) จึงเป็นการทำให้ตัวเอง */
+  if new.employee_id is distinct from v_writer then
+    return null;
   end if;
   insert into public.audit_log (actor, action, target, detail)
   values (auth.uid(), 'hr_self_pay', new.employee_id,
