@@ -20,7 +20,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { claimParts, claimTotal } from "@/lib/expense-data";
+import { claimParts, claimTotal, otherDetailLines } from "@/lib/expense-data";
 import { useAllClaims } from "@/lib/expense-store";
 import { baht, bkkStamp, thaiDate, thaiMonth, thaiStamp } from "@/lib/format";
 import { GROUP_LABEL, ROLE_EMPLOYEE, empOf, hrPos, type PayGroup } from "@/lib/hr-data";
@@ -233,7 +233,7 @@ export function useCeoRequests(): Item[] {
               ? [`ค่าน้ำมัน ${v.fuel.length} เที่ยว${v.plate ? ` · ทะเบียน ${v.plate}` : ""} · ${baht(claimParts(v).fuel)} บาท`]
               : []),
             ...(claimParts(v).travel ? [`ค่าเดินทาง ${baht(claimParts(v).travel)} บาท`] : []),
-            ...(claimParts(v).other ? [`ค่าใช้จ่ายอื่น ${baht(claimParts(v).other)} บาท`] : []),
+            ...otherDetailLines(v.other),
             `รวม ${baht(claimParts(v).total)} บาท`,
           ],
           note: "",

@@ -29,7 +29,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { decideEmpRequest, empFuelKm, undoEmpDecision, useEmpRequests, type EmpRequest } from "@/lib/emp-requests";
-import { claimParts, fuelRate, type ExpenseClaim } from "@/lib/expense-data";
+import { claimParts, fuelRate, otherDetailLines, type ExpenseClaim } from "@/lib/expense-data";
 import { hrPos, isDaily, type PayGroup } from "@/lib/hr-data";
 import { lockedUntilIn, timesheetLockedUntilIn, useHr } from "@/lib/hr-store";
 import { logChange } from "@/lib/admin-log";
@@ -1331,7 +1331,7 @@ function fromClaim(role: Role, v: ExpenseClaim, as: Role): Request {
     `ใบเบิก ${thaiMonth(v.month)}`,
     `ค่าน้ำมัน ${km.toFixed(2)} กม. · ${baht(part.fuel)} บาท`,
     ...(part.travel ? [`ค่าเดินทาง ${baht(part.travel)} บาท`] : []),
-    ...(part.other ? [`ค่าใช้จ่ายอื่น ${baht(part.other)} บาท`] : []),
+    ...otherDetailLines(v.other),
     `รวม ${baht(part.total)} บาท`,
   ];
   return {
