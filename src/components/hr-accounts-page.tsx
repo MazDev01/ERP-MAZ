@@ -588,8 +588,11 @@ function RolesDialog({ emp, onClose }: { emp: Employee; onClose: () => void }) {
   /* เมนูที่มาจากตำแหน่ง ติ๊กไว้และล็อก เอาออกไม่ได้ (ต้นแบบ hr-accounts 6 ต.ค. 2569)
      เปลี่ยนตำแหน่งเมื่อไหร่ เมนูชุดนี้เปลี่ยนตามเอง ที่เพิ่มเองคือสิทธิ์เพิ่มเติม */
   const own = rolesOfEmployee(emp);
-  const [picked, setPicked] = useState<Role[]>(
-    accountRoles(emp.account).length ? accountRoles(emp.account) : own,
+  /* บทบาทที่มาจากตำแหน่งถือว่าได้เสมอ จึงติ๊กให้ก่อนและรวมกับบทบาทที่บัญชีมีอยู่
+     ก่อนหน้านี้ถ้าบัญชีมีบทบาทเดิมอยู่แล้ว บทบาทของตำแหน่งใหม่จะขึ้นแบบไม่ติ๊กและกดไม่ได้
+     (ล็อกเพราะมาจากตำแหน่ง แต่ไม่ได้ติ๊ก) ฝ่ายบุคคลจึงเพิ่มจากจอนี้ไม่ได้ (รายงานปัญหา HRM-P06) */
+  const [picked, setPicked] = useState<Role[]>(() =>
+    Array.from(new Set<Role>([...own, ...accountRoles(emp.account)])),
   );
   const [warn, setWarn] = useState("");
 
