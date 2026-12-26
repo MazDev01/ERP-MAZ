@@ -72,9 +72,17 @@ try {
     const other = await userOf("qa-website");
 
     /* ── 1. คิวแจ้งเตือนของคนอื่น ── */
+    /* วันของใบต้องเป็นวันทำงานจริง ไม่ใช่เสาร์อาทิตย์หรือวันหยุด ไม่งั้นด่าน no_workday กันไว้
+       (เดิมใช้ current_date + 14 ตายตัว ซึ่งแดงเองในวันที่บวกแล้วไปตรงเสาร์อาทิตย์) จึงหาวันทำงานวันแรกจากฐานข้อมูล */
+    const [{ d: when }] = await tx`
+      select to_char(d, 'YYYY-MM-DD') d
+        from generate_series(current_date + 1, current_date + 30, interval '1 day') d
+       where extract(dow from d) between 1 and 5
+         and not exists (select 1 from public.holidays h where h.on_date = d::date)
+       order by d limit 1`;
     const [doc] = await tx`insert into public.leave_requests
         (employee_id, leave_type, from_date, to_date, days, reason, status, approver_role)
-      values (${owner.employee_id}, 'ลากิจ', current_date + 14, current_date + 14, 1, 'ชุดตรวจ', 'pending', 'hr')
+      values (${owner.employee_id}, 'ลากิจ', ${when}, ${when}, 1, 'ชุดตรวจ', 'pending', 'hr')
       returning id`;
     await tx`insert into public.push_outbox (doc_id, kind, status) values (${doc.id}, 'leave', 'pending')
       on conflict do nothing`;
