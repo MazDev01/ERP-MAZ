@@ -63,6 +63,7 @@ import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, PlusIcon } 
 import { downloadIcs, type CalEvent } from "@/lib/calendar-link";
 import { Sheet } from "./lead-dialogs";
 import { ReadOnlyNote, usePmReadOnly } from "./pm-readonly";
+import { useMyEmpNo } from "@/lib/staff-identity";
 import { ScheduleBoard, boardOn, useBoardNav, type BoardEvent, type BoardKind, type BoardNav } from "./schedule-board";
 import { ThaiDatePicker } from "./thai-date-picker";
 import { Field, Input, Select } from "./ui";
@@ -105,6 +106,10 @@ export function PmSchedulePage({ sales = false }: { sales?: boolean }) {
   const pm = usePm();
   const hydrated = useHydrated();
   const nav = useBoardNav();
+  /* ตารางฝ่ายขายต้องรวมนัดที่ตัวเองถูกชวน (เช่น GM ชวนไปนัด) ไม่ใช่เฉพาะนัดที่ฝ่ายขายตั้งเอง
+     ไม่งั้นกระดิ่งเตือนว่ามีนัด แต่เปิดตารางงานแล้วไม่เจอ (รายงานปัญหา PRS-P10) */
+  const me = useMyEmpNo();
+  const showsForSales = (e: PmEvent) => isSalesEvent(e) || (!!me && e.who.includes(me));
   /* GM เปิดหน้าของ PM ได้แบบดูอย่างเดียว — สร้างหรือแก้นัดของ PM ไม่ได้ */
   const ro = usePmReadOnly() && !sales;
   const canEdit = !ro;
@@ -133,7 +138,7 @@ export function PmSchedulePage({ sales = false }: { sales?: boolean }) {
    * งานช่วงก่อนการขายยังไม่มีดีลและยังไม่ใช่ความรับผิดชอบของ PM
    */
   const events = sc.events
-    .filter((e) => (sales ? isSalesEvent(e) : !isPsEvent(e) && !isSalesEvent(e)))
+    .filter((e) => (sales ? showsForSales(e) : !isPsEvent(e) && !isSalesEvent(e)))
     .map(pmBoardEvent);
 
   /*
@@ -177,7 +182,7 @@ export function PmSchedulePage({ sales = false }: { sales?: boolean }) {
    */
   const month = nav.sel.slice(0, 7);
   const monthEvents = sc.events
-    .filter((e) => (sales ? isSalesEvent(e) : !isPsEvent(e) && !isSalesEvent(e)))
+    .filter((e) => (sales ? showsForSales(e) : !isPsEvent(e) && !isSalesEvent(e)))
     .filter((e) => !e.cancel && (e.date.slice(0, 7) === month || endOf(e).slice(0, 7) === month))
     .map<CalEvent>((e) => ({
       title: e.title,
