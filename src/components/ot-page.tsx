@@ -31,7 +31,7 @@ import { ApproverNote } from "./approver-note";
 import { ConfirmDialog } from "./confirm-dialog";
 import { OtDialog } from "./ot-dialog";
 import { OtSelfieCapture } from "./ot-selfie-capture";
-import { OtTodayCard } from "./ot-today-card";
+import { OtTodayCard, fmtAddMin } from "./ot-today-card";
 import { OtMissReason } from "./ot-miss-reason";
 import { DocFiles } from "./doc-files";
 import {
@@ -330,7 +330,8 @@ export function OtPage() {
    */
   const openEndEarly = () => setAdjust({ kind: "end", addMin: 0, title: "ยืนยันจบก่อนเวลา" });
   const openExtend = (addMin: number) =>
-    setAdjust({ kind: "ext", addMin, title: `ยืนยันต่อเวลา +${Math.round(addMin / 60)} ชม.` });
+    /* หัวข้อหน้ากล้องใช้ตัวจัดรูปแบบเดียวกับกล่องเลือกเวลา ไม่ปัด 20 นาทีเป็น "+0 ชม." (ME-P22) */
+    setAdjust({ kind: "ext", addMin, title: `ยืนยันต่อเวลา +${fmtAddMin(addMin)}` });
 
   const todayCard = activeToday ? (
     <OtTodayCard

@@ -293,7 +293,8 @@ export function OtTodayCard({
 /* กล่องเลือกชั่วโมงต่อเวลา — modal กลางจอ (คอม) / sheet เลื่อนขึ้น (มือถือ) ตาม mockup
    ต้อง portal ไป body เพราะการ์ดใช้ backdrop-filter เป็นกรอบอ้างอิงของ fixed */
 /** ป้ายตัวเลือกต่อเวลา: <60 นาที = "N นาที", ครบชั่วโมง/ครึ่ง = "N ชม." */
-function fmtAddMin(min: number) {
+/* ป้ายเวลาที่ต่อ — ต่ำกว่า 1 ชม. บอกเป็นนาที ไม่ปัดเป็นชั่วโมงเต็ม (ใช้ร่วมกับหัวข้อหน้ากล้องใน ot-page · ME-P22) */
+export function fmtAddMin(min: number) {
   if (min < 60) return `${min} นาที`;
   const h = min / 60;
   return `${Number.isInteger(h) ? h : h.toFixed(1)} ชม.`;
