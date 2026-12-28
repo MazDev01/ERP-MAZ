@@ -304,7 +304,8 @@ export function CeoDashboardPage() {
       {waitPayMonths.length > 0 && (
         <Link
           href="/ceo/approvals?k=pay"
-          className="glass flex items-center gap-3 rounded-[14px] border border-[var(--warning)] px-5 py-3.5 text-[13.5px] hover:bg-muted max-sm:min-h-14"
+          /* กรอบส้มเตือน: ใส่ ! บังคับสีให้ชนะ border เทาของ .glass ซึ่งเป็น unlayered จึงชนะ utility ปกติ (รายงานปัญหา HRM-PAY-11) */
+          className="glass flex items-center gap-3 rounded-[14px] border !border-[var(--warning)] px-5 py-3.5 text-[13.5px] hover:bg-muted max-sm:min-h-14"
         >
           <span className="min-w-0 flex-1">
             <b className="block font-semibold text-destructive">
