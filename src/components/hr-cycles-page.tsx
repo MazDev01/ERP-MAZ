@@ -218,7 +218,7 @@ export function HrCyclesPage() {
                       <td data-label="จัดการ" className="c">
                         {/* ปุ่มนี้ทำงานของตัวเอง ไม่ให้ไปเปิดกล่องสรุปยอด (ต้นแบบ onCycClick) */}
                         <Link
-                          href={`/hr/payroll?m=${period.month}`}
+                          href={`/hr/payroll?m=${period.month}&g=${tab}`}
                           className="btn glass-thin h-8"
                           onClick={(e) => e.stopPropagation()}
                           aria-label={`เปิดรอบ ${thaiMonth(period.month)} ที่หน้าคำนวณเงินเดือน`}
@@ -253,7 +253,7 @@ export function HrCyclesPage() {
                   ...(day ? [{ label: "วันที่มาทำงาน", value: sum ? sum.days : 0 }] : []),
                 ]}
                 actions={
-                  <Link href={`/hr/payroll?m=${period.month}`} className="btn glass-thin">
+                  <Link href={`/hr/payroll?m=${period.month}&g=${tab}`} className="btn glass-thin">
                     เปิดรอบนี้
                   </Link>
                 }

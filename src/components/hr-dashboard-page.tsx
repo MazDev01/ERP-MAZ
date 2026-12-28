@@ -244,7 +244,8 @@ export function HrDashboardPage() {
 
         <Panel title="เงินเดือนรอบนี้" className="md:col-span-2">
           <p className="num text-[34px] leading-none font-extrabold">
-            {payClosed ? 0 : active.length}
+            {/* ตัวเลขใหญ่ต้องนับเฉพาะคนในรอบจ่าย ให้ตรงกับบรรทัดย่อยและรายการด้านล่าง (รายงานปัญหา HRM-P21) */}
+            {payClosed ? 0 : onPayroll.length}
           </p>
           <p className="mt-1 text-[12.5px] text-muted-foreground">
             {payClosed ? "ดำเนินการครบแล้ว" : `คนที่รอดำเนินการ จากคนที่อยู่ในรอบจ่าย ${onPayroll.length} คน`}
@@ -258,7 +259,7 @@ export function HrDashboardPage() {
                 {thaiDate(payCycle.from)} – {thaiDate(payCycle.to)}
               </em>
             </li>
-            <li className="py-2.5">ดำเนินการแล้ว {payClosed ? active.length : 0} คน</li>
+            <li className="py-2.5">ดำเนินการแล้ว {payClosed ? onPayroll.length : 0} คน</li>
             <li className="py-2.5">รอดำเนินการ {payClosed ? 0 : onPayroll.length} คน</li>
           </ul>
           <Link href="/hr/payroll" className="btn solid btn-solid mt-4 w-full justify-center" data-ceo-hide>
