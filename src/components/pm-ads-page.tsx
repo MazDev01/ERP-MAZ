@@ -1155,6 +1155,11 @@ function AddContentDialog({ pj, onClose }: { pj: string; onClose: () => void }) 
   const [name, setName] = useState("");
   const [type, setType] = useState<AdContent["type"]>("Single");
   const [warn, setWarn] = useState(false);
+  const ads = useAds();
+  /* ชื่อซ้ำในรอบเดียวกันของโปรเจคนี้ ฐานข้อมูลไม่รับ ต้องเตือนก่อน ไม่งั้นกล่องปิดเหมือนบันทึกได้ (รายงานปัญหา PRJ-P53) */
+  const dup =
+    name.trim() !== "" &&
+    ads.contents.some((c) => c.pj === pj && c.round === round && c.name === name.trim());
 
   return (
     <Sheet
@@ -1169,7 +1174,7 @@ function AddContentDialog({ pj, onClose }: { pj: string; onClose: () => void }) 
             type="button"
             className="btn solid btn-solid"
             onClick={() => {
-              if (!name.trim() || !round) {
+              if (!name.trim() || !round || dup) {
                 setWarn(true);
                 return;
               }
@@ -1194,7 +1199,12 @@ function AddContentDialog({ pj, onClose }: { pj: string; onClose: () => void }) 
           </Select>
         </Field>
         <div className="sm:col-span-2">
-          <Field label="ชื่อชิ้นงาน" htmlFor="ct-name" required hint={warn && !name.trim() ? "ตั้งชื่อชิ้นงาน" : undefined}>
+          <Field
+            label="ชื่อชิ้นงาน"
+            htmlFor="ct-name"
+            required
+            hint={warn && !name.trim() ? "ตั้งชื่อชิ้นงาน" : warn && dup ? "มีชิ้นงานชื่อนี้ในรอบนี้แล้ว" : undefined}
+          >
             <Input
               id="ct-name"
               value={name}
