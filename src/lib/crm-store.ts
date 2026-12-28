@@ -1168,6 +1168,8 @@ export async function savePresalesPlan(no: string, plan: ProposalPlanPhase[]) {
     (q) => q.ps === no && q.no && now.deals.some((d) => d.quotationNo === q.no),
   );
   if (dealt) return;
+  /* คำขอปิดแล้วห้ามแก้แผน เช่นเดียวกับที่เกิดดีลแล้ว (รายงานปัญหา PRS-P20) */
+  if (now.presales.find((p) => p.no === no)?.status === "ปิดคำขอ") return;
   const clean = plan
     .filter((p) => p.name.trim())
     .map((p) => ({
