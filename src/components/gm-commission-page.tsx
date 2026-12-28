@@ -20,6 +20,7 @@ import {
   revertCommission,
   fetchCommissions,
   fetchSignableCommissions,
+  fetchRevertableCommissions,
   type CommissionRow,
 } from "@/lib/supabase/commission";
 import { useRole } from "@/lib/role";
@@ -62,6 +63,8 @@ export function GmCommissionPage() {
   const [rows, setRows] = useState<CommissionRow[]>([]);
   /* ฐานข้อมูลบอกว่าแถวไหนคนนี้เซ็นได้ หน้าจอไม่เดากติกาเอง */
   const [signable, setSignable] = useState<string[]>([]);
+  /* แถวที่ตัดสินแล้วซึ่งคนนี้ย้อนได้จริง — DB เป็นคนบอก ไม่เดาจากบทบาท (รายงานปัญหา SAL-P39) */
+  const [revertable, setRevertable] = useState<string[]>([]);
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -70,18 +73,24 @@ export function GmCommissionPage() {
   const [confirming, setConfirming] = useState<{ row: CommissionRow; ok: boolean } | null>(null);
 
   const load = useCallback(async (m: string) => {
-    const [list, mine] = await Promise.all([fetchCommissions(m), fetchSignableCommissions()]);
+    const [list, mine, mineRevert] = await Promise.all([
+      fetchCommissions(m),
+      fetchSignableCommissions(),
+      fetchRevertableCommissions(),
+    ]);
     setRows(list);
     setSignable(mine);
+    setRevertable(mineRevert);
   }, []);
 
   useEffect(() => {
     let alive = true;
-    void Promise.all([fetchCommissions(month), fetchSignableCommissions()])
-      .then(([list, mine]) => {
+    void Promise.all([fetchCommissions(month), fetchSignableCommissions(), fetchRevertableCommissions()])
+      .then(([list, mine, mineRevert]) => {
         if (!alive) return;
         setRows(list);
         setSignable(mine);
+        setRevertable(mineRevert);
       })
       .catch(() => {});
     return () => {
@@ -239,8 +248,8 @@ export function GmCommissionPage() {
                       {r.decidedBy ? `ตัดสินโดย ${r.decidedBy}` : ""}
                       {r.note ? ` · ${r.note}` : ""}
                     </p>
-                    {/* ย้อนการตัดสินได้จนกว่ารอบเงินเดือนของเดือนจ่ายจะปิด (SAL-P23) — DB เป็นคนกันจริง */}
-                    {(isGm || role === "ceo") && (
+                    {/* ย้อนได้เฉพาะแถวที่ DB บอกว่าคนนี้มีสิทธิ์ย้อนจริง (SAL-P39) — ไม่โชว์บนแถวคนอื่น/ของตัวเอง */}
+                    {revertable.includes(r.id) && (
                       <button
                         type="button"
                         className="btn glass-thin btn-mini disabled:opacity-45"
