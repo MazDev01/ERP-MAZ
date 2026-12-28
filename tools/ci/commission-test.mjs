@@ -93,6 +93,17 @@ await run("ค่าคอมมิชชันไม่หาย ไม่ซ�
 
   /* ── รับเงินเพิ่มหลังอนุมัติ = รายการส่วนต่าง ── */
   check("GM อนุมัติของฝ่ายขาย", t.word(await decide(GM, salesRow.id)), "ok");
+
+  /* ── ปุ่ม "ย้อนเป็นรออนุมัติ" โชว์เฉพาะแถวที่คนนั้นมีสิทธิ์ย้อนจริง (รายงานปัญหา SAL-P39) ──
+     ตอนนี้ gmRow (ผู้บริหารเซ็น) กับ salesRow (GM เซ็น) เป็น approved แล้ว */
+  const revertable = async (uid) => {
+    const r = await t.asUser(uid, `select public.commission_revertable() id`);
+    return r.error ? [] : r.map((x) => x.id);
+  };
+  check("GM ย้อนได้เฉพาะของคนอื่นที่ตัวเองเซ็น ไม่ใช่ของตัวเอง", (await revertable(GM)).join(), salesRow.id);
+  check("ผู้บริหารย้อนได้เฉพาะของ GM", (await revertable(CEO)).join(), gmRow.id);
+  check("ฝ่ายบุคคลย้อนไม่ได้สักรายการ", (await revertable(HR)).length, 0);
+
   await tx`insert into public.payments (invoice_id, on_date, received) values (${a.invoice}, ${MONTH + "-20"}, 20000)`;
   await build();
   let sales = await rowsOf(a.deal, "sales");
