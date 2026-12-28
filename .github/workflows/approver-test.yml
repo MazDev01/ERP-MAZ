@@ -315,6 +315,10 @@ jobs:
       - name: ปิดโปรเจคและกล่องงานเข้า
         run: node tools/ci/project-gate-test.mjs --url "$DBURL"
 
+      # รอบที่ 510 (PRJ-P10) — โอนโปรเจคย้ายผู้ดูแล ไม่ย้ายเจ้าของค่าคอม · ล็อก pm_id ยังอยู่
+      - name: โอนโปรเจคแยกผู้ดูแลจากเจ้าของค่าคอม
+        run: node tools/ci/project-transfer-test.mjs --url "$DBURL"
+
       # รอบที่ 304 (#42) — ลิงก์ลูกค้าเป็นของฝ่ายโครงการ และรอบเก่าอนุมัติงานรอบใหม่ไม่ได้
       - name: กุญแจของลิงก์ตรวจงาน
         run: node tools/ci/review-link-gate-test.mjs --url "$DBURL"
