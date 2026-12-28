@@ -561,6 +561,11 @@ function OtherCard({
                   {locked ? (
                     <span className="field-control flex items-center text-[13px]">{r.file || "ไม่ได้แนบ"}</span>
                   ) : (
+                    <>
+                    {/* ใบที่ดึงกลับมาแก้: บอกว่าแนบหลักฐานไว้แล้ว ไม่ต้องแนบซ้ำ เว้นแต่อยากเปลี่ยน (APV-P26) */}
+                    {r.kept && !r.file && (
+                      <span className="text-[11.5px] text-muted-foreground">แนบหลักฐานไว้แล้ว — เลือกไฟล์ใหม่เฉพาะเมื่อต้องการเปลี่ยน</span>
+                    )}
                     <input
                       type="file"
                       accept={ACCEPT_ATTR}
@@ -592,6 +597,7 @@ function OtherCard({
                       }}
                       className="field-control py-1.5 text-[12.5px]"
                     />
+                    </>
                   )}
                 </label>
                 {((tried && why) || over) && (
