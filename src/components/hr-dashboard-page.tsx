@@ -396,9 +396,12 @@ function PeopleDonut({ active }: { active: Employee[] }) {
    * จำนวนตามเพศ — อ่านรายการเพศจากข้อมูลหลัก ไม่ใช่ค่าตายตัว (เจ้าของสั่ง 28 ก.ย. 2569)
    * เพิ่มเพศใหม่ที่ /admin/options แล้วภาพรวมนี้ต้องขึ้นให้ครบทุกเพศเอง
    * ค่าที่เคยบันทึกไว้แต่ถูกเอาออกจากรายการแล้ว ยังนับรวมไว้ท้ายสุด จำนวนคนจะได้ไม่หาย
+   * เพศว่าง/ยังไม่กรอก (sex = "" หรือ null) ยุบเข้ากลุ่ม "ไม่ระบุ" ก่อนนับ (รายงานปัญหา HRM-DSH-01)
+   * — เดิมตัวกรอง v && ตัดคนเพศว่างทิ้งจากรายการ คนกลุ่มนี้จึงไม่มีช่องให้นับ ยอดรวมตามเพศจึงขาดไป
    */
-  const sexList = [...optionsOf("sex"), ...new Set(active.map((e) => e.sex).filter((v) => v && !optionsOf("sex").includes(v)))];
-  const sexes = sexList.map((g) => ({ label: g, n: active.filter((e) => e.sex === g).length }));
+  const sexOf = (e: (typeof active)[number]) => e.sex || "ไม่ระบุ";
+  const sexList = [...optionsOf("sex"), ...new Set(active.map(sexOf).filter((v) => !optionsOf("sex").includes(v)))];
+  const sexes = sexList.map((g) => ({ label: g, n: active.filter((e) => sexOf(e) === g).length }));
   const mostSex = Math.max(1, ...sexes.map((x) => x.n));
 
   return (
