@@ -51,8 +51,6 @@ import {
   GROUP_LABEL,
 } from "@/lib/hr-data";
 import {
-  countDownload,
-  countView,
   makeSlips,
   publishSlips,
   unpublishSlips,
@@ -180,8 +178,8 @@ export function HrPayslipPage() {
 
   function openSlip(id: string) {
     setViewing(id);
-    /* นับเฉพาะรอบที่เผยแพร่แล้ว ก่อนหน้านั้นคนที่เปิดคือ HR เองที่มาตรวจงาน */
-    countView(month, id);
+    /* ฝ่ายบุคคลเปิดดูสลิปเพื่อตรวจงาน ไม่ใช่เจ้าของสลิปเปิดดูเอง จึงไม่นับยอดเปิด/ดาวน์โหลด
+       (ฐานข้อมูลนับให้ผู้ใช้ปัจจุบัน เรียกจากหน้านี้จะไปเพิ่มยอดของ HR เอง) — นับเฉพาะหน้าสลิปของพนักงาน (รายงานปัญหา HRM-P34) */
   }
 
   return (
@@ -743,7 +741,7 @@ function SlipView({
       ["เอกสารนี้ออกจากระบบ ERP MAZ ไม่ต้องลงลายมือชื่อ"],
     ]);
     downloadCsv(`สลิปเงินเดือน-${month}-${emp.id}.csv`, csv);
-    countDownload(month, emp.id);
+    /* ไม่นับยอดดาวน์โหลดฝั่ง HR ด้วยเหตุผลเดียวกับการเปิดดู (รายงานปัญหา HRM-P34) */
   }
 
   return (
