@@ -180,7 +180,10 @@ export async function fetchSalesParties(): Promise<SalesParties> {
     sb
       .from("customer_activities")
       .select("id, customer_id, on_date, channel, summary, next_action, follow_up")
-      .order("on_date", { ascending: false }),
+      /* เรียงรองด้วยเวลาที่บันทึก เพื่อให้วันเดียวกันตัวที่บันทึกล่าสุดมาก่อนเสมอ —
+         ตัวเลือก "นัดของการติดต่อครั้งล่าสุด" จะได้ตัวเดียวกันทุกหน้า ไม่สุ่มตามลำดับ (รายงานปัญหา SAL-P40) */
+      .order("on_date", { ascending: false })
+      .order("created_at", { ascending: false }),
     sb
       .from("customer_changes")
       .select("id, customer_id, kind, from_value, to_value, reason, by_name, at")
