@@ -367,11 +367,15 @@ export function PresalesPage() {
                             {rounds.length > 0 && (
                               <RoundTable rounds={rounds} onOpen={(x) => setDoc({ request: r, round: x })} />
                             )}
-                            {meets.length > 0 && <PsMeetings events={meets} />}
-                            {thread.length > 0 && <PsThread notes={thread} me="sales" />}
-                            <PsReadMark no={r.no} others={psFromOthers(thread, "sales")} />
-                            {/* คุยกับทีมก่อนการขายได้เลย ไม่ต้องรอปุ่มตอบข้อมูล (เจ้าของสั่ง 5 ต.ค. 2569) */}
-                            {r.status !== "ปิดคำขอ" && <PsChatBox no={r.no} side="sales" by={me.name} />}
+                            {/* เว้นขอบและจำกัดความกว้างของกล่องตอบ/ความคิดเห็น ไม่ให้ยืดเต็มความกว้างตาราง
+                                จนปุ่ม "ส่ง" ถูกตัดขอบขวาบนจอ 1280 (sticky ซ้ายให้เห็นแม้ตารางเลื่อน) (SAL-P37) */}
+                            <div className="sticky left-0 max-w-[880px] px-[18px] pb-3.5 pt-1.5">
+                              {meets.length > 0 && <PsMeetings events={meets} />}
+                              {thread.length > 0 && <PsThread notes={thread} me="sales" />}
+                              <PsReadMark no={r.no} others={psFromOthers(thread, "sales")} />
+                              {/* คุยกับทีมก่อนการขายได้เลย ไม่ต้องรอปุ่มตอบข้อมูล (เจ้าของสั่ง 5 ต.ค. 2569) */}
+                              {r.status !== "ปิดคำขอ" && <PsChatBox no={r.no} side="sales" by={me.name} />}
+                            </div>
                           </td>
                         </tr>
                       )}
