@@ -91,7 +91,8 @@ export function LeadsQuotesPage() {
         q: qs[0],
         quoteCount: qs.length,
         summary: acts[0]?.summary ?? "",
-        followUp: acts.find((a) => a.followUp)?.followUp ?? "",
+        /* นัดของการติดต่อครั้งล่าสุด (acts เรียงใหม่สุดก่อน) ไม่ใช่นัดแรกที่เจอ (รายงานปัญหา SAL-P42) */
+        followUp: acts[0]?.followUp ?? "",
         declinedAt: declined?.at ?? "",
         hay: norm(
           [

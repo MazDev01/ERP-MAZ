@@ -50,8 +50,9 @@ function buildCards(crm: CrmState, rows: Customer[], today: string): Card[] {
   return rows.map((c) => {
     const acts = crm.activities.filter((a) => a.customerCode === c.code);
     const last = acts.map((a) => a.date).sort().at(-1) ?? "";
-    /* นัดถัดไป = วันนัดไกลสุดจากทุกบันทึก เหมือนหน้ารายละเอียด */
-    const nextFollow = acts.map((a) => a.followUp).filter(Boolean).sort().at(-1) ?? "";
+    /* นัดถัดไป = นัดของการติดต่อครั้งล่าสุด (เหมือนกระดิ่ง/หน้ารายละเอียด) · ติดต่อใหม่ไม่ตั้งนัด = ไม่มีนัด (รายงานปัญหา SAL-P42) */
+    const nextFollow =
+      acts.reduce<(typeof acts)[number] | undefined>((m, a) => (!m || a.date > m.date ? a : m), undefined)?.followUp ?? "";
     const quotes = crm.quotations
       /* ระบบนี้ไม่มีขั้นร่างของใบเสนอราคา — ออกเลขแล้วถือว่าส่งให้ลูกค้าเลย */
       .filter((q) => q.customerCode === c.code && q.no && !q.replacedBy)

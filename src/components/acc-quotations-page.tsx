@@ -57,6 +57,11 @@ export function AccQuotationsPage() {
     () => new Set(crm.deals.filter((d) => d.quotationNo).map((d) => d.quotationNo)),
     [crm.deals],
   );
+  /* ใบที่ลูกค้าตอบรับแล้วแต่ดีลถูกยกเลิกภายหลัง — คงสถานะ "ตอบรับ" ไว้ (ลูกค้าเคยตอบรับจริง) แต่ติดป้ายบอก (รายงานปัญหา ACC-P33) */
+  const cancelledDeal = useMemo(
+    () => new Set(crm.deals.filter((d) => d.quotationNo && d.status === "ยกเลิก").map((d) => d.quotationNo)),
+    [crm.deals],
+  );
 
   const validOf = (q: Quotation) => quotationValidUntil(q);
   const daysLeft = (q: Quotation) => daysBetween(today, validOf(q));
@@ -237,6 +242,9 @@ export function AccQuotationsPage() {
                       <td className="r money">{baht(quotationTotals(q).grand)}</td>
                       <td>
                         <span className={`tag ${QUOTATION_STATUS[q.status]}`}>{q.status}</span>
+                        {q.status === "ตอบรับ" && cancelledDeal.has(q.no) && (
+                          <span className="tag t-miss ml-1">ดีลถูกยกเลิก</span>
+                        )}
                       </td>
                       <td onClick={(e) => e.stopPropagation()}>
                         <span className="flex flex-wrap items-center justify-end gap-1.5">{actions(q)}</span>
@@ -276,6 +284,9 @@ export function AccQuotationsPage() {
                 </p>
                 <p className="mt-1 flex flex-wrap items-center gap-2">
                   <span className={`tag ${QUOTATION_STATUS[q.status]}`}>{q.status}</span>
+                  {q.status === "ตอบรับ" && cancelledDeal.has(q.no) && (
+                    <span className="tag t-miss">ดีลถูกยกเลิก</span>
+                  )}
                   {chainOf(q).length > 1 && (
                     <span className="text-xs text-muted-foreground">
                       ออกแทนกันมาแล้ว {chainOf(q).length} ฉบับ
