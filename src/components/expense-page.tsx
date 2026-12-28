@@ -60,7 +60,7 @@ import { ApproverNote } from "./approver-note";
 import { fetchMyPayLock } from "@/lib/supabase/payroll";
 import { DocFiles } from "./doc-files";
 import { fetchApprover } from "@/lib/supabase/approver";
-import { ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files";
+import { ACCEPT_ATTR, ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files";
 import { ExpenseMobile } from "./expense-mobile";
 
 import { DateField } from "./thai-date-picker";
@@ -563,7 +563,7 @@ function OtherCard({
                   ) : (
                     <input
                       type="file"
-                      accept="image/*,application/pdf"
+                      accept={ACCEPT_ATTR}
                       aria-label={`ไฟล์หลักฐานของค่าใช้จ่ายลำดับ ${i + 1}`}
                       /* ชื่อไฟล์เก็บไว้โชว์บนใบ ส่วนตัวไฟล์พักไว้แล้วส่งขึ้นถังตอนกดยื่น */
                       onChange={(e) => {
