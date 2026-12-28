@@ -140,7 +140,9 @@ function useHomeStats(role: Role): { k: string; v: string; u?: string; href: str
      บอกเป็นคำว่าไม่จำกัดโควตาแทน ให้ตรงกับหน้าการลา */
   const mine = policy.quota
     ? { k: "วันลาคงเหลือ", v: String(Math.round(leaveLeft * 10) / 10), u: "วัน", href: "/leave" }
-    : { k: "วันลาคงเหลือ", v: "—", u: "ไม่นับโควตา", href: "/leave" };
+    : /* ไม่มีโควตา (ทดลองงาน · ฝึกงาน): บนขึ้นขีดเดี่ยวให้สั้นเท่าช่องอื่น
+         ย้าย "ไม่นับโควตา" ไปบรรทัดล่างแทนชื่อช่อง ไม่ให้ชนขอบบนมือถือ (ACT-P20) */
+      { k: "ไม่นับโควตา", v: "—", href: "/leave" };
 
   const money = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}K` : String(Math.round(n)));
   const open = acc.invoices.filter((v) => v.status !== "cancelled" && v.outstanding > 0);
