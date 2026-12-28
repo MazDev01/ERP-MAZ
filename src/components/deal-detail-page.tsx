@@ -69,7 +69,7 @@ export function DealDetailPage({ no, ceo = false }: { no: string; ceo?: boolean 
   const customer = deal ? crm.customers.find((c) => c.code === deal.customerCode) : undefined;
   const name = customer?.name ?? "—";
   const [cancelling, setCancelling] = useState(false);
-  useCrumb(ceo && { label: "ดีลและใบงาน", href: dealsHref(true) }, deal ? name : "ไม่พบดีล");
+  useCrumb(ceo && { label: "ดีล", href: dealsHref(true) }, deal ? name : "ไม่พบดีล");
   const empName = useNameOf();
 
   if (!deal) {
