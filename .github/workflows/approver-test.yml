@@ -404,6 +404,10 @@ jobs:
       - name: เหตุผลที่ผู้ใช้เจอได้มีคำแปลครบ
         run: node tools/ci/reason-say-test.mjs --url "$DBURL"
 
+      # รอบที่ 525 (SAL-P29) — ตอบรับใบที่มีดีล/ถูกแทนแล้ว ต้องขึ้นข้อความของตัวเอง ไม่ใช่ not_open
+      - name: ลำดับตรวจของการตอบรับใบเสนอราคา
+        run: node tools/ci/accept-quote-order-test.mjs --url "$DBURL"
+
       # รอบที่ 327 — ฟังก์ชันในสายเงินเดือนต้องเปิดให้บทบาทชุดเดียวกัน ไม่งั้นอนุมัติเงินเดือนไม่ผ่าน
       - name: สายเงินเดือนเปิดให้บทบาทชุดเดียวกัน
         run: node tools/ci/payroll-visibility-test.mjs --url "$DBURL"
