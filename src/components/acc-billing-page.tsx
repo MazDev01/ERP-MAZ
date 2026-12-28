@@ -64,7 +64,7 @@ import {
   TrashIcon,
 } from "./icons";
 import { Sheet } from "./lead-dialogs";
-import { AccFilters, MonthNav, NewDot, useAccFilter } from "./acc-ui";
+import { AccFilters, NewDot, useAccFilter } from "./acc-ui";
 import { Field, Textarea } from "./ui";
 import { receiptHref } from "./acc-receipts-page";
 
@@ -108,7 +108,6 @@ export function AccBillingPage() {
     }
     return wanted === "inv" || wanted === "due" ? wanted : "todo";
   });
-  const [view, setView] = useState(() => bkkNow());
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [planning, setPlanning] = useState<AccDeal | null>(null);
   /* มือถือ: กดดินสอที่งวดไหน เปิดกล่องแบ่งงวดแล้วเลื่อนไปที่งวดนั้น */
@@ -286,9 +285,8 @@ export function AccBillingPage() {
         <div>
           <h1>วางบิล</h1>
         </div>
-        <div className="tools w-full sm:w-auto">
-          <MonthNav view={view} onChange={setView} />
-        </div>
+        {/* เอาตัวเลือกเดือน (MonthNav) ที่เปลี่ยนแค่ชื่อเดือนแต่ไม่กรองรายการออก (รายงานปัญหา ACC-P15)
+            การกรองตามวันทำที่แถบ AccFilters (ช่วงวันที่ + ปฏิทิน) ในแผงด้านล่างอยู่แล้ว */}
       </div>
 
       <section className="panel glass flex flex-col max-md:hidden!">

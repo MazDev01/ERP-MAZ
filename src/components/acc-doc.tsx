@@ -25,6 +25,7 @@ import { invoiceStatus, markCertReceived, useAcc } from "@/lib/acc-store";
 import { taxInvoiceBuyer, type TaxInvoiceBuyer } from "@/lib/crm-data";
 import { customerOfDeal, useCrm, type CrmState } from "@/lib/crm-store";
 import { baht, bahtText, thaiDateLong, thaiStamp } from "@/lib/format";
+import { pdfName, savePdf } from "@/lib/pdf";
 import { ChevronLeftIcon, DownloadIcon, PrintIcon } from "./icons";
 import { issuerInfo } from "./quotation-paper";
 
@@ -307,6 +308,10 @@ function DocShell({
   actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  /* ปุ่ม "ดาวน์โหลด PDF" ต้องได้ไฟล์จริง ไม่ใช่เปิดหน้าต่างพิมพ์เหมือนปุ่มพิมพ์ (รายงานปัญหา ACC-P21)
+     ใช้ savePdf ตัวเดียวกับหน้าใบเสนอราคา/สัญญา — วาดกระดาษเป็นภาพแล้ววางลง A4 */
+  const paper = useRef<HTMLDivElement>(null);
+  const [savingPdf, setSavingPdf] = useState(false);
   return (
     <div className="space-y-4">
       <div className="bar no-print">
@@ -331,14 +336,25 @@ function DocShell({
           <button
             type="button"
             className="btn solid btn-solid btn-block-mobile shrink-0"
-            onClick={() => window.print()}
+            disabled={savingPdf}
+            onClick={async () => {
+              if (!paper.current || savingPdf) return;
+              setSavingPdf(true);
+              try {
+                await savePdf(paper.current, pdfName([tag.label, no]));
+              } finally {
+                setSavingPdf(false);
+              }
+            }}
           >
             <DownloadIcon className="size-[15px]" strokeWidth={2} />
-            ดาวน์โหลด PDF
+            {savingPdf ? "กำลังสร้าง PDF…" : "ดาวน์โหลด PDF"}
           </button>
         </div>
       </div>
-      <PaperFit>{children}</PaperFit>
+      <div ref={paper}>
+        <PaperFit>{children}</PaperFit>
+      </div>
     </div>
   );
 }
