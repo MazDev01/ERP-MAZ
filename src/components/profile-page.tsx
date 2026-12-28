@@ -772,7 +772,7 @@ function PersonalPane({ onSaved }: { onSaved: (m: string) => void }) {
         </F>
         <F label="ชื่อ–สกุล (ภาษาอังกฤษ)" wide>
           <Input
-            placeholder="Chitpon Panyanon"
+            placeholder="เช่น Somchai Jaidee"
             value={`${ex.firstEn ?? ""}${ex.lastEn ? ` ${ex.lastEn}` : ""}`.trim()}
             onChange={(v) => {
               const full = v.replace(/\s+/g, " ").trimStart();
@@ -1387,6 +1387,11 @@ const PW_SAY: Record<string, string> = {
   weak_password: "รหัสผ่านใหม่ยังไม่ตรงตามกติกา",
   bad_current: "รหัสผ่านปัจจุบันไม่ถูกต้อง",
   no_account: "บัญชีนี้ตั้งรหัสเองไม่ได้ — แจ้งฝ่ายบุคคล",
+  /* เหตุที่ api/accounts/password ตอบได้แต่ของเดิมไม่มีคำแปล จึงตกไปข้อความกลางที่ไม่บอกว่าต้องรอ/โหลดใหม่
+     (ชุดเดียวกับ /set-password · รายงานปัญหา ACT-P14 ข้อ 5) */
+  too_many: "เปลี่ยนรหัสผ่านบ่อยเกินไป รอสักครู่แล้วลองอีกครั้ง",
+  cross_site: "คำขอไม่ได้มาจากหน้าจอของระบบ ลองโหลดหน้านี้ใหม่",
+  bad_json: "ส่งข้อมูลไม่ครบ ลองใหม่อีกครั้ง",
 };
 
 function SecurityPane({ onSaved }: { onSaved: (m: string) => void }) {
