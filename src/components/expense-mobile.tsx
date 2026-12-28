@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files";
+import { ACCEPT_ATTR, ALLOWED_MIME, FILE_REASON, MAX_FILE_BYTES } from "@/lib/supabase/files";
 import {
   CLAIM_STATUS,
   checkClaim,
@@ -675,7 +675,7 @@ function OtherFields({
         {!locked && (
           <input
             type="file"
-            accept="image/*,application/pdf"
+            accept={ACCEPT_ATTR}
             aria-label="แนบใบเสร็จ"
             className="absolute inset-x-0 bottom-0 h-11 opacity-0"
             onChange={(e) => {

@@ -48,6 +48,10 @@ export const PPT_MIME = [
 ];
 export const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp", "application/pdf", ...PPT_MIME];
 
+/* ค่า accept ของช่องเลือกไฟล์ — สร้างจาก ALLOWED_MIME ที่เดียว ให้หน้าต่างเลือกไฟล์โชว์ครบทุกชนิดที่ระบบรับ
+   ของเดิมตั้ง "image/*,application/pdf" ตายตัว เลยซ่อน PowerPoint ทั้งที่ระบบรับและข้อความ bad_type บอกว่ารับ (รายงานปัญหา ME-P23) */
+export const ACCEPT_ATTR = ["image/*", "application/pdf", ...PPT_MIME].join(",");
+
 /*
  * ชื่อไฟล์ที่ใช้เป็น "ที่อยู่" ในถังได้ — ต้องเป็นอักษรอังกฤษ ตัวเลข จุด ขีด เท่านั้น
  * ถังปฏิเสธที่อยู่ที่มีอักษรไทย (Invalid key) ซึ่งเจอทันทีเพราะคนไทยตั้งชื่อไฟล์เป็นไทย
