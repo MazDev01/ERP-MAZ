@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useProfile } from "@/lib/profile-data";
 import { useMyRoles } from "@/lib/hr-link";
-import { roleLabel, useRole } from "@/lib/role";
+import { ROLES, roleLabel, rolesLabel, useRole } from "@/lib/role";
 import { useProfilePhoto } from "@/lib/profile-store";
 import { clearSession } from "@/lib/local-data";
 import { signOut } from "@/lib/supabase/client";
@@ -30,6 +30,12 @@ export function UserMenu({ variant = "top" }: { variant?: "top" | "bar" }) {
   const role = useRole();
   const myRoles = useMyRoles();
   const dual = myRoles.length > 1;
+  /* ชื่อบทบาทที่แสดงใต้ชื่อคน: ควบหลายบทบาทให้โชว์ "ทั้งสองบทบาท" แบบเรียงลำดับคงที่
+     เดิมโชว์บทบาทเดียวตามที่เบราว์เซอร์จำ จึงสลับไปมาไม่แน่นอน (รายงานปัญหา ACT-P10)
+     เรียงสำเนาเพื่อไม่แตะลำดับจริงของ myRoles ที่ส่วนอื่นใช้ชี้บทบาทที่กำลังสวม */
+  const sortedRoles = [...myRoles].sort(
+    (a, b) => ROLES.findIndex((x) => x.key === a) - ROLES.findIndex((x) => x.key === b),
+  );
   const photo = useProfilePhoto();
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -86,9 +92,9 @@ export function UserMenu({ variant = "top" }: { variant?: "top" | "bar" }) {
             <b className="block max-w-[140px] truncate text-[13.5px] font-semibold">{me.name}</b>
             <span
               className="block max-w-[140px] truncate text-[11.5px] text-muted-foreground"
-              title={dual ? `ควบ ${myRoles.length} บทบาท: ${myRoles.map(roleLabel).join(" · ")}` : undefined}
+              title={dual ? `ควบ ${sortedRoles.length} บทบาท: ${sortedRoles.map(roleLabel).join(" · ")}` : undefined}
             >
-              {dual ? `${roleLabel(role)} · ควบ ${myRoles.length}` : me.position}
+              {dual ? rolesLabel(sortedRoles) : me.position}
             </span>
           </span>
         </button>
@@ -125,8 +131,8 @@ export function UserMenu({ variant = "top" }: { variant?: "top" | "bar" }) {
               </span>
               {dual && (
                 <span className="mt-1 block text-[11.5px] leading-relaxed text-muted-foreground">
-                  ควบ {myRoles.length} บทบาท ·{" "}
-                  {myRoles.map((r, i) => (
+                  ควบ {sortedRoles.length} บทบาท ·{" "}
+                  {sortedRoles.map((r, i) => (
                     <span key={r}>
                       {i > 0 && " · "}
                       <span className={r === role ? "font-semibold text-primary" : undefined}>
