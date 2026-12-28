@@ -207,6 +207,10 @@ jobs:
       - name: เปลี่ยนประเภทพนักงานกลางรอบไม่ได้
         run: node tools/ci/pay-group-lock-test.mjs --url "$DBURL"
 
+      # รอบที่ 508 (ADM-P04) — การคิดเงินอ่านอัตราตามวันของแต่ละรายการ (rate_on)
+      - name: อัตราคิดเงินอ่านตามวันของรายการ
+        run: node tools/ci/rate-by-date-test.mjs --url "$DBURL"
+
       # รอบที่ 301 (#44) — ค่าคอมต้องไม่หายระหว่างรอบ ไม่นับซ้ำ และผู้ได้ค่าคอมแก้ฐานเองไม่ได้
       - name: ค่าคอมมิชชันไม่หายและไม่ซ้ำ
         run: node tools/ci/commission-test.mjs --url "$DBURL"
