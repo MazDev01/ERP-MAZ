@@ -965,6 +965,8 @@ function ProposalPlan({ request, readOnly }: { request: PresalesRequest; readOnl
   const dealt = crm.quotations.some(
     (q) => q.ps === request.no && q.no && crm.deals.some((d) => d.quotationNo === q.no),
   );
+  /* คำขอที่ปิดแล้ว (ไม่เกิดดีล) ก็ห้ามแก้แผนเช่นกัน — เหมือนที่ปิดช่องคุยไว้แล้ว (รายงานปัญหา PRS-P20) */
+  const closed = request.status === "ปิดคำขอ";
   const [editing, setEditing] = useState(false);
   const [rows, setRows] = useState<ProposalPlanPhase[]>(saved);
   const roles = teamRoles();
@@ -987,12 +989,15 @@ function ProposalPlan({ request, readOnly }: { request: PresalesRequest; readOnl
       {addRole.dialog}
       <div className="mb-2 flex items-center gap-2">
         <p className="text-[13px] font-bold">แผนงานของข้อเสนอ</p>
-        {!readOnly && !editing && !dealt && (
+        {!readOnly && !editing && !dealt && !closed && (
           <button type="button" className="btn glass-thin btn-mini ml-auto" onClick={start}>
             {saved.length ? "แก้แผนงาน" : "วางแผนงาน"}
           </button>
         )}
         {dealt && <span className="ml-auto text-[12px] text-muted-foreground">เกิดดีลแล้ว · แก้แผนไม่ได้</span>}
+        {!dealt && closed && (
+          <span className="ml-auto text-[12px] text-muted-foreground">คำขอปิดแล้ว · แก้แผนไม่ได้</span>
+        )}
       </div>
 
       {!editing && saved.length === 0 && (
