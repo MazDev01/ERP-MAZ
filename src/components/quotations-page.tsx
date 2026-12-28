@@ -284,17 +284,19 @@ export function QuotationsPage() {
         </div>
 
         <div className="scroll-stable hidden min-h-0 flex-1 overflow-auto md:block">
-          <table className="data-table min-w-[1040px]">
+          {/* ตารางเต็มกรอบ ไม่บังคับกว้างเกินช่องแสดงผล เพื่อให้คอลัมน์ปุ่มท้ายแถว
+              (รวม ChainTable "ดูเอกสาร" ที่ซ้อนอยู่) ไม่ถูกตัดขอบขวาบนจอ 1280 (SAL-P37) */}
+          <table className="data-table w-full min-w-[900px]">
             <thead>
               <tr>
-                <th style={{ width: 165 }}>เลขที่เอกสาร</th>
+                <th style={{ width: 150 }}>เลขที่เอกสาร</th>
                 <th>ผู้สนใจ</th>
-                <th style={{ width: 112 }}>บริการ</th>
-                <th style={{ width: 108 }}>วันที่ออก</th>
-                <th style={{ width: 124 }}>มีผลถึง</th>
-                <th style={{ width: 84 }}>ออกในนาม</th>
-                <th className="r" style={{ width: 118 }}>ยอดรวม</th>
-                <th style={{ width: 236 }} />
+                <th style={{ width: 96 }}>บริการ</th>
+                <th style={{ width: 92 }}>วันที่ออก</th>
+                <th style={{ width: 100 }}>มีผลถึง</th>
+                <th style={{ width: 72 }}>ออกในนาม</th>
+                <th className="r" style={{ width: 110 }}>ยอดรวม</th>
+                <th style={{ width: 196 }} />
               </tr>
             </thead>
             <tbody>
