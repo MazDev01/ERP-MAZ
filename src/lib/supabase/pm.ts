@@ -732,6 +732,9 @@ export async function sbCreateProject(input: {
         files: t.files ?? [],
         subs: t.subs ?? [],
         back: t.back ?? null,
+        /* เวลามอบหมาย/เสร็จ ต้องส่งไปด้วย ไม่งั้นบรรทัด "มอบหมาย … น." หายในหน้างานของพนักงาน (รายงานปัญหา PRJ-P55) */
+        assigned_at: t.assignedAt ? new Date(t.assignedAt.replace(" ", "T") + ":00+07:00").toISOString() : null,
+        done_at: t.doneAt ? new Date(t.doneAt.replace(" ", "T") + ":00+07:00").toISOString() : null,
         last_change: t.lastChange ?? null,
         /* ลำดับงานตามเฟส — งานในเฟสถัดไปรอทุกงานของเฟสก่อนหน้า (PRJ-P15) */
         after_names: t.after ?? [],
