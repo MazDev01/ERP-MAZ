@@ -118,6 +118,14 @@ export async function fetchSignableCommissions(): Promise<string[]> {
   return error || !Array.isArray(data) ? [] : (data as string[]);
 }
 
+/** รายการที่ตัดสินแล้วซึ่งคนที่ล็อกอินอยู่ย้อนได้จริง — สิทธิ์เดียวกับการอนุมัติ (รายงานปัญหา SAL-P39) */
+export async function fetchRevertableCommissions(): Promise<string[]> {
+  const sb = supabase();
+  if (!sb || !(await signedIn())) return [];
+  const { data, error } = await sb.rpc("commission_revertable");
+  return error || !Array.isArray(data) ? [] : (data as string[]);
+}
+
 /** อนุมัติหรือไม่อนุมัติรายการเดียว */
 export async function decideCommission(
   id: string,
