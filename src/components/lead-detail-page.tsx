@@ -149,12 +149,9 @@ export function LeadDetailPage({ code }: { code: string }) {
   }
 
   const last = acts[0]?.date ?? "";
-  /** นัดติดตามครั้งถัดไป — วันนัดที่ไกลที่สุดจากทุกบันทึก ตามต้นแบบ lead-detail.html (nextFollow) */
-  const nextFollow = acts
-    .map((a) => a.followUp)
-    .filter(Boolean)
-    .sort()
-    .at(-1);
+  /** นัดติดตามครั้งถัดไป = นัดที่ตั้งไว้ในการติดต่อครั้งล่าสุด (acts เรียงใหม่สุดก่อน)
+      ติดต่อใหม่โดยไม่ตั้งนัด = ถือว่านัดเก่าจบแล้ว ขึ้น "—" ตรงกับกระดิ่ง (รายงานปัญหา SAL-P42) */
+  const nextFollow = acts[0]?.followUp || undefined;
   /** วันที่สร้างรายการ — ยังไม่มีช่องวันที่สร้าง ใช้การติดต่อครั้งแรกแทน */
   const createdAt = acts.at(-1)?.date ?? "";
   const hasDeal = (no: string) => crm.deals.some((d) => d.quotationNo === no);

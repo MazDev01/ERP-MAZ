@@ -65,9 +65,12 @@ export function LeadsFollowup({
     const next: Record<string, string> = {};
     const first: Record<string, string> = {};
     for (const a of crm.activities) {
-      if (!last[a.customerCode] || a.date > last[a.customerCode]) last[a.customerCode] = a.date;
+      /* นัดถัดไป = นัดของการติดต่อครั้งล่าสุด ติดต่อใหม่ไม่ตั้งนัด = ไม่มีนัด ตรงกับกระดิ่ง (รายงานปัญหา SAL-P42) */
+      if (!last[a.customerCode] || a.date > last[a.customerCode]) {
+        last[a.customerCode] = a.date;
+        next[a.customerCode] = a.followUp || "";
+      }
       if (!first[a.customerCode] || a.date < first[a.customerCode]) first[a.customerCode] = a.date;
-      if (a.followUp && (!next[a.customerCode] || a.followUp > next[a.customerCode])) next[a.customerCode] = a.followUp;
     }
     return { last, next, first };
   }, [crm.activities]);
