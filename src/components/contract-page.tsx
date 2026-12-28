@@ -67,7 +67,7 @@ export function ContractPage({
     : `/deals?find=${encodeURIComponent(dealNo)}`;
   const selfHref = ceo ? `/ceo/sales/contracts/${encodeURIComponent(dealNo)}` : `/deals/${encodeURIComponent(dealNo)}/contract`;
   const cusName = customer?.legalName || customer?.name || "—";
-  useCrumb(ceo && { label: "ดีลและใบงาน", href: back }, { label: customer?.name ?? "ดีล", href: dealHref }, "ใบสัญญา");
+  useCrumb(ceo && { label: "ดีล", href: back }, { label: customer?.name ?? "ดีล", href: dealHref }, "ใบสัญญา");
   const empName = useNameOf();
 
   /* ร่างที่กำลังแก้ — null = โหมดดู */
