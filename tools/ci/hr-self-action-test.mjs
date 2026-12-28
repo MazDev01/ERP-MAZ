@@ -68,4 +68,28 @@ await run(async ({ tx, as, rpc, check }) => {
   await as(U.hr, `delete from public.time_edits where employee_id='${E.staff}'`);
   check("audit_log การแก้ไข", await count("time_edits_update", U.hr), 1);
   check("audit_log การลบ", await count("time_edits_delete", U.hr), 1);
+
+  /* ── รอบที่ 526 (HRM-P04): hr ทำค่าตอบแทนพิเศษ/ปรับเงินให้ตัวเองได้ แต่ต้องโปร่งใสต่อผู้บริหาร ──
+     ประทับผู้เขียนฝั่งเซิร์ฟเวอร์ (ปลอมไม่ได้) + ลง audit_log hr_self_pay เมื่อทำให้ตัวเอง */
+  const M = "2099-01";
+  const selfPay = async (target) =>
+    (await tx`select count(*)::int n from public.audit_log
+               where action = 'hr_self_pay' and target = ${target} and detail->>'month' = ${M}`)[0].n;
+  const writerExtra = async (emp) =>
+    (await tx`select updated_by from public.pay_extras where month = ${M} and employee_id = ${emp}`)[0]?.updated_by;
+
+  /* hr ทำค่าตอบแทนพิเศษให้ตัวเอง พร้อมพยายามปลอม updated_by เป็นคนอื่น — ต้องถูกประทับทับเป็น hr */
+  await as(U.hr, `insert into public.pay_extras (month, employee_id, incentive, updated_by)
+                  values ('${M}', '${E.hr}', 500, '${E.staff}')`);
+  check("ประทับผู้เขียน pay_extras เป็น hr ปลอมไม่ได้", await writerExtra(E.hr), E.hr);
+  check("ลง hr_self_pay เมื่อ hr ทำค่าตอบแทนให้ตัวเอง", await selfPay(E.hr), 1);
+
+  /* hr ทำให้พนักงานคนอื่น — ประทับผู้เขียนเหมือนกัน แต่ไม่ใช่ของตัวเอง จึงไม่ลง hr_self_pay */
+  await as(U.hr, `insert into public.pay_extras (month, employee_id, incentive) values ('${M}', '${E.staff}', 500)`);
+  check("ประทับผู้เขียน pay_extras ของคนอื่นเป็น hr", await writerExtra(E.staff), E.hr);
+  check("ไม่ลง hr_self_pay เมื่อ hr ทำให้คนอื่น", await selfPay(E.staff), 0);
+
+  /* hr ปรับเงินเดือนให้ตัวเอง (คนละตาราง) — ต้องลง hr_self_pay เพิ่มอีกครั้ง */
+  await as(U.hr, `insert into public.pay_adjusts (month, employee_id, amount, why) values ('${M}', '${E.hr}', 500, 'ทดสอบ')`);
+  check("ลง hr_self_pay เมื่อ hr ปรับเงินให้ตัวเอง", await selfPay(E.hr), 2);
 });
