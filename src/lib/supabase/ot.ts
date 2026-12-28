@@ -29,6 +29,7 @@ type Row = {
   hours: number | string;
   approved_hours: number | string | null;
   reason: string;
+  approver_role: string | null;
   status: string;
   decision_note: string;
   decided_at: string | null;
@@ -44,7 +45,7 @@ type Row = {
 };
 
 const COLS =
-  "id, no, employee_id, work_date, start_min, end_min, hours, approved_hours, reason," +
+  "id, no, employee_id, work_date, start_min, end_min, hours, approved_hours, reason, approver_role," +
   " status, decision_note, decided_at, decided_by_name, undone_at, undone_why, submitted_at, edited_at, place," +
   " actual_end_min, extended_end_min, extend_count";
 
@@ -57,6 +58,7 @@ export function toOt(row: Row): OtRecord {
     hours: Number(row.hours),
     approvedHours: row.approved_hours === null ? null : Number(row.approved_hours),
     reason: row.reason,
+    ...(row.approver_role ? { approverRole: row.approver_role } : {}),
     status: TO_TH[row.status] ?? "รออนุมัติ",
     comment: row.decision_note,
     submittedAt: stamp(row.submitted_at) ?? "",

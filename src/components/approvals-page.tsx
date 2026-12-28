@@ -238,9 +238,24 @@ export function ApprovalsPage() {
         out.push(fromLeave(r.key, v, as, leaves[r.key], spans));
       }
     }
-    for (const { kind, from, as } of duties) {
-      if (kind === "ot")
-        for (const v of ots[from]) if (v.status !== "ยกเลิก") out.push(fromOt(from, v, as));
+    /*
+     * โอทีก็ยึด approverRole ที่ใบประทับไว้แบบเดียวกับใบลา/ใบเบิก (รายงานปัญหา APV-P24)
+     * ของเดิมจัดคิวตามตารางสายอนุมัติของตำแหน่ง ใบที่ประทับถึงบทบาทอื่น (เช่นประทับถึงฝ่ายบุคคล
+     * แต่ตำแหน่งเป็น staff) จึงตกไปอยู่กลุ่มที่ผิด คนที่ตัดสินได้จริงมองไม่เห็น แล้วเซิร์ฟเวอร์
+     * ก็ปฏิเสธคนอื่นด้วย not_approver ใบค้างโดยไม่มีใครอนุมัติได้ · ใบเก่าที่ไม่มีค่านี้ถอยไปใช้ตาราง
+     */
+    const byRouteOt = new Map(
+      duties.filter((d) => d.kind === "ot").map((d) => [d.from, d.as] as const),
+    );
+    for (const r of ROLES) {
+      for (const v of ots[r.key]) {
+        if (v.status === "ยกเลิก") continue;
+        const to = v.approverRole ?? byRouteOt.get(r.key) ?? null;
+        if (!to) continue;
+        const as = myRoles.find((m) => m === to);
+        if (!as) continue;
+        out.push(fromOt(r.key, v, as));
+      }
     }
     /*
      * ใบเบิกไม่ได้เดินตามตารางสายอนุมัติของบทบาทเสมอ — ชนิดค่าใช้จ่ายบางชนิดขยับใบ

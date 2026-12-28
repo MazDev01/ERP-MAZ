@@ -113,6 +113,9 @@ export type OtRecord = {
   approvedHours: number | null;
   reason: string;
   status: OtStatus;
+  /** บทบาทผู้อนุมัติที่ใบประทับไว้ตอนยื่น — ใช้จัดคิวให้ถึงมือคนที่ตัดสินได้จริง
+      แบบเดียวกับใบลา/ใบเบิก (รายงานปัญหา APV-P24) ว่างคือใบเก่าก่อนมีค่านี้ */
+  approverRole?: string;
   /** คำอธิบายจากผู้อนุมัติ */
   comment: string;
   submittedAt: string;
