@@ -108,6 +108,34 @@ try {
       check("ไม่มีแถวเลย     ", noKinds.r.role, "gm");
     }
 
+    /* ── ชุดที่ 2.5: ใบร่างค้างในระบบมีค่ารับรองลูกค้า แต่หน้าจอลบออกหมดแล้วส่ง [] (รายงานปัญหา APV-P26) ──
+       ต้องไปตามตำแหน่ง (gm) ไม่ใช่ย้อนไปอ่านแถวเดิมในระบบแล้วเด้งเป็นผู้บริหาร
+       ใช้เดือน 2099-01 กันชนกับใบจริงในข้อมูลจำลอง · insert แล้วถอยคืนตอนจบ tx */
+    const [staleClaim] = await tx`
+      insert into public.expense_claims (employee_id, month, status)
+      values (${sales.emp}, '2099-01', 'draft') returning id`;
+    await tx`
+      insert into public.expense_other_rows (claim_id, kind, amount)
+      values (${staleClaim.id}, 'ค่ารับรองลูกค้า', 100)`;
+
+    const staleEmpty = await asUser(tx, sales.user_id,
+      `select public.my_approver('expense','2099-01', array[]::text[]) r`);
+    if (!staleEmpty.ok) {
+      failed += 1;
+      say(`ไม่ผ่าน ใบค้าง ส่ง []   เรียกฟังก์ชันไม่ได้ → ${staleEmpty.err}`);
+    } else {
+      check("ใบค้าง ส่ง []   ", staleEmpty.r.role, "gm");
+    }
+
+    const staleNull = await asUser(tx, sales.user_id,
+      `select public.my_approver('expense','2099-01') r`);
+    if (!staleNull.ok) {
+      failed += 1;
+      say(`ไม่ผ่าน ใบค้าง ไม่ส่งลิสต์ เรียกฟังก์ชันไม่ได้ → ${staleNull.err}`);
+    } else {
+      check("ใบค้าง ไม่ส่งลิสต์", staleNull.r.role, "ceo");
+    }
+
     /* ── ชุดที่ 3: ใบลาและโอทีของทุกคน เทียบกับตารางอ้างอิง ── */
     say("");
     const now = {};
