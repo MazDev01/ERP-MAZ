@@ -607,7 +607,7 @@ function OtherFields({
   kinds,
 }: {
   month: string;
-  row: { id: string; kind: string; date: string; amount: string; note: string; file?: string };
+  row: { id: string; kind: string; date: string; amount: string; note: string; file?: string; kept?: boolean };
   locked: boolean;
   kinds: string[];
 }) {
@@ -670,7 +670,8 @@ function OtherFields({
       <label className="relative mt-2.5 block">
         <span className="mb-1 block text-[12px] text-muted-foreground">ใบเสร็จ / หลักฐาน</span>
         <span className="flex h-11 items-center justify-center truncate rounded-[12px] border-[1.5px] border-dashed border-[#E3D3D7] px-2.5 text-[13.5px] font-semibold text-muted-foreground">
-          {row.file || (locked ? "ไม่ได้แนบ" : "แนบไฟล์หรือถ่ายรูป")}
+          {/* ใบที่ดึงกลับมาแก้: แนบไว้แล้ว ไม่ต้องแนบซ้ำ แตะเพื่อเปลี่ยนได้ (APV-P26) */}
+          {row.file || (row.kept ? "แนบหลักฐานไว้แล้ว — แตะเพื่อเปลี่ยน" : locked ? "ไม่ได้แนบ" : "แนบไฟล์หรือถ่ายรูป")}
         </span>
         {!locked && (
           <input

@@ -98,6 +98,9 @@ export function toClaim(row: Row): ExpenseClaim {
     date: r.on_date ?? "",
     amount: txt(r.amount),
     note: r.note,
+    /* แถวนี้มาจากใบที่เคยยื่นผ่านด่านแนบหลักฐานมาแล้ว — ชื่อไฟล์ต่อแถวไม่เก็บใน DB
+       จึงทำเครื่องหมายว่าแนบไว้แล้ว ให้ตอน "ขอแก้ไข" ไม่ต้องแนบรูปซ้ำ (APV-P26) */
+    kept: true,
   }));
   const income: IncomeRow[] = bySort(row.expense_income_rows).map((r) => ({
     id: r.id,
