@@ -227,6 +227,10 @@ jobs:
       - name: สูตรคิดเงินรายสัปดาห์ถูกต้อง
         run: node tools/ci/week-lines-test.mjs --url "$DBURL"
 
+      # รอบที่ 564 (ME-P15 เฟส 5a) — ส่งยอดรายสัปดาห์ → CEO อนุมัติ (กันยอดผิด/ยอดขยับ)
+      - name: ส่งยอดรายสัปดาห์และ CEO อนุมัติถูกต้อง
+        run: node tools/ci/week-send-decide-test.mjs --url "$DBURL"
+
       # รอบที่ 301 (#44) — ค่าคอมต้องไม่หายระหว่างรอบ ไม่นับซ้ำ และผู้ได้ค่าคอมแก้ฐานเองไม่ได้
       - name: ค่าคอมมิชชันไม่หายและไม่ซ้ำ
         run: node tools/ci/commission-test.mjs --url "$DBURL"
