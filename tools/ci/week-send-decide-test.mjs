@@ -39,7 +39,7 @@ run("ส่งยอดรายสัปดาห์ + CEO อนุมัต�
            values (${EMP_P}, '2026-01-01', 'staff', ${SALARY})`;
   for (let i = 0; i < 3; i++)
     await tx`insert into public.time_reviews (employee_id, on_date, note, absent)
-             values (${EMP_P}, (${wk.s}::date + ${i}), 'ชุดตรวจ', false)`;
+             values (${EMP_P}, (${wk.s}::date + ${i}::int), 'ชุดตรวจ', false)`;
   await tx`insert into public.time_edits (employee_id, on_date, kind, value, why)
            values (${EMP_P}, ${wk.s}::date, 'late', 60, 'ชุดตรวจ')`;
 
