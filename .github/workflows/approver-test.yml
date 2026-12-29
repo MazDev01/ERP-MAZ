@@ -235,6 +235,10 @@ jobs:
       - name: ปิดรอบจ่ายรายสัปดาห์และออกสลิปถูกต้อง
         run: node tools/ci/week-close-slip-test.mjs --url "$DBURL"
 
+      # รอบที่ 566 (ME-P15 เฟส 5c) — รอบเดือนทดลองงานเหลือเฉพาะส่วนเพิ่ม (เลิกจ่ายซ้ำค่าแรง)
+      - name: รอบเดือนทดลองงานเหลือเฉพาะส่วนเพิ่ม
+        run: node tools/ci/daily-month-extra-test.mjs --url "$DBURL"
+
       # รอบที่ 301 (#44) — ค่าคอมต้องไม่หายระหว่างรอบ ไม่นับซ้ำ และผู้ได้ค่าคอมแก้ฐานเองไม่ได้
       - name: ค่าคอมมิชชันไม่หายและไม่ซ้ำ
         run: node tools/ci/commission-test.mjs --url "$DBURL"
