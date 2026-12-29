@@ -35,6 +35,7 @@ export const PAYRUN_REASON: Record<string, string> = {
   lines_incomplete: "รายชื่อในรอบไม่ครบ โหลดหน้าใหม่แล้วลองอีกครั้ง",
   bad_absent: "จำนวนวันขาดงานติดลบ",
   negative_net: "มีสลิปยอดสุทธิติดลบ ปิดรอบไม่ได้",
+  not_due: "สัปดาห์นี้ยังไม่จบ ส่งยอดได้เมื่อหมดสัปดาห์แล้ว",
 };
 
 const day = (v: string | null): string => {
@@ -280,6 +281,31 @@ export function publishSlipsRemote(month: string, group: PayGroup) {
 
 export function unpublishSlipsRemote(month: string, group: PayGroup, why: string) {
   return call("unpublish_slips", { p_month: month, p_group: group, p_why: why });
+}
+
+/* ── รอบจ่ายรายสัปดาห์ของพนักงานทดลองงาน (ME-P15) ──
+ * ใช้ตารางร่วมกับรอบรายเดือน (payruns/pay_approvals) โดย month = คีย์สัปดาห์ 'YYYY-MM-DD'
+ * และ pay_group = 'week' · เผยแพร่สลิป/เปิดรอบกลับ ใช้ publishSlipsRemote/reopenPayrunRemote
+ * เดิมได้เลย โดยส่งคีย์สัปดาห์เป็น month และ group = 'week'
+ */
+
+/** ฝ่ายบุคคลส่งยอดรอบสัปดาห์ให้ CEO (week = วันใดก็ได้ในสัปดาห์ รูปแบบ 'YYYY-MM-DD') */
+export function sendWeekPayroll(week: string, people: number, net: number) {
+  return call("send_week_payroll", { p_week: week, p_people: people, p_net: net });
+}
+
+/** CEO อนุมัติ/ตีกลับยอดรอบสัปดาห์ — ตีกลับต้องมีเหตุผล */
+export function decideWeekPayroll(week: string, ok: boolean, why: string) {
+  return call("decide_week_payroll", { p_week: week, p_ok: ok, p_why: why });
+}
+
+/** ปิดรอบจ่ายรายสัปดาห์หลัง CEO อนุมัติ — สลิปสร้างจาก week_lines ฝั่งฐานข้อมูล */
+export function closeWeekPayrun(
+  week: string,
+  sum: { net: number },
+  lines: { employee_id: string; net: number }[],
+) {
+  return call("close_week_payrun", { p_week: week, p_sum: sum, p_lines: lines });
 }
 
 /*
