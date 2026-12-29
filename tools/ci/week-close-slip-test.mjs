@@ -67,11 +67,11 @@ run("ปิดรอบจ่ายรายสัปดาห์ + ออกส
   check("ปิดรอบจ่าย → ok", word(c), "ok");
   check("จำนวนบรรทัดสลิปตรง", Number(c.lines), n);
 
-  const [pr] = await tx`select closed from public.payruns where month = ${WKEY} and pay_group = 'week'`;
+  const [pr] = await tx`select closed from public.payruns where month = public.week_key(${P_WEEK}::date) and pay_group = 'week'`;
   check("payruns ปิดแล้ว", pr && pr.closed === true, true);
-  const [sl] = await tx`select count(*)::int c from public.payslip_lines where month = ${WKEY} and pay_group = 'week'`;
+  const [sl] = await tx`select count(*)::int c from public.payslip_lines where month = public.week_key(${P_WEEK}::date) and pay_group = 'week'`;
   check("payslip_lines ครบทุกคน", Number(sl.c), n);
-  const [ps] = await tx`select count(*)::int c from public.payslips where month = ${WKEY} and pay_group = 'week'`;
+  const [ps] = await tx`select count(*)::int c from public.payslips where month = public.week_key(${P_WEEK}::date) and pay_group = 'week'`;
   check("มีแถว payslips ของรอบ", Number(ps.c), 1);
 
   /* ปิดซ้ำ */
@@ -79,17 +79,17 @@ run("ปิดรอบจ่ายรายสัปดาห์ + ออกส
 
   /* เผยแพร่สลิป (ฟังก์ชันเดิม) */
   check("เผยแพร่สลิป → ok", word(await rpc(HR, `public.publish_slips(${WKEY}, 'week')`)), "ok");
-  const [pub] = await tx`select published from public.payslips where month = ${WKEY} and pay_group = 'week'`;
+  const [pub] = await tx`select published from public.payslips where month = public.week_key(${P_WEEK}::date) and pay_group = 'week'`;
   check("สลิปขึ้นสถานะเผยแพร่", pub.published === true, true);
 
   /* เปิดรอบจ่ายกลับ (ฟังก์ชันเดิม) */
   check("เปิดรอบจ่ายกลับ → ok",
     word(await rpc(HR, `public.reopen_payrun(${WKEY}, 'week', 'ชุดตรวจแก้ยอด')`)), "ok");
-  const [pr2] = await tx`select closed from public.payruns where month = ${WKEY} and pay_group = 'week'`;
+  const [pr2] = await tx`select closed from public.payruns where month = public.week_key(${P_WEEK}::date) and pay_group = 'week'`;
   check("payruns เปิดกลับแล้ว", pr2.closed === false, true);
-  const [pub2] = await tx`select published from public.payslips where month = ${WKEY} and pay_group = 'week'`;
+  const [pub2] = await tx`select published from public.payslips where month = public.week_key(${P_WEEK}::date) and pay_group = 'week'`;
   check("สลิปเลิกเผยแพร่", pub2.published === false, true);
-  const [ap] = await tx`select status from public.pay_approvals where month = ${WKEY} and pay_group = 'week'
+  const [ap] = await tx`select status from public.pay_approvals where month = public.week_key(${P_WEEK}::date) and pay_group = 'week'
                           and status = 'approved'`;
   check("ใบอนุมัติเป็นโมฆะ (ไม่เหลืออนุมัติ)", ap === undefined, true);
 });
