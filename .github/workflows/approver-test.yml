@@ -211,6 +211,10 @@ jobs:
       - name: อัตราคิดเงินอ่านตามวันของรายการ
         run: node tools/ci/rate-by-date-test.mjs --url "$DBURL"
 
+      # รอบที่ 559 (ME-P15 เฟส 1) — ช่วงรอบจ่ายรายสัปดาห์ จันทร์–อาทิตย์ จ่ายศุกร์ถัดไป
+      - name: ช่วงรอบจ่ายรายสัปดาห์ถูกต้อง
+        run: node tools/ci/week-span-test.mjs --url "$DBURL"
+
       # รอบที่ 301 (#44) — ค่าคอมต้องไม่หายระหว่างรอบ ไม่นับซ้ำ และผู้ได้ค่าคอมแก้ฐานเองไม่ได้
       - name: ค่าคอมมิชชันไม่หายและไม่ซ้ำ
         run: node tools/ci/commission-test.mjs --url "$DBURL"
