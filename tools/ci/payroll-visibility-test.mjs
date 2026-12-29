@@ -28,7 +28,7 @@ if (/supabase\.co|pooler\.supabase/.test(url) && !process.argv.includes("--allow
 /* ฟังก์ชันที่ยอดของมันต้องตรงกันทั้งสาย: ฝ่ายบุคคลคิด → ส่ง → CEO คิดเองแล้วเทียบ → อนุมัติ
  * รอบ 562: ด่านบทบาทย้ายไปอยู่ที่แกน timesheet_span (timesheet แค่ delegate มาที่แกนนี้)
  * จึงตรวจที่ตัวแกนซึ่งเป็นคนกรองแถวจริง */
-const CHAIN = ["timesheet_span", "payroll_lines"];
+const CHAIN = ["timesheet_span", "payroll_lines", "week_lines"];
 
 const sql = postgres(url, { max: 1, prepare: false, onnotice: () => {} });
 let failed = 0;

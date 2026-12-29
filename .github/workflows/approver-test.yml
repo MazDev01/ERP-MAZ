@@ -223,6 +223,10 @@ jobs:
       - name: แกนใบลงเวลาเป็นช่วงวันถูกต้อง
         run: node tools/ci/timesheet-span-test.mjs --url "$DBURL"
 
+      # รอบที่ 563 (ME-P15 เฟส 4) — สูตรคิดเงินรายสัปดาห์ week_lines (ค่าแรง+OT−สาย)
+      - name: สูตรคิดเงินรายสัปดาห์ถูกต้อง
+        run: node tools/ci/week-lines-test.mjs --url "$DBURL"
+
       # รอบที่ 301 (#44) — ค่าคอมต้องไม่หายระหว่างรอบ ไม่นับซ้ำ และผู้ได้ค่าคอมแก้ฐานเองไม่ได้
       - name: ค่าคอมมิชชันไม่หายและไม่ซ้ำ
         run: node tools/ci/commission-test.mjs --url "$DBURL"
