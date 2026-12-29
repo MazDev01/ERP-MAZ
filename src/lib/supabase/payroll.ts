@@ -91,6 +91,55 @@ export async function fetchPayrollLines(
   return (data as Record<string, unknown>[]).map(toLine);
 }
 
+/* ── บรรทัดเงินรายสัปดาห์ของพนักงานทดลองงาน (ME-P15 · ฟังก์ชัน week_lines) ──
+ * net = ค่าแรงวันทำงาน + OT − หักสาย (ไม่มี SS/เบี้ย/ปรับ — ไปรวมที่สรุปรายเดือน)
+ */
+export type DbWeekLine = {
+  employee_id: string;
+  emp_no: string | null;
+  name: string;
+  pos_key: string;
+  wk_start: string;
+  wk_end: string;
+  pay_date: string;
+  days: number;
+  rate: number;
+  base: number;
+  ot: number;
+  late_min: number;
+  late: number;
+  net: number;
+};
+
+const dstr = (v: unknown) => (typeof v === "string" ? v.slice(0, 10) : "");
+
+/**
+ * บรรทัดเงินรายสัปดาห์ของทุกคนในสัปดาห์นั้น ตามที่ฐานข้อมูลคิด (week = วันใดก็ได้ในสัปดาห์)
+ * คืนลิสต์ว่างเมื่อยังไม่ล็อกอิน/อ่านไม่ได้
+ */
+export async function fetchWeekLines(week: string): Promise<DbWeekLine[]> {
+  const sb = supabase();
+  if (!sb || !week || !(await signedIn())) return [];
+  const { data, error } = await sb.rpc("week_lines", { p_week: week });
+  if (error || !Array.isArray(data)) return [];
+  return (data as Record<string, unknown>[]).map((row) => ({
+    employee_id: String(row.employee_id ?? ""),
+    emp_no: (row.emp_no as string | null) ?? null,
+    name: String(row.name ?? ""),
+    pos_key: String(row.pos_key ?? ""),
+    wk_start: dstr(row.wk_start),
+    wk_end: dstr(row.wk_end),
+    pay_date: dstr(row.pay_date),
+    days: num(row.days),
+    rate: num(row.rate),
+    base: num(row.base),
+    ot: num(row.ot),
+    late_min: num(row.late_min),
+    late: num(row.late),
+    net: num(row.net),
+  }));
+}
+
 /*
  * วันสุดท้ายของรอบเงินเดือนที่ปิดจ่ายไปแล้วของ "ตัวเอง" (รายงานปัญหา ME-P01)
  *
