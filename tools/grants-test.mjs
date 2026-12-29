@@ -162,6 +162,7 @@ try {
      * ปิดคืนแล้วใน migration รอบ 277 รายชื่อสองที่ต้องตรงกัน
      */
     "void_pay_approval(text,text,text)",
+    "week_rows(date)",
     "check_payrun(text,jsonb)",
     "next_doc_no(text)",
     "next_month_no(text,text,integer)",
