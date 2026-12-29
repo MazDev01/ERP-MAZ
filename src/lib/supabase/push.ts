@@ -4,6 +4,7 @@ import webpush from "web-push";
 import { lineOf, lineSay, mentionLine } from "../line/send";
 import type { PushPayload } from "../push-scenarios";
 import { adminSupabase, serverSupabase } from "./server";
+import { APP_URL } from "../app-url";
 
 /*
  * แจ้งเตือนเข้าเครื่อง (Web Push) — ฝั่งเซิร์ฟเวอร์
@@ -375,7 +376,7 @@ async function sayOnLine(title: string, body: string, url: string, to: string[])
   const text = `${title}
 ${body}${names ? `
 ถึง: ${names}` : ""}
-https://erp-maz.vercel.app${url}`;
+${APP_URL}${url}`;
   await lineSay(text, who);
 }
 
