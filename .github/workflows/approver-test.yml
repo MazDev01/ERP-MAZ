@@ -215,6 +215,10 @@ jobs:
       - name: ช่วงรอบจ่ายรายสัปดาห์ถูกต้อง
         run: node tools/ci/week-span-test.mjs --url "$DBURL"
 
+      # รอบที่ 560 (ME-P15 เฟส 2) — ตารางจ่ายเงินรับคีย์รอบสัปดาห์และกลุ่ม 'week'
+      - name: คีย์รอบสัปดาห์เข้าตารางจ่ายเงินได้
+        run: node tools/ci/week-key-constraints-test.mjs --url "$DBURL"
+
       # รอบที่ 301 (#44) — ค่าคอมต้องไม่หายระหว่างรอบ ไม่นับซ้ำ และผู้ได้ค่าคอมแก้ฐานเองไม่ได้
       - name: ค่าคอมมิชชันไม่หายและไม่ซ้ำ
         run: node tools/ci/commission-test.mjs --url "$DBURL"
