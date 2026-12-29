@@ -2,6 +2,7 @@ import "server-only";
 
 import { lineOf, lineReady, lineSay, mentionLine, type Mentionee } from "../line/send";
 import { adminSupabase } from "./server";
+import { APP_URL } from "../app-url";
 
 /*
  * เตือนงานที่เลยกำหนดเข้ากลุ่ม LINE (รอบที่ 263)
@@ -79,7 +80,7 @@ export async function notifyTaskDue(): Promise<TaskDueResult> {
 
   const head = `งานเลยกำหนด ${rows.length} งาน`;
   const tail = mentionLine(who);
-  const text = `${head}\n${lines.join("\n")}${tail ? `\nถึง: ${tail}` : ""}\nhttps://erp-maz.vercel.app/pm/projects`;
+  const text = `${head}\n${lines.join("\n")}${tail ? `\nถึง: ${tail}` : ""}\n${APP_URL}/pm/projects`;
 
   const sent = await lineSay(text, who);
   if (!sent.ok) return { ok: false, reason: sent.reason };
